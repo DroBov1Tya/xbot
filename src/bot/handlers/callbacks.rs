@@ -1,13 +1,550 @@
-use teloxide::{prelude::*, types::CallbackQuery};
-use tracing::{info};
+use base64::{engine::general_purpose, Engine};
+use teloxide::{
+    prelude::*,
+    types::{CallbackQuery, InlineKeyboardMarkup, InputFile, ParseMode},
+};
+use tracing::info;
 
-pub async fn handle_callback_query(bot: Bot, query: CallbackQuery) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    info!("🛠 Обработка callback'а: {:?}", query);
+use crate::bot::dependenties::text;
+use crate::bot::{dependenties::text::KOLIBRI_LOGO, handlers::buttons};
+use crate::config::{ONE_MONTH_PRICE, SIX_MONTHS_PRICE, YEAR_PRICE};
 
-    if let Some(message) = query.message {
-        bot.send_message(message.chat().id, "🔘 Кнопка нажата!").await?;
-    } else {
-        info!("⚠️ Нет сообщения в callback-запросе");
+pub async fn callback_menu(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+        let image_bytes = general_purpose::STANDARD.decode(text::KOLIBRI_LOGO)?;
+        let photo = InputFile::memory(image_bytes);
+
+        bot.send_photo(chat_id, photo)
+            .caption(text::MENU_EN) // Текст к фото
+            .parse_mode(ParseMode::Html) // Формат текста
+            .reply_markup(buttons::menu(chat_id.0 as i64)) // Клавиатура
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_menu_ru(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+        let image_bytes = general_purpose::STANDARD.decode(text::KOLIBRI_LOGO)?;
+        let photo = InputFile::memory(image_bytes);
+
+        bot.send_photo(chat_id, photo)
+            .caption(text::MENU_RU) // Текст к фото
+            .parse_mode(ParseMode::Html) // Формат текста
+            .reply_markup(buttons::menu_ru(chat_id.0 as i64)) // Клавиатура
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+// pub async fn callback_config_menu(bot: Bot, query: CallbackQuery) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+//     if let Some(data) = &query.data {
+//         let chat_id = query.message.clone().unwrap().chat().id;
+//         let message_id = query.message.unwrap().id();
+
+//         bot.edit_message_caption(chat_id, message_id, text::CONFIG_MENU_EN)
+//             .parse_mode(ParseMode::Html)
+//             .reply_markup(buttons::(chat_id.0 as i64))
+//             .await?;
+
+//         bot.answer_callback_query(query.id).await?;
+//     }
+
+//     Ok(())
+// }
+
+// pub async fn callback_config_menu_ru(bot: Bot, query: CallbackQuery) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+//     if let Some(data) = &query.data {
+//         let chat_id = query.message.clone().unwrap().chat().id;
+//         let message_id = query.message.unwrap().id();
+
+//         bot.edit_message_caption(chat_id, message_id, text::CONFIG_MENU_EN)
+//             .parse_mode(ParseMode::Html)
+//             .reply_markup(buttons::menu(chat_id.0 as i64))
+//             .await?;
+
+//         bot.answer_callback_query(query.id).await?;
+//     }
+
+//     Ok(())
+// }
+
+pub async fn callback_learn_more(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::LEARN_MORE_EN)
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::back(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_learn_more_ru(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::LEARN_MORE_RU)
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::back_ru(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_help(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::HELP_CMD_EN)
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::help(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_help_ru(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::HELP_CMD_RU)
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::help_ru(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_account_menu(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        let subscription_status: String = "ACTIVE".to_string();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::account_menu(subscription_status))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::account_menu(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_account_menu_ru(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        let subscription_status: String = "ACTIVE".to_string();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::account_menu_ru(subscription_status))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::account_menu_ru(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_top_up_balance(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::TOP_UP_BALANCE_EN)
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::top_up_balance(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_top_up_balance_ru(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::TOP_UP_BALANCE_RU)
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::top_up_balance_ru(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_pay_with_crypto(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::PAY_WITH_CRYPTO_EN)
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::pay_with_crypto(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_pay_with_crypto_ru(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::PAY_WITH_CRYPTO_RU)
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::pay_with_crypto_ru(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_pay_with_usdt(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::usdt_sub_en(
+                ONE_MONTH_PRICE,
+                SIX_MONTHS_PRICE,
+                YEAR_PRICE,
+            ))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::pay_with_usdt(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_pay_with_usdt_ru(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::usdt_sub_en(
+                ONE_MONTH_PRICE,
+                SIX_MONTHS_PRICE,
+                YEAR_PRICE,
+            ))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::pay_with_usdt_ru(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_pay_with_btc(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::btc_sub_en(SIX_MONTHS_PRICE, YEAR_PRICE))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::pay_with_btc(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_pay_with_btc_ru(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::btc_sub_en(SIX_MONTHS_PRICE, YEAR_PRICE))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::pay_with_btc_ru(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_pay_with_ltc(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::usdt_sub_en(
+                ONE_MONTH_PRICE,
+                SIX_MONTHS_PRICE,
+                YEAR_PRICE,
+            ))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::pay_with_ltc(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_pay_with_ltc_ru(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::usdt_sub_en(
+                ONE_MONTH_PRICE,
+                SIX_MONTHS_PRICE,
+                YEAR_PRICE,
+            ))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::pay_with_ltc_ru(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_pay_with_ton(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::usdt_sub_en(
+                ONE_MONTH_PRICE,
+                SIX_MONTHS_PRICE,
+                YEAR_PRICE,
+            ))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::pay_with_ton(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_pay_with_ton_ru(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::usdt_sub_en(
+                ONE_MONTH_PRICE,
+                SIX_MONTHS_PRICE,
+                YEAR_PRICE,
+            ))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::pay_with_ton_ru(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_language_ru(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(
+                "For the best expirience, please select your preferred language for the bot. 🏆"
+                    .to_string(),
+            )
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::choose_language(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_back_to_menu(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::MENU_EN)
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::menu(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_back_to_menu_ru(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::MENU_EN)
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::menu_ru(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_delete(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.delete_message(chat_id, message_id).await?;
     }
 
     Ok(())

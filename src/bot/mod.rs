@@ -1,5 +1,5 @@
 use teloxide::{prelude::*, types::Message};
 
-mod handlers;
 mod dependenties;
+mod handlers;
 pub mod start;

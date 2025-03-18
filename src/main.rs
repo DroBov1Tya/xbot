@@ -1,17 +1,17 @@
-use tracing::{info, error};
+use tracing::{error, info};
 use tracing_subscriber::FmtSubscriber;
 
 mod api;
 mod bot;
-mod config;
 mod checker;
+mod config;
 
 #[tokio::main]
 async fn main() {
     FmtSubscriber::builder()
         .with_max_level(tracing::Level::INFO)
         .init();
-    
+
     let bot_token = config::BOT_TOKEN;
 
     info!("🚀 Бот запускается...");
