@@ -49,8 +49,8 @@ enum CallbackData {
     HelpRu,
     BackToMenu,
     BackToMenuRu,
-    RuLanguage,
-    EnLanguage,
+    LanguageRu,
+    LanguageEn,
     Delete,
 }
 
@@ -138,13 +138,19 @@ fn schema(bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> {
                         callbacks::callback_help(bot, query).await?;
                     }
                     "help_ru" => {
-                        callbacks::callback_help(bot, query).await?;
+                        callbacks::callback_help_ru(bot, query).await?;
                     }
                     "back_to_menu" => {
                         callbacks::callback_back_to_menu(bot, query).await?;
                     }
                     "back_to_menu_ru" => {
                         callbacks::callback_back_to_menu_ru(bot, query).await?;
+                    }
+                    "language_en" => {
+                        callbacks::callback_language_en(bot, query).await?;
+                    }
+                    "language_ru" => {
+                        callbacks::callback_language_ru(bot, query).await?;
                     }
                     _ => {
                         info!("⚠️ Неизвестный callback: {}", data);

@@ -7,7 +7,7 @@ use tracing::info;
 
 use crate::bot::dependenties::text;
 use crate::bot::{dependenties::text::KOLIBRI_LOGO, handlers::buttons};
-use crate::config::{ONE_MONTH_PRICE, SIX_MONTHS_PRICE, YEAR_PRICE};
+use crate::config::CONFIG;
 
 pub async fn callback_menu(
     bot: Bot,
@@ -299,9 +299,9 @@ pub async fn callback_pay_with_usdt(
 
         bot.edit_message_caption(chat_id, message_id)
             .caption(text::usdt_sub_en(
-                ONE_MONTH_PRICE,
-                SIX_MONTHS_PRICE,
-                YEAR_PRICE,
+                CONFIG.one_month_price,
+                CONFIG.six_month_price,
+                CONFIG.year_price,
             ))
             .parse_mode(ParseMode::Html)
             .reply_markup(buttons::pay_with_usdt(chat_id.0 as i64))
@@ -323,9 +323,9 @@ pub async fn callback_pay_with_usdt_ru(
 
         bot.edit_message_caption(chat_id, message_id)
             .caption(text::usdt_sub_en(
-                ONE_MONTH_PRICE,
-                SIX_MONTHS_PRICE,
-                YEAR_PRICE,
+                CONFIG.one_month_price,
+                CONFIG.six_month_price,
+                CONFIG.year_price,
             ))
             .parse_mode(ParseMode::Html)
             .reply_markup(buttons::pay_with_usdt_ru(chat_id.0 as i64))
@@ -346,7 +346,7 @@ pub async fn callback_pay_with_btc(
         let message_id = query.message.unwrap().id();
 
         bot.edit_message_caption(chat_id, message_id)
-            .caption(text::btc_sub_en(SIX_MONTHS_PRICE, YEAR_PRICE))
+            .caption(text::btc_sub_en(CONFIG.six_month_price, CONFIG.year_price))
             .parse_mode(ParseMode::Html)
             .reply_markup(buttons::pay_with_btc(chat_id.0 as i64))
             .await?;
@@ -366,7 +366,7 @@ pub async fn callback_pay_with_btc_ru(
         let message_id = query.message.unwrap().id();
 
         bot.edit_message_caption(chat_id, message_id)
-            .caption(text::btc_sub_en(SIX_MONTHS_PRICE, YEAR_PRICE))
+            .caption(text::btc_sub_en(CONFIG.six_month_price, CONFIG.year_price))
             .parse_mode(ParseMode::Html)
             .reply_markup(buttons::pay_with_btc_ru(chat_id.0 as i64))
             .await?;
@@ -387,9 +387,9 @@ pub async fn callback_pay_with_ltc(
 
         bot.edit_message_caption(chat_id, message_id)
             .caption(text::usdt_sub_en(
-                ONE_MONTH_PRICE,
-                SIX_MONTHS_PRICE,
-                YEAR_PRICE,
+                CONFIG.one_month_price,
+                CONFIG.six_month_price,
+                CONFIG.year_price,
             ))
             .parse_mode(ParseMode::Html)
             .reply_markup(buttons::pay_with_ltc(chat_id.0 as i64))
@@ -411,9 +411,9 @@ pub async fn callback_pay_with_ltc_ru(
 
         bot.edit_message_caption(chat_id, message_id)
             .caption(text::usdt_sub_en(
-                ONE_MONTH_PRICE,
-                SIX_MONTHS_PRICE,
-                YEAR_PRICE,
+                CONFIG.one_month_price,
+                CONFIG.six_month_price,
+                CONFIG.year_price,
             ))
             .parse_mode(ParseMode::Html)
             .reply_markup(buttons::pay_with_ltc_ru(chat_id.0 as i64))
@@ -435,9 +435,9 @@ pub async fn callback_pay_with_ton(
 
         bot.edit_message_caption(chat_id, message_id)
             .caption(text::usdt_sub_en(
-                ONE_MONTH_PRICE,
-                SIX_MONTHS_PRICE,
-                YEAR_PRICE,
+                CONFIG.one_month_price,
+                CONFIG.six_month_price,
+                CONFIG.year_price,
             ))
             .parse_mode(ParseMode::Html)
             .reply_markup(buttons::pay_with_ton(chat_id.0 as i64))
@@ -459,9 +459,9 @@ pub async fn callback_pay_with_ton_ru(
 
         bot.edit_message_caption(chat_id, message_id)
             .caption(text::usdt_sub_en(
-                ONE_MONTH_PRICE,
-                SIX_MONTHS_PRICE,
-                YEAR_PRICE,
+                CONFIG.one_month_price,
+                CONFIG.six_month_price,
+                CONFIG.year_price,
             ))
             .parse_mode(ParseMode::Html)
             .reply_markup(buttons::pay_with_ton_ru(chat_id.0 as i64))
@@ -473,6 +473,25 @@ pub async fn callback_pay_with_ton_ru(
     Ok(())
 }
 
+pub async fn callback_language_en (
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let message_id = query.message.unwrap().id();
+
+        bot.edit_message_caption(chat_id, message_id)
+            .caption(text::MENU_EN)
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::menu(chat_id.0 as i64))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
 pub async fn callback_language_ru(
     bot: Bot,
     query: CallbackQuery,
@@ -482,12 +501,9 @@ pub async fn callback_language_ru(
         let message_id = query.message.unwrap().id();
 
         bot.edit_message_caption(chat_id, message_id)
-            .caption(
-                "For the best expirience, please select your preferred language for the bot. 🏆"
-                    .to_string(),
-            )
+            .caption(text::MENU_RU)
             .parse_mode(ParseMode::Html)
-            .reply_markup(buttons::choose_language(chat_id.0 as i64))
+            .reply_markup(buttons::menu_ru(chat_id.0 as i64))
             .await?;
 
         bot.answer_callback_query(query.id).await?;
@@ -525,7 +541,7 @@ pub async fn callback_back_to_menu_ru(
         let message_id = query.message.unwrap().id();
 
         bot.edit_message_caption(chat_id, message_id)
-            .caption(text::MENU_EN)
+            .caption(text::MENU_RU)
             .parse_mode(ParseMode::Html)
             .reply_markup(buttons::menu_ru(chat_id.0 as i64))
             .await?;

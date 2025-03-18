@@ -4,11 +4,17 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+aes-gcm = "0.10.3"
 base64 = "0.22.1"
+dotenv = "0.15.0"
 dptree = "0.3.0"
+hex = "0.4.3"
+lazy_static = "1.5.0"
 phf = { version = "0.11.3", features = ["macros"] }
+qrcode = "0.14.1"
 rand = "0.9.0"
 reqwest = { version = "0.12.14", features = ["json"] }
+sha2 = "0.10.8"
 sqlx = { version = "0.8.3", features = ["postgres", "runtime-tokio-native-tls"] }
 teloxide = { version = "0.13.0", features = ["macros"] }
 tokio = { version = "1.44.1", features = ["full"] }

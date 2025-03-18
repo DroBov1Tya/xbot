@@ -12,7 +12,7 @@ async fn main() {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let bot_token = config::BOT_TOKEN;
+    let bot_token = config::CONFIG.bot_token.clone();
 
     info!("🚀 Бот запускается...");
     bot::start::start_bot(bot_token.to_string()).await;

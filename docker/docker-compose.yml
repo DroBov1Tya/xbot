@@ -1,0 +1,52 @@
+services:
+
+  # main:
+  #   hostname: main
+  #   container_name: main
+  #   build: 
+  #     context: ..
+  #     dockerfile: Dockerfile
+  #   environment:
+  #     BOT_TOKEN: ${BOT_TOKEN}
+  #     CRYPTOBOT_TOKEN: ${CRYPTOBOT_TOKEN}
+  #     ONE_MONTH_PRICE: ${ONE_MONTH_PRICE}
+  #     SIX_MONTHS_PRICE: ${SIX_MONTHS_PRICE}
+  #     YEAR_PRICE: ${YEAR_PRICE}
+  #     SECRET_KEY: ${SECRET_KEY}
+  #     POSTGRES_DSN: "postgresql://postgres:${POSTGRES_PASSWD}@psql:5432/${POSTGRES_DB}"
+  #   env_file:
+  #     - ../.env
+  #   restart: always
+  #   depends_on:
+  #     - psql
+  #   networks:
+  #     - main_network
+  #   volumes:
+  #     - ../bin:/app
+
+  
+  psql:
+    image: postgres:15
+    hostname: psql
+    container_name: psql
+    restart: always
+    volumes:
+      - psql-data:/var/lib/postgresql/data/
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    env_file:
+      - ../.env
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      TZ: Europe/Moscow
+    networks:
+      - main_network
+
+volumes:
+  psql-data: 
+
+networks:
+  main_network:
+    driver: bridge
