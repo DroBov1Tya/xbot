@@ -15,15 +15,15 @@ fn derive_key_from_string(key_str: &str) -> [u8; 32] {
 
 fn derive_nonce_from_tgid(tgid: i64) -> [u8; 12] {
     let mut hasher = Sha256::default();
-    hasher.update(tgid.to_be_bytes()); // Хешируем TGID
+    hasher.update(tgid.to_be_bytes());
     let hash = hasher.finalize();
     let mut nonce = [0u8; 12];
-    nonce.copy_from_slice(&hash[..12]); // Берём первые 12 байтов хеша
+    nonce.copy_from_slice(&hash[..12]);
     nonce
 }
 
 pub fn encrypt_tgid(tgid: i64) -> Option<String> {
-    let key_bytes = derive_key_from_string("SECRET_KEY"); // Твой ключ
+    let key_bytes = derive_key_from_string("SECRET_KEY");
     let key = GenericArray::from_slice(&key_bytes);
     let cipher = Aes256Gcm::new(key);
 
@@ -31,7 +31,7 @@ pub fn encrypt_tgid(tgid: i64) -> Option<String> {
     let nonce = Nonce::from_slice(&nonce_bytes);
 
     match cipher.encrypt(nonce, tgid.to_be_bytes().as_ref()) {
-        Ok(encrypted) => Some(hex::encode(encrypted)), // Только зашифрованный текст
+        Ok(encrypted) => Some(hex::encode(encrypted)),
         Err(e) => {
             eprintln!("Error during encryption: {}", e);
             None

@@ -310,9 +310,9 @@ pub const CREATE_INVOICE_RU: &str = r#"
 "#;
 
 pub fn usdt_sub_en(
-    one_month_crypto: i32,
-    six_month_crypto: i32,
-    twelve_month_crypto: i32,
+    one_month_crypto: f64,
+    six_month_crypto: f64,
+    twelve_month_crypto: f64,
 ) -> String {
     let text: String = format!(
         r#"
@@ -330,9 +330,9 @@ pub fn usdt_sub_en(
 }
 
 pub fn usdt_sub_ru(
-    one_month_crypto: i32,
-    six_month_crypto: i32,
-    twelve_month_crypto: i32,
+    one_month_crypto: f64,
+    six_month_crypto: f64,
+    twelve_month_crypto: f64,
 ) -> String {
     let text: String = format!(
         r#"
@@ -349,7 +349,7 @@ pub fn usdt_sub_ru(
     text
 }
 
-pub fn btc_sub_en(six_month_crypto: i32, twelve_month_crypto: i32) -> String {
+pub fn btc_sub_en(six_month_crypto: f64, twelve_month_crypto: f64) -> String {
     let text: String = format!(
         r#"
 💼 <b>Choose a payment method for your VPN subscription:</b>
@@ -364,7 +364,7 @@ pub fn btc_sub_en(six_month_crypto: i32, twelve_month_crypto: i32) -> String {
     text
 }
 
-pub fn btc_sub_ru(six_month_crypto: i32, twelve_month_crypto: i32) -> String {
+pub fn btc_sub_ru(six_month_crypto: f64, twelve_month_crypto: f64) -> String {
     let text: String = format!(
         r#"
 💼 <b>Выберите способ оплаты для вашей подписки на VPN:</b>
@@ -380,9 +380,9 @@ pub fn btc_sub_ru(six_month_crypto: i32, twelve_month_crypto: i32) -> String {
 }
 
 pub fn ltc_sub_en(
-    one_month_crypto: i32,
-    six_month_crypto: i32,
-    twelve_month_crypto: i32,
+    one_month_crypto: f64,
+    six_month_crypto: f64,
+    twelve_month_crypto: f64,
 ) -> String {
     let text: String = format!(
         r#"
@@ -400,9 +400,9 @@ pub fn ltc_sub_en(
 }
 
 pub fn ltc_sub_ru(
-    one_month_crypto: i32,
-    six_month_crypto: i32,
-    twelve_month_crypto: i32,
+    one_month_crypto: f64,
+    six_month_crypto: f64,
+    twelve_month_crypto: f64,
 ) -> String {
     let text: String = format!(
         r#"
@@ -420,9 +420,9 @@ pub fn ltc_sub_ru(
 }
 
 pub fn ton_sub_en(
-    one_month_crypto: i32,
-    six_month_crypto: i32,
-    twelve_month_crypto: i32,
+    one_month_crypto: f64,
+    six_month_crypto: f64,
+    twelve_month_crypto: f64,
 ) -> String {
     let text: String = format!(
         r#"
@@ -440,9 +440,9 @@ pub fn ton_sub_en(
 }
 
 pub fn ton_sub_ru(
-    one_month_crypto: i32,
-    six_month_crypto: i32,
-    twelve_month_crypto: i32,
+    one_month_crypto: f64,
+    six_month_crypto: f64,
+    twelve_month_crypto: f64,
 ) -> String {
     let text: String = format!(
         r#"

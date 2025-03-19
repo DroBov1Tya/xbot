@@ -8,9 +8,9 @@ pub struct Config {
     pub bot_token: String,
     pub postgres_dsn: String,
     pub cryptobot_token: String,
-    pub one_month_price: i32,
-    pub six_month_price: i32,
-    pub year_price: i32,
+    pub one_month_price: f64,
+    pub six_month_price: f64,
+    pub year_price: f64,
     pub secret_key: String,
 }
 
@@ -37,32 +37,31 @@ lazy_static! {
     };
 }
 
-pub fn enviropmets() -> (String, String, String, i32, i32, i32, String) {
+pub fn enviropmets() -> (String, String, String, f64, f64, f64, String) {
     dotenv().ok();
 
     let bot_token = "***REMOVED***".to_string();
     let postgres_dsn = "postgresql://postgres:***REMOVED***@localhost:5432/xui_db".to_string();
-    let cryptobot_token = "xui_db".to_string();
-    let one_month_price = 5;
-    let six_month_price = 27;
-    let year_price = 48;
+    let cryptobot_token = "***REMOVED***".to_string();
+    let one_month_price = 5.0;
+    let six_month_price = 27.0;
+    let year_price = 48.0;
     let secret_key = "***REMOVED***".to_string();
-
 
     // let bot_token = env::var("BOT_TOKEN").expect("Переменная BOT_TOKEN не установлена");
     // let postgres_dsn = env::var("POSTGRES_DSN").expect("Переменная POSTGRES_DSN не установлена");
     // let cryptobot_token = env::var("POSTGRES_DSN").expect("Переменная POSTGRES_DSN не установлена");
     // let one_month_price = env::var("ONE_MONTH_PRICE")
     //     .expect("Переменная ONE_MONTH_PRICE не установлена")
-    //     .parse::<i32>()
+    //     .parse::<f64>()
     //     .expect("PARSE FROM STRING TO i32 ERRJR");
     // let six_month_price = env::var("SIX_MONTHS_PRICE")
     //     .expect("Переменная SIX_MONTHS_PRICE не установлена")
-    //     .parse::<i32>()
+    //     .parse::<f64>()
     //     .expect("PARSE FROM STRING TO i32 ERRJR");
     // let year_price = env::var("YEAR_PRICE")
     //     .expect("Переменная YEAR_PRICE не установлена")
-    //     .parse::<i32>()
+    //     .parse::<f64>()
     //     .expect("PARSE FROM STRING TO i32 ERRJR");
     // let secret_key = env::var("SECRET_KEY").expect("Переменная SECRET_KEY не установлена");
 

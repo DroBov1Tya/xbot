@@ -1,9 +1,2 @@
-use std::time::Duration;
+pub mod requests;
 
-use tokio::time;
-
-pub async fn process() {
-    loop {
-        let _ = time::sleep(Duration::from_secs(30));
-    }
-}

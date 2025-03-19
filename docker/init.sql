@@ -5,7 +5,7 @@ CREATE TABLE users (
     tgid            TEXT,
     is_banned       boolean NOT NULL DEFAULT true,
     is_admin        boolean NOT NULL DEFAULT false,
-    sub             BIGINT, /* Unix time для окончания подписки */
+    subscription    BIGINT
 );
 
 CREATE TABLE servers (
@@ -35,7 +35,7 @@ CREATE TABLE vouchers (
 CREATE TABLE invoices (
     id                      SERIAL PRIMARY KEY,
     tgid                    TEXT,
-    invoice_id              INT,
+    invoice_id              TEXT,
     invoice_hash            TEXT,
     currency_type           TEXT,
     asset                   TEXT,

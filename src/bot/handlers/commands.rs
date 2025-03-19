@@ -13,9 +13,7 @@ pub async fn handle_start(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let tgid = message.chat.id.0 as i64;
 
-    let checking: bool = bridge::get_user_info(tgid)
-        .await
-        .unwrap();
+    let checking: bool = bridge::get_user_info(tgid).await.unwrap();
 
     info!("{}", checking);
 
