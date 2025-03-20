@@ -5,7 +5,7 @@ use rand::Rng;
 use sha2::{Digest, Sha256};
 use tracing::error;
 
-use crate::config::CONFIG;
+use crate::config;
 
 fn derive_key_from_string(key_str: &str) -> [u8; 32] {
     let mut hasher = Sha256::default();
@@ -23,7 +23,7 @@ fn derive_nonce_from_tgid(tgid: i64) -> [u8; 12] {
 }
 
 pub fn encrypt_tgid(tgid: i64) -> Option<String> {
-    let key_bytes = derive_key_from_string("SECRET_KEY");
+    let key_bytes = derive_key_from_string(config::SECRET_KEY);
     let key = GenericArray::from_slice(&key_bytes);
     let cipher = Aes256Gcm::new(key);
 

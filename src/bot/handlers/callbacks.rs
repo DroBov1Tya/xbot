@@ -8,7 +8,7 @@ use teloxide::{
 use tracing::info;
 
 use crate::bot::{dependenties::text::KOLIBRI_LOGO, handlers::buttons};
-use crate::config::CONFIG;
+use crate::config;
 use crate::{api::bridge, bot::dependenties::text};
 
 pub async fn callback_menu(
@@ -311,16 +311,16 @@ pub async fn callback_pay_with_usdt(
 
         bot.edit_message_caption(chat_id, message_id)
             .caption(text::usdt_sub_en(
-                CONFIG.one_month_price,
-                CONFIG.six_month_price,
-                CONFIG.year_price,
+                config::ONE_MONTH_PRICE,
+                config::SIX_MONTH_PRICE,
+                config::YEAR_PRICE,
             ))
             .parse_mode(ParseMode::Html)
             .reply_markup(buttons::pay_with_usdt(
                 chat_id.0 as i64,
-                CONFIG.one_month_price,
-                CONFIG.six_month_price,
-                CONFIG.year_price,
+                config::ONE_MONTH_PRICE,
+                config::SIX_MONTH_PRICE,
+                config::YEAR_PRICE,
             ))
             .await?;
 
@@ -340,16 +340,16 @@ pub async fn callback_pay_with_usdt_ru(
 
         bot.edit_message_caption(chat_id, message_id)
             .caption(text::usdt_sub_en(
-                CONFIG.one_month_price,
-                CONFIG.six_month_price,
-                CONFIG.year_price,
+                config::ONE_MONTH_PRICE,
+                config::SIX_MONTH_PRICE,
+                config::YEAR_PRICE,
             ))
             .parse_mode(ParseMode::Html)
             .reply_markup(buttons::pay_with_usdt_ru(
                 chat_id.0 as i64,
-                CONFIG.one_month_price,
-                CONFIG.six_month_price,
-                CONFIG.year_price,
+                config::ONE_MONTH_PRICE,
+                config::SIX_MONTH_PRICE,
+                config::YEAR_PRICE,
             ))
             .await?;
 
@@ -428,7 +428,7 @@ pub async fn callback_pay_with_btc_ru(
         };
 
         bot.edit_message_caption(chat_id, message_id)
-            .caption(text::btc_sub_en(CONFIG.six_month_price, CONFIG.year_price))
+            .caption(text::btc_sub_en(config::SIX_MONTH_PRICE, config::YEAR_PRICE))
             .parse_mode(ParseMode::Html)
             .reply_markup(buttons::pay_with_btc_ru(
                 chat_id.0 as i64,

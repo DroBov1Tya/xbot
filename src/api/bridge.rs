@@ -2,7 +2,7 @@ use std::{collections::HashMap, error::Error};
 
 use tracing::{error, info};
 
-use crate::config::CONFIG;
+use crate::config;
 
 mod database;
 mod inbound_generator;
@@ -91,9 +91,9 @@ pub async fn create_config(tgid: i64, server: String, config_ttl: i64) -> Result
 }
 
 pub async fn process_subscription_prices(crypto_type: &str) -> HashMap<String, f64> {
-    let one_month_usd: f64 = CONFIG.one_month_price;
-    let six_month_usd: f64 = CONFIG.six_month_price;
-    let twelve_month_usd: f64 = CONFIG.year_price;
+    let one_month_usd: f64 = config::ONE_MONTH_PRICE;
+    let six_month_usd: f64 = config::SIX_MONTH_PRICE;
+    let twelve_month_usd: f64 = config::YEAR_PRICE;
 
     let mut prices = HashMap::new();
 

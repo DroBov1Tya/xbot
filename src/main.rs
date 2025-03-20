@@ -13,7 +13,7 @@ async fn main() {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let bot_token = config::CONFIG.bot_token.clone();
+    let bot_token = config::BOT_TOKEN;
 
     tokio::spawn(async {
         loop {

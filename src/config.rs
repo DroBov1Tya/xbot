@@ -1,80 +1,15 @@
-use dotenv::dotenv;
-use lazy_static::lazy_static;
 use phf::phf_map;
-use std::env;
 
-#[derive(Clone)]
-pub struct Config {
-    pub bot_token: String,
-    pub postgres_dsn: String,
-    pub cryptobot_token: String,
-    pub one_month_price: f64,
-    pub six_month_price: f64,
-    pub year_price: f64,
-    pub secret_key: String,
-}
+pub const BOT_TOKEN: &str = "***REMOVED***";
+pub const CRYPTOBOT_TOKEN: &str = "***REMOVED***";
 
-lazy_static! {
-    pub static ref CONFIG: Config = {
-        let (
-            bot_token,
-            postgres_dsn,
-            cryptobot_token,
-            one_month_price,
-            six_month_price,
-            year_price,
-            secret_key,
-        ) = enviropmets();
-        Config {
-            bot_token,
-            postgres_dsn,
-            cryptobot_token,
-            one_month_price,
-            six_month_price,
-            year_price,
-            secret_key,
-        }
-    };
-}
+pub const POSTGRES_DSN: &str = "postgresql://postgres:***REMOVED***@localhost:5432/xui_db";
 
-pub fn enviropmets() -> (String, String, String, f64, f64, f64, String) {
-    dotenv().ok();
+pub const ONE_MONTH_PRICE: f64 = 5.0;
+pub const SIX_MONTH_PRICE: f64 = 27.0;
+pub const YEAR_PRICE: f64 = 48.0;
 
-    let bot_token = "***REMOVED***".to_string();
-    let postgres_dsn = "postgresql://postgres:***REMOVED***@localhost:5432/xui_db".to_string();
-    let cryptobot_token = "***REMOVED***".to_string();
-    let one_month_price = 5.0;
-    let six_month_price = 27.0;
-    let year_price = 48.0;
-    let secret_key = "***REMOVED***".to_string();
-
-    // let bot_token = env::var("BOT_TOKEN").expect("Переменная BOT_TOKEN не установлена");
-    // let postgres_dsn = env::var("POSTGRES_DSN").expect("Переменная POSTGRES_DSN не установлена");
-    // let cryptobot_token = env::var("POSTGRES_DSN").expect("Переменная POSTGRES_DSN не установлена");
-    // let one_month_price = env::var("ONE_MONTH_PRICE")
-    //     .expect("Переменная ONE_MONTH_PRICE не установлена")
-    //     .parse::<f64>()
-    //     .expect("PARSE FROM STRING TO i32 ERRJR");
-    // let six_month_price = env::var("SIX_MONTHS_PRICE")
-    //     .expect("Переменная SIX_MONTHS_PRICE не установлена")
-    //     .parse::<f64>()
-    //     .expect("PARSE FROM STRING TO i32 ERRJR");
-    // let year_price = env::var("YEAR_PRICE")
-    //     .expect("Переменная YEAR_PRICE не установлена")
-    //     .parse::<f64>()
-    //     .expect("PARSE FROM STRING TO i32 ERRJR");
-    // let secret_key = env::var("SECRET_KEY").expect("Переменная SECRET_KEY не установлена");
-
-    (
-        bot_token,
-        postgres_dsn,
-        cryptobot_token,
-        one_month_price,
-        six_month_price,
-        year_price,
-        secret_key,
-    )
-}
+pub const SECRET_KEY: &str = "***REMOVED***";
 
 pub const CC: phf::Map<&'static str, &'static str> = phf_map! {
     "AF" => "🇦🇫 AFGHANISTAN",

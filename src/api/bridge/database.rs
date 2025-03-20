@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::{error, info, warn};
 
 use crate::api::bridge::security;
-use crate::config::CONFIG;
+use crate::config;
 
 use super::network;
 use super::security::encrypt_tgid;
@@ -17,7 +17,7 @@ pub struct DatabaseConnector {
 
 impl DatabaseConnector {
     pub async fn new() -> Result<Self, sqlx::Error> {
-        let postgre_dsn = CONFIG.postgres_dsn.as_str();
+        let postgre_dsn = config::POSTGRES_DSN;
 
         match PgPoolOptions::new()
             .max_connections(50)

@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use tracing::{error, info};
 
-use crate::config::CONFIG;
+use crate::config;
 
 pub async fn get_crypto_price(crypto: &str) -> Result<f64, String> {
     let url = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,litecoin,the-open-network&vs_currencies=usd";
@@ -97,7 +97,7 @@ pub async fn cryptobot_create_invoice(
     amount: String,
     description: String,
 ) -> Option<HashMap<String, String>> {
-    let cryptobot_token = CONFIG.cryptobot_token.clone();
+    let cryptobot_token = config::CRYPTOBOT_TOKEN;
     let client = Client::new();
     let url = "https://testnet-pay.crypt.bot/api/createInvoice".to_string(); //https://pay.crypt.bot/api
 
@@ -229,7 +229,7 @@ pub async fn get_invoices(invoice_id: String) -> Option<HashMap<String, String>>
 
     match client
         .get(&url)
-        .header("Crypto-Pay-API-Token", CONFIG.cryptobot_token.clone())
+        .header("Crypto-Pay-API-Token", config::CRYPTOBOT_TOKEN)
         .query(&params)
         .send()
         .await
