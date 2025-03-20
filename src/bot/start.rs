@@ -188,6 +188,9 @@ fn schema(bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> {
                         "language_ru" => {
                             callbacks::callback_language_ru(bot, query).await?;
                         }
+                        "delete" => {
+                            callbacks::callback_delete(bot, query).await?;
+                        }
                         _ => {
                             info!("⚠️ Неизвестный callback: {}", data);
                         }

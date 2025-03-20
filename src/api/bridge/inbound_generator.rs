@@ -1,7 +1,9 @@
 use base64::{engine::general_purpose, Engine};
+use image::Luma;
 use qrcode::{QrCode, EcLevel, Version};
-use rand::rngs::ThreadRng;
+use rand::rngs::{StdRng, ThreadRng};
 use rand::seq::{IndexedRandom, IteratorRandom};
+use rand::SeedableRng;
 use rand::{seq::SliceRandom, rng, Rng};
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde_json::{json, Value};
@@ -10,6 +12,7 @@ use tracing::{info, error};
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
+use std::io::Cursor;
 use std::sync::Arc;
 use reqwest::Client;
 use uuid::Uuid;
@@ -28,8 +31,7 @@ pub struct InboundData {
     pub email: String,
 }
 
-async fn xray_login(username: String, password: String, webpath: String) -> Result<HeaderMap, Box<dyn Error + Send + Sync>> {
-    let client = Client::new();
+async fn xray_login(client: Arc<Client>, username: String, password: String, webpath: String) -> Result<HeaderMap, Box<dyn Error + Send + Sync>> {
 
     let auth_data = json!({
         "username": username,
@@ -37,7 +39,7 @@ async fn xray_login(username: String, password: String, webpath: String) -> Resu
     });
 
     let response = client
-        .post(&format!("{}/login", webpath))
+        .post(webpath)
         .json(&auth_data)
         .send()
         .await?;
@@ -56,18 +58,31 @@ async fn xray_login(username: String, password: String, webpath: String) -> Resu
 }
 
 async fn fetch_keys(
+    client: Arc<Client>,
     auth_headers: HeaderMap,
     webpath: &str
-) -> Result<HashMap<String, String>, Box<dyn std::error::Error>> {
-    let client = Client::new();
+) -> Result<HashMap<String, String>, Box<dyn Error + Send + Sync>> {
+
+    // for (key, value) in auth_headers.iter() {
+    //     println!("Header: {:?} = {:?}", key, value);
+    // }
 
     let keygen_response = client
         .post(webpath)
         .headers(auth_headers)
         .send()
-        .await?;
+        .await;
 
-    let json_response: Value = keygen_response.json().await?;
+    let keygen_response = match keygen_response {
+        Ok(response) => response,
+        Err(e) => {
+            return Err(format!("Request failed: {}", e).into());
+        }
+    };
+
+    let response_text = keygen_response.text().await?;
+
+    let json_response: Value = serde_json::from_str(&response_text)?;
 
     if let Some(obj) = json_response.get("obj").and_then(Value::as_object) {
         let keys: HashMap<String, String> = obj
@@ -82,22 +97,18 @@ async fn fetch_keys(
 
 
 pub async fn create_config(hostname: String, config_ttl: i64, webpath: String, username: String, password: String) -> Result<(String, String), Box<dyn Error + Send + Sync>> {
-    let mut rng = rng();
+    let client = Arc::new(Client::new());
 
-    // Получаем заголовки с куками после логина
-    let auth_headers = xray_login(username, password, webpath.clone()).await.unwrap();
+    let auth_headers = xray_login(client.clone(), username, password, format!("{}/login", webpath.clone())).await.unwrap();
 
-    // Шаг 1: Генерация случайных данных
-    let rng = Arc::new(Mutex::new(rand::rng()));
+    let rng = Arc::new(Mutex::new(StdRng::from_rng(&mut rand::rng())));
 
-    // Генерация случайных данных
     let remark = string_generator("letter", 8, rng.clone()).await.unwrap();
     let email = string_generator("letter", 8, rng.clone()).await.unwrap();
     let short_ids = random_short_ids(rng.clone()).await;
 
-    let keys = fetch_keys(auth_headers.clone(), &webpath).await.unwrap();
+    let keys = fetch_keys(client.clone(), auth_headers.clone(), &format!("{}/server/getNewX25519Cert", &webpath)).await.unwrap();
 
-    // Генерация уникальных идентификаторов и других данных
     let client_id = Uuid::new_v4().to_string();
     let port = rand::rng().random_range(1000..65535);
     let network = "tcp".to_string();
@@ -116,15 +127,15 @@ pub async fn create_config(hostname: String, config_ttl: i64, webpath: String, u
 
     // Генерация QR-кода
     let code = QrCode::new(config.as_bytes())?;
-    let image = code.render::<char>().dark_color('#').light_color(' ').build();
+    let image = code.render::<Luma<u8>>().build(); // Получаем изображение
+    let mut buf = Vec::new();
+    image.write_to(&mut Cursor::new(&mut buf), image::ImageFormat::Png)?;
 
-    let image_bytes = image.into_bytes();
-
-    // Закодировать полученные байты в base64 с использованием general_purpose
-    let qr_data = general_purpose::STANDARD.encode(image_bytes);
+    // Кодируем изображение в base64
+    let qr_data = general_purpose::STANDARD.encode(&buf);
 
     // Формируем и отправляем данные на сервер
-    let settings = json!({
+    let settings = serde_json::to_string(&json!({
         "clients": [
             {
                 "id": client_id,
@@ -140,9 +151,9 @@ pub async fn create_config(hostname: String, config_ttl: i64, webpath: String, u
         ],
         "decryption": "none",
         "fallbacks": []
-    });
-
-    let stream_settings = json!({
+    }))?;
+    
+    let stream_settings = serde_json::to_string(&json!({
         "network": network,
         "security": security,
         "realitySettings": {
@@ -162,16 +173,16 @@ pub async fn create_config(hostname: String, config_ttl: i64, webpath: String, u
                 "type": "none"
             }
         }
-    });
+    }))?;
 
-    let sniffing = json!({
+    let sniffing = serde_json::to_string(&json!({
         "enabled": true,
         "destOverride": ["http", "tls", "quic", "fakedns"],
         "metadataOnly": false,
         "routeOnly": false
-    });
+    }))?;
 
-    let data = json!({
+    let data = &json!({
         "up": 0,
         "down": 0,
         "total": 0,
@@ -189,22 +200,16 @@ pub async fn create_config(hostname: String, config_ttl: i64, webpath: String, u
     let client = Client::new();
 
     let response = client
-        .post(&format!("{}/{}", webpath, "add_inbound"))
+        .post(&format!("{}/{}", webpath, "panel/api/inbounds/add"))
         .headers(auth_headers)
         .json(&data)
         .send()
         .await?;
 
-    // Логирование статуса ответа
-    println!("Запрос добавления inbound завершён с кодом: {}", response.status());
-
-    // Проверка на ошибки
-    response.error_for_status_ref()?;
-
     Ok((config, qr_data))
 }
 
-async fn random_short_ids(rng: Arc<Mutex<ThreadRng>>) -> Vec<String> {
+async fn random_short_ids(rng: Arc<Mutex<StdRng>>) -> Vec<String> {
     let mut rng = rng.lock().await;
     let lengths = vec![2, 4, 6, 8, 10, 12, 14, 16];
 
@@ -222,7 +227,7 @@ async fn random_short_ids(rng: Arc<Mutex<ThreadRng>>) -> Vec<String> {
     short_ids
 }
 
-async fn string_generator(type_: &str, length: usize, rng: Arc<Mutex<ThreadRng>>) -> Option<String> {
+async fn string_generator(type_: &str, length: usize, rng: Arc<Mutex<StdRng>>) -> Option<String> {
     if length == 0 {
         return None; // Защита от неправильной длины
     }

@@ -1402,18 +1402,19 @@ pub async fn create_config(
         let (config, qr_data) = bridge::create_config(chat_id.0 as i64, server, config_ttl).await.unwrap();
 
         if subscription_time < current_time {
-            let image_bytes = general_purpose::STANDARD.decode(qr_data)?;
-            let photo = InputFile::memory(image_bytes);
-            bot.send_photo(chat_id, photo)
-                .caption(config)
+            bot.edit_message_caption(chat_id, message_id)
+                .caption(text::CONFIG_MENU_WITHOUT_EN)
                 .parse_mode(ParseMode::Html)
-                .reply_markup(buttons::menu(chat_id.0 as i64))
+                .reply_markup(buttons::pay_with_crypto(chat_id.0 as i64))
                 .await?;
         } else if subscription_time > current_time{
-            bot.edit_message_caption(chat_id, message_id)
-            .caption(text::CONFIG_MENU_WITHOUT_EN)
+            let image_bytes = general_purpose::STANDARD.decode(qr_data)?;
+            let photo = InputFile::memory(image_bytes);
+
+            bot.send_photo(chat_id, photo)
+            .caption(format!("<code>{}</code>", config))
             .parse_mode(ParseMode::Html)
-            .reply_markup(buttons::pay_with_crypto(chat_id.0 as i64))
+            .reply_markup(buttons::delete_message(chat_id.0 as i64))
             .await?;
         }
 

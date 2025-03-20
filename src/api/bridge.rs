@@ -53,17 +53,25 @@ pub async fn get_server_info(
 ) -> Result<Option<HashMap<String, String>>, Box<dyn Error + Send + Sync>> {
     let conn = database::DatabaseConnector::new().await?;
 
-    let result = database::grep_servers(conn.get_conn()).await.unwrap();
-
-    let server_info = result.and_then(|hashmap| hashmap.get(&server_ip).cloned());
-
-    Ok(server_info)
+    let result = database::get_server_info(server_ip, conn.get_conn()).await.unwrap();
+    
+    Ok(result)
 }
 
 pub async fn create_config(tgid: i64, server: String, config_ttl: i64) -> Result<(String, String), Box<(dyn Error + Send + Sync)>> {
     let conn = database::DatabaseConnector::new().await?;
 
-    let server_info = get_server_info(server).await.unwrap().unwrap();
+    let server_info = match get_server_info(server.clone()).await {
+        Ok(Some(info)) => info,
+        Ok(None) => {
+            error!("Ошибка: get_server_info вернул None для сервера {}", server);
+            return Err("Серверная информация отсутствует".into());
+        }
+        Err(e) => {
+            error!("Ошибка: get_server_info вернул ошибку: {}", e);
+            return Err(e);
+        }
+    };
     let hostname = server_info.get("hostname").cloned().unwrap_or_default();
     let port = server_info.get("port").cloned().unwrap_or_default();
     let web_user = server_info.get("web_user").cloned().unwrap_or_default();
