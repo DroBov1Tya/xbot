@@ -1,13 +1,13 @@
 use std::{collections::HashMap, error::Error};
 
-use tracing::{info,  error};
+use tracing::{error, info};
 
 use crate::config::CONFIG;
 
 mod database;
 mod inbound_generator;
-pub mod security;
 pub mod network;
+pub mod security;
 
 pub async fn create_user(tgid: i64) -> Result<(), Box<(dyn std::error::Error)>> {
     let conn = database::DatabaseConnector::new().await?;
@@ -49,22 +49,40 @@ pub async fn grep_servers(
 }
 
 pub async fn get_server_info(
-    server_ip: String
-) -> Result<Option<HashMap<String, String>>, Box<dyn Error>> {
+    server_ip: String,
+) -> Result<Option<HashMap<String, String>>, Box<dyn Error + Send + Sync>> {
     let conn = database::DatabaseConnector::new().await?;
 
-    let result = database::grep_servers(conn.get_conn()).await?;
+    let result = database::grep_servers(conn.get_conn()).await.unwrap();
 
     let server_info = result.and_then(|hashmap| hashmap.get(&server_ip).cloned());
 
     Ok(server_info)
 }
 
+pub async fn create_config(tgid: i64, server: String, config_ttl: i64) -> Result<(String, String), Box<(dyn Error + Send + Sync)>> {
+    let conn = database::DatabaseConnector::new().await?;
 
+    let server_info = get_server_info(server).await.unwrap().unwrap();
+    let hostname = server_info.get("hostname").cloned().unwrap_or_default();
+    let port = server_info.get("port").cloned().unwrap_or_default();
+    let web_user = server_info.get("web_user").cloned().unwrap_or_default();
+    let web_pass = server_info.get("web_pass").cloned().unwrap_or_default();
+    let web_path = server_info.get("web_path").cloned().unwrap_or_default();
+
+    // let encrypt_tgid = security::encrypt_tgid(tgid).unwrap();
+
+    let result = inbound_generator::create_config(hostname, config_ttl, web_path, web_user, web_pass).await;
+
+    match result {
+        Ok((config, qr_data)) => {
+            Ok((config, qr_data))
+        },
+        Err(_) => Ok(("".to_string(), "".to_string())), // Игнорирование ошибки и возврат значений по умолчанию
+    }
+}
 
 pub async fn process_subscription_prices(crypto_type: &str) -> HashMap<String, f64> {
-    info!("🟢 process_subscription_prices запущена для: {}", crypto_type);
-
     let one_month_usd: f64 = CONFIG.one_month_price;
     let six_month_usd: f64 = CONFIG.six_month_price;
     let twelve_month_usd: f64 = CONFIG.year_price;
@@ -73,7 +91,14 @@ pub async fn process_subscription_prices(crypto_type: &str) -> HashMap<String, f
 
     match network::get_crypto_price(crypto_type).await {
         Ok(crypto_price) => {
-            match network::calculate_subscription_prices(crypto_type, one_month_usd, six_month_usd, twelve_month_usd).await {
+            match network::calculate_subscription_prices(
+                crypto_type,
+                one_month_usd,
+                six_month_usd,
+                twelve_month_usd,
+            )
+            .await
+            {
                 Ok(result) => {
                     prices.extend(result);
                 }
@@ -90,13 +115,19 @@ pub async fn process_subscription_prices(crypto_type: &str) -> HashMap<String, f
     prices
 }
 
-
-pub async fn create_invoice_directly(tgid: i64, crypto_type: String, amount: String, description: String) -> Option<HashMap<String, String>> {
+pub async fn create_invoice_directly(
+    tgid: i64,
+    crypto_type: String,
+    amount: String,
+    description: String,
+) -> Option<HashMap<String, String>> {
     let conn = database::DatabaseConnector::new().await.unwrap();
 
     match network::cryptobot_create_invoice(crypto_type, amount, description).await {
         Some(invoice_result) => {
-            let _ = database::cryptobot_create_invoice(tgid, invoice_result.clone(), conn.get_conn()).await;
+            let _ =
+                database::cryptobot_create_invoice(tgid, invoice_result.clone(), conn.get_conn())
+                    .await;
             info!("✅ Счёт успешно создан");
             Some(invoice_result)
         }
@@ -120,10 +151,11 @@ pub async fn get_cryptobot_invoices(invoice_id: String) -> Option<HashMap<String
     }
 }
 
-pub async fn process_invoices() -> Result<HashMap<String, Vec<String>>, Box<dyn Error + Send + Sync>> {
+pub async fn process_invoices() -> Result<HashMap<String, Vec<String>>, Box<dyn Error + Send + Sync>>
+{
     let conn = database::DatabaseConnector::new().await.unwrap();
     let invoices = database::get_invoices(conn.get_conn()).await.unwrap();
-    info!("{:?}", invoices);
+    // info!("{:?}", invoices);
 
     for item in invoices["expired"].clone() {
         match database::expired_invoices(conn.get_conn(), &item).await {
@@ -137,10 +169,19 @@ pub async fn process_invoices() -> Result<HashMap<String, Vec<String>>, Box<dyn 
             Ok(result) => {
                 info!("Инвойс {} обновлен как paid", item);
                 let _ = database::update_subscription(conn.get_conn(), &item).await;
-            }    
+            }
             Err(e) => error!("Ошибка при обновлении инвойса {}: {}", item, e),
         }
     }
 
     Ok(invoices)
+}
+
+pub async fn get_user_subscription_info(tgid: i64) -> Result<(i64), Box<(dyn std::error::Error)>> {
+    let conn = database::DatabaseConnector::new().await?;
+    let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
+
+    let result = database::get_user_subscription(crypt_id, conn.get_conn()).await?;
+
+    Ok(result)
 }

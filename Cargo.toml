@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 aes-gcm = "0.10.3"
+anyhow = "1.0.97"
 base64 = "0.22.1"
 dotenv = "0.15.0"
 dptree = "0.3.0"
@@ -23,3 +24,4 @@ tokio = { version = "1.44.1", features = ["full"] }
 tracing = "0.1.41"
 tracing-subscriber = "0.3.19"
 url = "2.5.4"
+uuid = "1.16.0"

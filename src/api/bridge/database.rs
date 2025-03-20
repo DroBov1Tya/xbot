@@ -204,7 +204,11 @@ pub async fn get_server_info(
     }
 }
 
-pub async fn cryptobot_create_invoice(chat_id: i64, invoice_result: HashMap<String, String>, pg_conn: &PgPool) -> Result<(), Box<dyn Error>> {
+pub async fn cryptobot_create_invoice(
+    chat_id: i64,
+    invoice_result: HashMap<String, String>,
+    pg_conn: &PgPool,
+) -> Result<(), Box<dyn Error>> {
     let sql = r#"
     INSERT INTO invoices (tgid, invoice_id, invoice_hash, currency_type, asset, amount, invoice_description, invoice_status, created_at, expiration_date)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -212,15 +216,42 @@ pub async fn cryptobot_create_invoice(chat_id: i64, invoice_result: HashMap<Stri
 
     let tgid = encrypt_tgid(chat_id).unwrap();
 
-    let invoice_id = invoice_result.get("invoice_id").unwrap_or(&"".to_string()).clone();
-    let hash = invoice_result.get("hash").unwrap_or(&"".to_string()).clone();
-    let currency_type = invoice_result.get("currency_type").unwrap_or(&"".to_string()).clone();
-    let asset = invoice_result.get("asset").unwrap_or(&"".to_string()).clone();
-    let amount = invoice_result.get("amount").unwrap_or(&"".to_string()).clone();
-    let description = invoice_result.get("description").unwrap_or(&"".to_string()).clone();
-    let status = invoice_result.get("status").unwrap_or(&"".to_string()).clone();
-    let created_at = invoice_result.get("created_at").unwrap_or(&"".to_string()).clone();
-    let expiration_date = invoice_result.get("expiration_date").unwrap_or(&"".to_string()).clone();
+    let invoice_id = invoice_result
+        .get("invoice_id")
+        .unwrap_or(&"".to_string())
+        .clone();
+    let hash = invoice_result
+        .get("hash")
+        .unwrap_or(&"".to_string())
+        .clone();
+    let currency_type = invoice_result
+        .get("currency_type")
+        .unwrap_or(&"".to_string())
+        .clone();
+    let asset = invoice_result
+        .get("asset")
+        .unwrap_or(&"".to_string())
+        .clone();
+    let amount = invoice_result
+        .get("amount")
+        .unwrap_or(&"".to_string())
+        .clone();
+    let description = invoice_result
+        .get("description")
+        .unwrap_or(&"".to_string())
+        .clone();
+    let status = invoice_result
+        .get("status")
+        .unwrap_or(&"".to_string())
+        .clone();
+    let created_at = invoice_result
+        .get("created_at")
+        .unwrap_or(&"".to_string())
+        .clone();
+    let expiration_date = invoice_result
+        .get("expiration_date")
+        .unwrap_or(&"".to_string())
+        .clone();
 
     match sqlx::query(sql)
         .bind(tgid)
@@ -240,13 +271,18 @@ pub async fn cryptobot_create_invoice(chat_id: i64, invoice_result: HashMap<Stri
             info!("✅ Действие: Запись информации о платеже в БД, Результат: Успешно");
         }
         Err(e) => {
-            eprintln!("❌ Действие: Запись информации о платеже в БД, Результат: Провал. Ошибка: {}", e);
+            eprintln!(
+                "❌ Действие: Запись информации о платеже в БД, Результат: Провал. Ошибка: {}",
+                e
+            );
         }
     }
     Ok(())
 }
 
-pub async fn get_invoices(pg_conn: &PgPool) -> Result<HashMap<String, Vec<String>>, Box<dyn Error>> {
+pub async fn get_invoices(
+    pg_conn: &PgPool,
+) -> Result<HashMap<String, Vec<String>>, Box<dyn Error>> {
     let query = r#"
     SELECT invoice_id, tgid, invoice_description
     FROM invoices
@@ -273,7 +309,10 @@ pub async fn get_invoices(pg_conn: &PgPool) -> Result<HashMap<String, Vec<String
                 }
             }
             None => {
-                error!("❌ Ошибка при получении счета для invoice_id: {}", invoice_id);
+                error!(
+                    "❌ Ошибка при получении счета для invoice_id: {}",
+                    invoice_id
+                );
             }
         }
     }
@@ -285,18 +324,17 @@ pub async fn get_invoices(pg_conn: &PgPool) -> Result<HashMap<String, Vec<String
     Ok(result)
 }
 
-
-pub async fn paid_invoices(pg_conn: &PgPool, invoice_id: &String) -> Result<String, Box<dyn Error + Send + Sync>> {
+pub async fn paid_invoices(
+    pg_conn: &PgPool,
+    invoice_id: &String,
+) -> Result<String, Box<dyn Error + Send + Sync>> {
     let query = r#"
     UPDATE invoices
     SET invoice_status = 'paid'
     WHERE invoice_id = $1
     "#;
 
-    let result = sqlx::query(query)
-        .bind(invoice_id)
-        .execute(pg_conn)
-        .await?;
+    let result = sqlx::query(query).bind(invoice_id).execute(pg_conn).await?;
 
     if result.rows_affected() > 0 {
         Ok("Success".to_string())
@@ -305,17 +343,17 @@ pub async fn paid_invoices(pg_conn: &PgPool, invoice_id: &String) -> Result<Stri
     }
 }
 
-pub async fn expired_invoices(pg_conn: &PgPool, invoice_id: &String) -> Result<String, Box<dyn Error>> {
+pub async fn expired_invoices(
+    pg_conn: &PgPool,
+    invoice_id: &String,
+) -> Result<String, Box<dyn Error>> {
     let query = r#"
     UPDATE invoices
     SET invoice_status = 'expired'
     WHERE invoice_id = $1
     "#;
 
-    let result = sqlx::query(query)
-        .bind(invoice_id)
-        .execute(pg_conn)
-        .await?;
+    let result = sqlx::query(query).bind(invoice_id).execute(pg_conn).await?;
 
     if result.rows_affected() > 0 {
         Ok("Success".to_string())
@@ -324,7 +362,10 @@ pub async fn expired_invoices(pg_conn: &PgPool, invoice_id: &String) -> Result<S
     }
 }
 
-pub async fn update_subscription(pg_conn: &PgPool, invoice_id: &str) -> Result<String, Box<dyn Error + Send + Sync>> {
+pub async fn update_subscription(
+    pg_conn: &PgPool,
+    invoice_id: &str,
+) -> Result<String, Box<dyn Error + Send + Sync>> {
     let invoice_query = r#"
         SELECT invoice_description, tgid
         FROM invoices
@@ -398,5 +439,30 @@ pub async fn update_subscription(pg_conn: &PgPool, invoice_id: &str) -> Result<S
         Ok("Success".to_string())
     } else {
         Err("Failed to update subscription".into())
+    }
+}
+
+pub async fn get_user_subscription(tgid: String, pg_conn: &PgPool) -> Result<i64, Box<dyn Error>> {
+    let sql = r#"
+        SELECT subscription FROM users WHERE tgid = $1;
+    "#;
+
+    match sqlx::query(sql).bind(&tgid).fetch_one(pg_conn).await {
+        Ok(row) => {
+            let subscription_time: i64 = row.get("subscription");
+
+            info!(
+                "✅ Действие: Получение информации о времени подписки пользователя, Результат: Успешно, Подписка: {}",
+                subscription_time
+            );
+            Ok(subscription_time)
+        }
+        Err(e) => {
+            eprintln!(
+                "❌ Действие: Получение информации о времени подписки пользователя, Результат: Ошибка: {}",
+                e
+            );
+            Err(Box::new(e))
+        }
     }
 }

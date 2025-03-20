@@ -1,3 +1,5 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use base64::{engine::general_purpose, Engine};
 use teloxide::{
     prelude::*,
@@ -314,7 +316,12 @@ pub async fn callback_pay_with_usdt(
                 CONFIG.year_price,
             ))
             .parse_mode(ParseMode::Html)
-            .reply_markup(buttons::pay_with_usdt(chat_id.0 as i64, CONFIG.one_month_price, CONFIG.six_month_price, CONFIG.year_price))
+            .reply_markup(buttons::pay_with_usdt(
+                chat_id.0 as i64,
+                CONFIG.one_month_price,
+                CONFIG.six_month_price,
+                CONFIG.year_price,
+            ))
             .await?;
 
         bot.answer_callback_query(query.id).await?;
@@ -338,7 +345,12 @@ pub async fn callback_pay_with_usdt_ru(
                 CONFIG.year_price,
             ))
             .parse_mode(ParseMode::Html)
-            .reply_markup(buttons::pay_with_usdt_ru(chat_id.0 as i64, CONFIG.one_month_price, CONFIG.six_month_price, CONFIG.year_price))
+            .reply_markup(buttons::pay_with_usdt_ru(
+                chat_id.0 as i64,
+                CONFIG.one_month_price,
+                CONFIG.six_month_price,
+                CONFIG.year_price,
+            ))
             .await?;
 
         bot.answer_callback_query(query.id).await?;
@@ -364,7 +376,7 @@ pub async fn callback_pay_with_btc(
                 return Ok(());
             }
         };
-        
+
         let twelve_month_price = match result.get("twelve_month_crypto") {
             Some(price) => *price,
             None => {
@@ -376,7 +388,11 @@ pub async fn callback_pay_with_btc(
         bot.edit_message_caption(chat_id, message_id)
             .caption(text::btc_sub_en(six_month_price, twelve_month_price))
             .parse_mode(ParseMode::Html)
-            .reply_markup(buttons::pay_with_btc(chat_id.0 as i64, six_month_price, twelve_month_price))
+            .reply_markup(buttons::pay_with_btc(
+                chat_id.0 as i64,
+                six_month_price,
+                twelve_month_price,
+            ))
             .await?;
 
         bot.answer_callback_query(query.id).await?;
@@ -402,7 +418,7 @@ pub async fn callback_pay_with_btc_ru(
                 return Ok(());
             }
         };
-        
+
         let twelve_month_price = match result.get("twelve_month_crypto") {
             Some(price) => *price,
             None => {
@@ -414,7 +430,11 @@ pub async fn callback_pay_with_btc_ru(
         bot.edit_message_caption(chat_id, message_id)
             .caption(text::btc_sub_en(CONFIG.six_month_price, CONFIG.year_price))
             .parse_mode(ParseMode::Html)
-            .reply_markup(buttons::pay_with_btc_ru(chat_id.0 as i64, six_month_price, twelve_month_price))
+            .reply_markup(buttons::pay_with_btc_ru(
+                chat_id.0 as i64,
+                six_month_price,
+                twelve_month_price,
+            ))
             .await?;
 
         bot.answer_callback_query(query.id).await?;
@@ -440,7 +460,7 @@ pub async fn callback_pay_with_ltc(
                 return Ok(());
             }
         };
-        
+
         let six_month_price = match result.get("six_month_crypto") {
             Some(price) => *price,
             None => {
@@ -448,7 +468,7 @@ pub async fn callback_pay_with_ltc(
                 return Ok(());
             }
         };
-        
+
         let twelve_month_price = match result.get("twelve_month_crypto") {
             Some(price) => *price,
             None => {
@@ -464,7 +484,12 @@ pub async fn callback_pay_with_ltc(
                 twelve_month_price,
             ))
             .parse_mode(ParseMode::Html)
-            .reply_markup(buttons::pay_with_ltc(chat_id.0 as i64, one_month_price, six_month_price, twelve_month_price))
+            .reply_markup(buttons::pay_with_ltc(
+                chat_id.0 as i64,
+                one_month_price,
+                six_month_price,
+                twelve_month_price,
+            ))
             .await?;
 
         bot.answer_callback_query(query.id).await?;
@@ -490,7 +515,7 @@ pub async fn callback_pay_with_ltc_ru(
                 return Ok(());
             }
         };
-        
+
         let six_month_price = match result.get("six_month_crypto") {
             Some(price) => *price,
             None => {
@@ -498,7 +523,7 @@ pub async fn callback_pay_with_ltc_ru(
                 return Ok(());
             }
         };
-        
+
         let twelve_month_price = match result.get("twelve_month_crypto") {
             Some(price) => *price,
             None => {
@@ -514,7 +539,12 @@ pub async fn callback_pay_with_ltc_ru(
                 twelve_month_price,
             ))
             .parse_mode(ParseMode::Html)
-            .reply_markup(buttons::pay_with_ltc_ru(chat_id.0 as i64, one_month_price, six_month_price, twelve_month_price))
+            .reply_markup(buttons::pay_with_ltc_ru(
+                chat_id.0 as i64,
+                one_month_price,
+                six_month_price,
+                twelve_month_price,
+            ))
             .await?;
 
         bot.answer_callback_query(query.id).await?;
@@ -540,7 +570,7 @@ pub async fn callback_pay_with_ton(
                 return Ok(());
             }
         };
-        
+
         let six_month_price = match result.get("six_month_crypto") {
             Some(price) => *price,
             None => {
@@ -548,7 +578,7 @@ pub async fn callback_pay_with_ton(
                 return Ok(());
             }
         };
-        
+
         let twelve_month_price = match result.get("twelve_month_crypto") {
             Some(price) => *price,
             None => {
@@ -564,7 +594,12 @@ pub async fn callback_pay_with_ton(
                 twelve_month_price,
             ))
             .parse_mode(ParseMode::Html)
-            .reply_markup(buttons::pay_with_ton(chat_id.0 as i64, one_month_price, six_month_price, twelve_month_price))
+            .reply_markup(buttons::pay_with_ton(
+                chat_id.0 as i64,
+                one_month_price,
+                six_month_price,
+                twelve_month_price,
+            ))
             .await?;
 
         bot.answer_callback_query(query.id).await?;
@@ -590,7 +625,7 @@ pub async fn callback_pay_with_ton_ru(
                 return Ok(());
             }
         };
-        
+
         let six_month_price = match result.get("six_month_crypto") {
             Some(price) => *price,
             None => {
@@ -598,7 +633,7 @@ pub async fn callback_pay_with_ton_ru(
                 return Ok(());
             }
         };
-        
+
         let twelve_month_price = match result.get("twelve_month_crypto") {
             Some(price) => *price,
             None => {
@@ -614,7 +649,12 @@ pub async fn callback_pay_with_ton_ru(
                 twelve_month_price,
             ))
             .parse_mode(ParseMode::Html)
-            .reply_markup(buttons::pay_with_ton_ru(chat_id.0 as i64, one_month_price, six_month_price, twelve_month_price))
+            .reply_markup(buttons::pay_with_ton_ru(
+                chat_id.0 as i64,
+                one_month_price,
+                six_month_price,
+                twelve_month_price,
+            ))
             .await?;
 
         bot.answer_callback_query(query.id).await?;
@@ -626,16 +666,18 @@ pub async fn callback_pay_with_ton_ru(
 pub async fn create_invoice_usdt_one(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "USDT".to_string();
         let description = "⏳ 1 Month subscription".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -653,16 +695,18 @@ pub async fn create_invoice_usdt_one(
 pub async fn create_invoice_usdt_six(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "USDT".to_string();
         let description = "🕰️ 6 Months subscription".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -680,16 +724,18 @@ pub async fn create_invoice_usdt_six(
 pub async fn create_invoice_usdt_year(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "USDT".to_string();
         let description = "🌍 1 Year subscription".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -707,16 +753,18 @@ pub async fn create_invoice_usdt_year(
 pub async fn create_invoice_usdt_one_ru(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "USDT".to_string();
         let description = "⏳ 1 Месяц подписки".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -734,16 +782,18 @@ pub async fn create_invoice_usdt_one_ru(
 pub async fn create_invoice_usdt_six_ru(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "USDT".to_string();
         let description = "🕰️ 6 Месяцев подписки".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -761,16 +811,18 @@ pub async fn create_invoice_usdt_six_ru(
 pub async fn create_invoice_usdt_year_ru(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "USDT".to_string();
         let description = "🌍 1 Год подписки".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -788,16 +840,18 @@ pub async fn create_invoice_usdt_year_ru(
 pub async fn create_invoice_btc_six(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "BTC".to_string();
         let description = "🕰️ 6 Months subscription".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -815,16 +869,18 @@ pub async fn create_invoice_btc_six(
 pub async fn create_invoice_btc_year(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "BTC".to_string();
         let description = "🌍 1 Year subscription".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -842,16 +898,18 @@ pub async fn create_invoice_btc_year(
 pub async fn create_invoice_btc_six_ru(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "BTC".to_string();
         let description = "🕰️ 6 Месяцев подписки".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -869,16 +927,18 @@ pub async fn create_invoice_btc_six_ru(
 pub async fn create_invoice_btc_year_ru(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "BTC".to_string();
         let description = "🌍 1 Год подписки".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -896,16 +956,18 @@ pub async fn create_invoice_btc_year_ru(
 pub async fn create_invoice_ltc_one(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "LTC".to_string();
         let description = "⏳ 1 Month subscription".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -923,16 +985,18 @@ pub async fn create_invoice_ltc_one(
 pub async fn create_invoice_ltc_six(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "LTC".to_string();
         let description = "🕰️ 6 Months subscription".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -950,16 +1014,18 @@ pub async fn create_invoice_ltc_six(
 pub async fn create_invoice_ltc_year(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "LTC".to_string();
         let description = "🌍 1 Year subscription".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -977,16 +1043,18 @@ pub async fn create_invoice_ltc_year(
 pub async fn create_invoice_ltc_one_ru(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "LTC".to_string();
         let description = "⏳ 1 Месяц подписки".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -1004,16 +1072,18 @@ pub async fn create_invoice_ltc_one_ru(
 pub async fn create_invoice_ltc_six_ru(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "LTC".to_string();
         let description = "🕰️ 6 Месяцев подписки".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -1031,16 +1101,18 @@ pub async fn create_invoice_ltc_six_ru(
 pub async fn create_invoice_ltc_year_ru(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "LTC".to_string();
         let description = "🌍 1 Год подписки".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -1058,16 +1130,18 @@ pub async fn create_invoice_ltc_year_ru(
 pub async fn create_invoice_ton_one(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "TON".to_string();
         let description = "⏳ 1 Month subscription".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -1085,16 +1159,18 @@ pub async fn create_invoice_ton_one(
 pub async fn create_invoice_ton_six(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "TON".to_string();
         let description = "🕰️ 6 Months subscription".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -1112,16 +1188,18 @@ pub async fn create_invoice_ton_six(
 pub async fn create_invoice_ton_year(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "TON".to_string();
         let description = "🌍 1 Year subscription".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -1139,16 +1217,18 @@ pub async fn create_invoice_ton_year(
 pub async fn create_invoice_ton_one_ru(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "TON".to_string();
         let description = "⏳ 1 Месяц подписки".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -1166,16 +1246,18 @@ pub async fn create_invoice_ton_one_ru(
 pub async fn create_invoice_ton_six_ru(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "TON".to_string();
         let description = "🕰️ 6 Месяцев подписки".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -1193,16 +1275,18 @@ pub async fn create_invoice_ton_six_ru(
 pub async fn create_invoice_ton_year_ru(
     bot: Bot,
     query: CallbackQuery,
-    amount: String
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-
     if let Some(data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let crypto_type = "TON".to_string();
         let description = "🌍 1 Год подписки".to_string();
 
-        let invoice_info = bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description).await.unwrap();
+        let invoice_info =
+            bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
+                .await
+                .unwrap();
         let link = invoice_info.get("pay_url").unwrap();
 
         bot.edit_message_caption(chat_id, message_id)
@@ -1301,7 +1385,49 @@ pub async fn create_config(
     query: CallbackQuery,
     server: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    
+
+    if let Some(data) = &query.data {
+        let chat_id = query.message.clone().unwrap().chat().id;
+        let current_time: i64 = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("Time went backwards")
+        .as_secs() as i64;
+        let subscription_time = bridge::get_user_subscription_info(chat_id.0 as i64)
+            .await
+            .unwrap();
+        let config_ttl = subscription_time * 1000;
+
+        let message_id = query.message.unwrap().id();
+
+        let (config, qr_data) = bridge::create_config(chat_id.0 as i64, server, config_ttl).await.unwrap();
+
+        if subscription_time < current_time {
+            let image_bytes = general_purpose::STANDARD.decode(qr_data)?;
+            let photo = InputFile::memory(image_bytes);
+            bot.send_photo(chat_id, photo)
+                .caption(config)
+                .parse_mode(ParseMode::Html)
+                .reply_markup(buttons::menu(chat_id.0 as i64))
+                .await?;
+        } else if subscription_time > current_time{
+            bot.edit_message_caption(chat_id, message_id)
+            .caption(text::CONFIG_MENU_WITHOUT_EN)
+            .parse_mode(ParseMode::Html)
+            .reply_markup(buttons::pay_with_crypto(chat_id.0 as i64))
+            .await?;
+        }
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn create_config_ru(
+    bot: Bot,
+    query: CallbackQuery,
+    server: String,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let server_info = bridge::get_server_info(server).await.unwrap();
 
     if let Some(data) = &query.data {
