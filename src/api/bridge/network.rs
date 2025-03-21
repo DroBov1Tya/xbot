@@ -105,11 +105,11 @@ pub async fn cryptobot_create_invoice(
     params.insert("asset", asset);
     params.insert("amount", amount);
     params.insert("description", description);
-    params.insert("expires_in", "300".to_string()); // 5 минут
+    params.insert("expires_in", "300".to_string());
 
     match client
         .post(&url)
-        .header("Content-Type", "application/json") // Добавляем заголовок Content-Type
+        .header("Content-Type", "application/json")
         .header("Crypto-Pay-API-Token", cryptobot_token)
         .query(&params)
         .send()
@@ -210,7 +210,7 @@ pub async fn cryptobot_create_invoice(
         },
         Err(e) => {
             error!("Ошибка при запросе к CryptoBot API: {}", e);
-            // Выводим текст ошибки
+
             if let Some(status_code) = e.status() {
                 error!("Error status code: {}", status_code);
             } else {
@@ -248,7 +248,6 @@ pub async fn get_invoices(invoice_id: String) -> Option<HashMap<String, String>>
                             if let Some(status) = item.get("invoice_id").and_then(Value::as_str) {
                                 invoice_result.insert("invoice_id".to_string(), status.to_string());
                             }
-                            // Здесь можно добавить другие ключи, если нужно
                         }
                     }
                 }

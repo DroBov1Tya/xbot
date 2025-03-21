@@ -129,7 +129,8 @@ pub fn account_menu(subscription_status: String) -> String {
 
 Manage your account and settings in one place:
 
-📅 <b>Subscription:</b> \n{}
+💼 <b>Subscription:</b> 📅
+<b>Active until:</b> <i>{}</i>
     "#,
         subscription_status
     );
@@ -143,7 +144,8 @@ pub fn account_menu_ru(subscription_status: String) -> String {
 
 Управляйте своим аккаунтом и настройками в одном месте:
 
-📅 <b>Подписка:</b> \n{}
+💼 <b>Подписка:</b> 📅
+<b>Действует до:</b> <i>{}</i>
     "#,
         subscription_status
     );

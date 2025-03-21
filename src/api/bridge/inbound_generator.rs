@@ -1,20 +1,20 @@
 use base64::{engine::general_purpose, Engine};
 use image::Luma;
-use qrcode::{QrCode, EcLevel, Version};
+use qrcode::{EcLevel, QrCode, Version};
 use rand::rngs::{StdRng, ThreadRng};
 use rand::seq::{IndexedRandom, IteratorRandom};
 use rand::SeedableRng;
-use rand::{seq::SliceRandom, rng, Rng};
+use rand::{rng, seq::SliceRandom, Rng};
 use reqwest::header::{HeaderMap, HeaderValue};
+use reqwest::Client;
 use serde_json::{json, Value};
-use tokio::sync::Mutex;
-use tracing::{info, error};
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
 use std::io::Cursor;
 use std::sync::Arc;
-use reqwest::Client;
+use tokio::sync::Mutex;
+use tracing::{error, info};
 use uuid::Uuid;
 
 #[derive(Debug)]
@@ -31,18 +31,18 @@ pub struct InboundData {
     pub email: String,
 }
 
-async fn xray_login(client: Arc<Client>, username: String, password: String, webpath: String) -> Result<HeaderMap, Box<dyn Error + Send + Sync>> {
-
+async fn xray_login(
+    client: Arc<Client>,
+    username: String,
+    password: String,
+    webpath: String,
+) -> Result<HeaderMap, Box<dyn Error + Send + Sync>> {
     let auth_data = json!({
         "username": username,
         "password": password
     });
 
-    let response = client
-        .post(webpath)
-        .json(&auth_data)
-        .send()
-        .await?;
+    let response = client.post(webpath).json(&auth_data).send().await?;
 
     let headers = response.headers();
     let mut header_map = HeaderMap::new();
@@ -60,18 +60,13 @@ async fn xray_login(client: Arc<Client>, username: String, password: String, web
 async fn fetch_keys(
     client: Arc<Client>,
     auth_headers: HeaderMap,
-    webpath: &str
+    webpath: &str,
 ) -> Result<HashMap<String, String>, Box<dyn Error + Send + Sync>> {
-
     // for (key, value) in auth_headers.iter() {
     //     println!("Header: {:?} = {:?}", key, value);
     // }
 
-    let keygen_response = client
-        .post(webpath)
-        .headers(auth_headers)
-        .send()
-        .await;
+    let keygen_response = client.post(webpath).headers(auth_headers).send().await;
 
     let keygen_response = match keygen_response {
         Ok(response) => response,
@@ -95,11 +90,23 @@ async fn fetch_keys(
     }
 }
 
-
-pub async fn create_config(hostname: String, config_ttl: i64, webpath: String, username: String, password: String) -> Result<(String, String), Box<dyn Error + Send + Sync>> {
+pub async fn create_config(
+    hostname: String,
+    config_ttl: i64,
+    webpath: String,
+    username: String,
+    password: String,
+) -> Result<(String, String), Box<dyn Error + Send + Sync>> {
     let client = Arc::new(Client::new());
 
-    let auth_headers = xray_login(client.clone(), username, password, format!("{}/login", webpath.clone())).await.unwrap();
+    let auth_headers = xray_login(
+        client.clone(),
+        username,
+        password,
+        format!("{}/login", webpath.clone()),
+    )
+    .await
+    .unwrap();
 
     let rng = Arc::new(Mutex::new(StdRng::from_rng(&mut rand::rng())));
 
@@ -107,7 +114,13 @@ pub async fn create_config(hostname: String, config_ttl: i64, webpath: String, u
     let email = string_generator("letter", 8, rng.clone()).await.unwrap();
     let short_ids = random_short_ids(rng.clone()).await;
 
-    let keys = fetch_keys(client.clone(), auth_headers.clone(), &format!("{}/server/getNewX25519Cert", &webpath)).await.unwrap();
+    let keys = fetch_keys(
+        client.clone(),
+        auth_headers.clone(),
+        &format!("{}/server/getNewX25519Cert", &webpath),
+    )
+    .await
+    .unwrap();
 
     let client_id = Uuid::new_v4().to_string();
     let port = rand::rng().random_range(1000..65535);
@@ -127,7 +140,7 @@ pub async fn create_config(hostname: String, config_ttl: i64, webpath: String, u
 
     // Генерация QR-кода
     let code = QrCode::new(config.as_bytes())?;
-    let image = code.render::<Luma<u8>>().build(); // Получаем изображение
+    let image = code.render::<Luma<u8>>().build();
     let mut buf = Vec::new();
     image.write_to(&mut Cursor::new(&mut buf), image::ImageFormat::Png)?;
 
@@ -152,7 +165,7 @@ pub async fn create_config(hostname: String, config_ttl: i64, webpath: String, u
         "decryption": "none",
         "fallbacks": []
     }))?;
-    
+
     let stream_settings = serde_json::to_string(&json!({
         "network": network,
         "security": security,
@@ -229,7 +242,7 @@ async fn random_short_ids(rng: Arc<Mutex<StdRng>>) -> Vec<String> {
 
 async fn string_generator(type_: &str, length: usize, rng: Arc<Mutex<StdRng>>) -> Option<String> {
     if length == 0 {
-        return None; // Защита от неправильной длины
+        return None;
     }
 
     let charset = match type_ {

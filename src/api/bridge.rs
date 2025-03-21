@@ -27,17 +27,26 @@ pub async fn get_user_info(tgid: i64) -> Result<(bool), Box<(dyn std::error::Err
     Ok(result)
 }
 
-// pub async fn choose_language(
-//     tgid: i64,
-//     language: String,
-// ) -> Result<(), Box<(dyn std::error::Error)>> {
-//     let conn = database::DatabaseConnector::new().await?;
-//     let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
+pub async fn choose_language(
+    tgid: i64,
+    language: String,
+) -> Result<(), Box<(dyn std::error::Error)>> {
+    let conn = database::DatabaseConnector::new().await?;
+    let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
+    
+    let _ = database::choose_language(crypt_id, language, conn.get_conn()).await?;
+    
+    Ok(())
+}
 
-//     // let _ = database::choose_language(crypt_id, language, conn.get_conn()).await?;
+pub async fn get_user_language(tgid: i64) -> Result<(String), Box<dyn Error>> {
+    let conn = database::DatabaseConnector::new().await?;
+    let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
 
-//     Ok(())
-// }
+    let language = database::get_user_language( crypt_id, conn.get_conn()).await?;
+
+    Ok(language)
+}
 
 pub async fn grep_servers(
 ) -> Result<Option<HashMap<String, HashMap<String, String>>>, Box<dyn Error>> {
@@ -53,12 +62,18 @@ pub async fn get_server_info(
 ) -> Result<Option<HashMap<String, String>>, Box<dyn Error + Send + Sync>> {
     let conn = database::DatabaseConnector::new().await?;
 
-    let result = database::get_server_info(server_ip, conn.get_conn()).await.unwrap();
-    
+    let result = database::get_server_info(server_ip, conn.get_conn())
+        .await
+        .unwrap();
+
     Ok(result)
 }
 
-pub async fn create_config(tgid: i64, server: String, config_ttl: i64) -> Result<(String, String), Box<(dyn Error + Send + Sync)>> {
+pub async fn create_config(
+    tgid: i64,
+    server: String,
+    config_ttl: i64,
+) -> Result<(String, String), Box<(dyn Error + Send + Sync)>> {
     let conn = database::DatabaseConnector::new().await?;
 
     let server_info = match get_server_info(server.clone()).await {
@@ -80,12 +95,11 @@ pub async fn create_config(tgid: i64, server: String, config_ttl: i64) -> Result
 
     // let encrypt_tgid = security::encrypt_tgid(tgid).unwrap();
 
-    let result = inbound_generator::create_config(hostname, config_ttl, web_path, web_user, web_pass).await;
+    let result =
+        inbound_generator::create_config(hostname, config_ttl, web_path, web_user, web_pass).await;
 
     match result {
-        Ok((config, qr_data)) => {
-            Ok((config, qr_data))
-        },
+        Ok((config, qr_data)) => Ok((config, qr_data)),
         Err(_) => Ok(("".to_string(), "".to_string())), // Игнорирование ошибки и возврат значений по умолчанию
     }
 }

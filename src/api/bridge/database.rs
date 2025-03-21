@@ -5,10 +5,8 @@ use std::error::Error;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::{error, info, warn};
 
-use crate::api::bridge::security;
 use crate::config;
 
-use super::network;
 use super::security::encrypt_tgid;
 
 pub struct DatabaseConnector {
@@ -386,7 +384,6 @@ pub async fn update_subscription(
         WHERE tgid = $1
     "#;
 
-    // Получаем существующую подписку для tgid
     let exist_sub_row = sqlx::query(exist_sub_query)
         .bind(&tgid)
         .fetch_one(pg_conn)
@@ -422,7 +419,6 @@ pub async fn update_subscription(
         _ => return Ok("Success: false, reason: Description is not normal".to_string()),
     }
 
-    // Обновляем время подписки пользователя
     let update_query = r#"
         UPDATE users
         SET subscription = $1
@@ -460,6 +456,63 @@ pub async fn get_user_subscription(tgid: String, pg_conn: &PgPool) -> Result<i64
         Err(e) => {
             eprintln!(
                 "❌ Действие: Получение информации о времени подписки пользователя, Результат: Ошибка: {}",
+                e
+            );
+            Err(Box::new(e))
+        }
+    }
+}
+
+pub async fn choose_language(
+    tgid: String,
+    language: String,
+    pg_conn: &PgPool,
+) -> Result<(), Box<dyn Error>> {
+    let sql = r#"
+    UPDATE users
+    SET lang = $1
+    WHERE tgid = $2
+    "#;
+
+    match sqlx::query(sql)
+        .bind(language)
+        .bind(tgid)
+        .execute(pg_conn)
+        .await
+    {
+        Ok(_) => {
+            info!("✅ Действие: Изменение языка пользователя, Результат: Успешно");
+            Ok(())
+        }
+        Err(e) => {
+            error!(
+                "❌ Действие: Изменение языка пользователя, Результат: Провал, Ошибка: {}",
+                e
+            );
+            Err(Box::new(e))
+        }
+    }
+}
+
+pub async fn get_user_language(tgid: String, pg_conn: &PgPool) -> Result<(String), Box<dyn Error>> {
+    let sql = r#"
+    SELECT lang
+    FROM users
+    WHERE tgid = $1;
+    "#;
+    match sqlx::query(sql)
+        .bind(tgid)
+        .fetch_one(pg_conn)
+        .await
+    {
+        Ok(row) => {
+            let language: String = row.try_get("lang")?;
+            info!("✅ Действие: Получение языка пользователя, Результат: Успешно");
+            Ok(language)
+        }
+        Err(e) => {
+            error!(
+                "❌ Действие: Получение языка пользователя, Результат: Провал, Ошибка: {}",
                 e
             );
             Err(Box::new(e))

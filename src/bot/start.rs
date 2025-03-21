@@ -28,55 +28,22 @@ enum Command {
 #[derive(Clone, Debug)]
 enum CallbackData {
     Menu,
-    MenuRu,
     ConfigMenu,
-    ConfigMenuRu,
     CreateConfig,
     LearnMore,
-    LearnMoreRu,
     AccountMenu,
-    AccountMenuRu,
     TopUpBallance,
-    TopUpBallanceRu,
     PayWithCrypto,
-    PayWithCryptoRu,
     PayWithUsdt,
-    PayWithUsdtRu,
     PayWithBtc,
-    PayWithBtcRu,
     PayWithLtc,
-    PayWithLtcRu,
     PayWithTon,
-    PayWithTonRu,
-    UsdtOneMonthSubscription,
-    UsdtOneMonthSubscriptionRu,
-    UsdtSixMonthSubscription,
-    UsdtSixMonthSubscriptionRu,
-    UsdtYearSubscription,
-    UsdtYearSubscriptionRu,
-    BtcOneMonthSubscriptionRu,
-    BtcSixMonthSubscription,
-    BtcSixMonthSubscriptionRu,
-    BtcYearSubscription,
-    BtcYearSubscriptionRu,
-    LtcOneMonthSubscription,
-    LtcOneMonthSubscriptionRu,
-    LtcSixMonthSubscription,
-    LtcSixMonthSubscriptionRu,
-    LtcYearSubscription,
-    LtcYearSubscriptionRu,
-    TonOneMonthSubscription,
-    TonOneMonthSubscriptionRu,
-    TonSixMonthSubscription,
-    TonSixMonthSubscriptionRu,
-    TonYearSubscription,
-    TonYearSubscriptionRu,
-    CryptoPayEn,
-    CryptoPayRu,
+    OneMonthSubscription,
+    SixMonthSubscription,
+    YearSubscription,
+    CryptoPay,
     Help,
-    HelpRu,
     BackToMenu,
-    BackToMenuRu,
     LanguageRu,
     LanguageEn,
     Delete,
@@ -113,74 +80,38 @@ fn schema(bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> {
                         "menu" => {
                             callbacks::callback_menu(bot, query).await?;
                         }
-                        "menu_ru" => {
-                            callbacks::callback_menu_ru(bot, query).await?;
-                        }
                         "config_menu" => {
                             callbacks::callback_config_menu(bot, query).await?;
-                        }
-                        "config_menu_ru" => {
-                            callbacks::callback_config_menu_ru(bot, query).await?;
                         }
                         "learn_more" => {
                             callbacks::callback_learn_more(bot, query).await?;
                         }
-                        "learn_more_ru" => {
-                            callbacks::callback_learn_more_ru(bot, query).await?;
-                        }
                         "account_menu" => {
                             callbacks::callback_account_menu(bot, query).await?;
-                        }
-                        "account_menu_ru" => {
-                            callbacks::callback_account_menu_ru(bot, query).await?;
                         }
                         "top_up_balance" => {
                             callbacks::callback_top_up_balance(bot, query).await?;
                         }
-                        "top_up_balance_ru" => {
-                            callbacks::callback_top_up_balance_ru(bot, query).await?;
-                        }
                         "pay_with_crypto" => {
                             callbacks::callback_pay_with_crypto(bot, query).await?;
-                        }
-                        "pay_with_crypto_ru" => {
-                            callbacks::callback_pay_with_crypto_ru(bot, query).await?;
                         }
                         "pay_with_usdt" => {
                             callbacks::callback_pay_with_usdt(bot, query).await?;
                         }
-                        "pay_with_usdt_ru" => {
-                            callbacks::callback_pay_with_usdt_ru(bot, query).await?;
-                        }
                         "pay_with_btc" => {
                             callbacks::callback_pay_with_btc(bot, query).await?;
-                        }
-                        "pay_with_btc_ru" => {
-                            callbacks::callback_pay_with_btc_ru(bot, query).await?;
                         }
                         "pay_with_ltc" => {
                             callbacks::callback_pay_with_ltc(bot, query).await?;
                         }
-                        "pay_with_ltc_ru" => {
-                            callbacks::callback_pay_with_ltc_ru(bot, query).await?;
-                        }
                         "pay_with_ton" => {
                             callbacks::callback_pay_with_ton(bot, query).await?;
-                        }
-                        "pay_with_ton_ru" => {
-                            callbacks::callback_pay_with_ton_ru(bot, query).await?;
                         }
                         "help" => {
                             callbacks::callback_help(bot, query).await?;
                         }
-                        "help_ru" => {
-                            callbacks::callback_help_ru(bot, query).await?;
-                        }
                         "back_to_menu" => {
                             callbacks::callback_back_to_menu(bot, query).await?;
-                        }
-                        "back_to_menu_ru" => {
-                            callbacks::callback_back_to_menu_ru(bot, query).await?;
                         }
                         "language_en" => {
                             callbacks::callback_language_en(bot, query).await?;
@@ -203,79 +134,32 @@ fn schema(bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> {
                             "create_config" => {
                                 callbacks::create_config(bot, query, other).await?;
                             }
-                            "usdt_one_month_subscription" => {
-                                callbacks::create_invoice_usdt_one(bot, query, other).await?;
-                            }
-                            "usdt_six_month_subscription" => {
-                                callbacks::create_invoice_usdt_six(bot, query, other).await?;
-                            }
-                            "usdt_year_subscription" => {
-                                callbacks::create_invoice_usdt_year(bot, query, other).await?;
-                            }
-                            "usdt_one_month_subscription_ru" => {
-                                callbacks::create_invoice_usdt_one_ru(bot, query, other).await?;
-                            }
-                            "usdt_six_month_subscription_ru" => {
-                                callbacks::create_invoice_usdt_six_ru(bot, query, other).await?;
-                            }
-                            "usdt_year_subscription_ru" => {
-                                callbacks::create_invoice_usdt_year_ru(bot, query, other).await?;
-                            }
-                            "btc_six_month_subscription" => {
-                                callbacks::create_invoice_btc_six(bot, query, other).await?;
-                            }
-                            "btc_year_subscription" => {
-                                callbacks::create_invoice_btc_year(bot, query, other).await?;
-                            }
-                            "btc_six_month_subscription_ru" => {
-                                callbacks::create_invoice_btc_six_ru(bot, query, other).await?;
-                            }
-                            "btc_year_subscription_ru" => {
-                                callbacks::create_invoice_btc_year_ru(bot, query, other).await?;
-                            }
-                            "ltc_one_month_subscription" => {
-                                callbacks::create_invoice_ltc_one(bot, query, other).await?;
-                            }
-                            "ltc_six_month_subscription" => {
-                                callbacks::create_invoice_ltc_six(bot, query, other).await?;
-                            }
-                            "ltc_year_subscription" => {
-                                callbacks::create_invoice_ltc_year(bot, query, other).await?;
-                            }
-                            "ltc_one_month_subscription_ru" => {
-                                callbacks::create_invoice_ltc_one_ru(bot, query, other).await?;
-                            }
-                            "ltc_six_month_subscription_ru" => {
-                                callbacks::create_invoice_ltc_six_ru(bot, query, other).await?;
-                            }
-                            "ltc_year_subscription_ru" => {
-                                callbacks::create_invoice_ltc_year_ru(bot, query, other).await?;
-                            }
-                            "ton_one_month_subscription" => {
-                                callbacks::create_invoice_ton_one(bot, query, other).await?;
-                            }
-                            "ton_six_month_subscription" => {
-                                callbacks::create_invoice_ton_six(bot, query, other).await?;
-                            }
-                            "ton_year_subscription" => {
-                                callbacks::create_invoice_ton_year(bot, query, other).await?;
-                            }
-                            "ton_one_month_subscription_ru" => {
-                                callbacks::create_invoice_ton_one_ru(bot, query, other).await?;
-                            }
-                            "ton_six_month_subscription_ru" => {
-                                callbacks::create_invoice_ton_six_ru(bot, query, other).await?;
-                            }
-                            "ton_year_subscription_ru" => {
-                                callbacks::create_invoice_ton_year_ru(bot, query, other).await?;
-                            }
+                            
                             _ => {
                                 info!("Неизвестный callback: {}", callback);
                             }
                         }
                     }
                     3.. => {
-                        info!("Ошибка: слишком много параметров в callback data");
+                        let callback = parts[0];
+                        let other = parts[1].to_string();
+                        let other_two = parts[2].to_string();
+
+                        match callback {
+                            "one_month_subscription" => {
+                                callbacks::create_invoice_one(bot, query, other, other_two).await?;
+                            }
+                            "six_month_subscription" => {
+                                callbacks::create_invoice_six(bot, query, other, other_two).await?;
+                            }
+                            "year_subscription" => {
+                                callbacks::create_invoice_year(bot, query, other, other_two).await?;
+                            }
+                            _ => {
+                                info!("Неизвестный callback: {}", callback);
+                            }
+                        }
+                        
                     }
                     0 => {
                         info!("Ошибка: пустой callback data");

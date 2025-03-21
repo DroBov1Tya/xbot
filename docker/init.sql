@@ -5,7 +5,8 @@ CREATE TABLE users (
     tgid            TEXT,
     is_banned       boolean NOT NULL DEFAULT true,
     is_admin        boolean NOT NULL DEFAULT false,
-    subscription    BIGINT
+    subscription    BIGINT,
+    lang            TEXT
 );
 
 CREATE TABLE servers (
