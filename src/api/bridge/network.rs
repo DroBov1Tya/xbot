@@ -221,7 +221,7 @@ pub async fn cryptobot_create_invoice(
 
 pub async fn get_invoices(invoice_id: String) -> Option<HashMap<String, String>> {
     let client = Client::new();
-    let url = "https://pay.crypt.bot/api/api/getInvoices".to_string();
+    let url = "https://pay.crypt.bot/api/getInvoices".to_string();
     let mut params = HashMap::new();
     params.insert("invoice_ids", invoice_id.clone());
 
