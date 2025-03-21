@@ -1,4 +1,4 @@
-use dptree::{case, prelude::*};
+use dptree::case;
 use teloxide::dispatching::Dispatcher;
 use teloxide::{
     dispatching::UpdateHandler,
@@ -26,7 +26,7 @@ enum Command {
 }
 
 #[derive(Clone, Debug)]
-enum CallbackData {
+enum _CallbackData {
     Menu,
     ConfigMenu,
     CreateConfig,
@@ -49,7 +49,7 @@ enum CallbackData {
     Delete,
 }
 
-fn schema(bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> {
+fn schema(_bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> {
     let command_handler = Update::filter_message().branch(
         filter_command::<Command, _>()
             .branch(
@@ -134,7 +134,7 @@ fn schema(bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> {
                             "create_config" => {
                                 callbacks::create_config(bot, query, other).await?;
                             }
-                            
+
                             _ => {
                                 info!("Неизвестный callback: {}", callback);
                             }
@@ -153,13 +153,13 @@ fn schema(bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> {
                                 callbacks::create_invoice_six(bot, query, other, other_two).await?;
                             }
                             "year_subscription" => {
-                                callbacks::create_invoice_year(bot, query, other, other_two).await?;
+                                callbacks::create_invoice_year(bot, query, other, other_two)
+                                    .await?;
                             }
                             _ => {
                                 info!("Неизвестный callback: {}", callback);
                             }
                         }
-                        
                     }
                     0 => {
                         info!("Ошибка: пустой callback data");

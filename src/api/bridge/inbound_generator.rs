@@ -1,24 +1,22 @@
 use base64::{engine::general_purpose, Engine};
 use image::Luma;
-use qrcode::{EcLevel, QrCode, Version};
-use rand::rngs::{StdRng, ThreadRng};
+use qrcode::QrCode;
+use rand::rngs::StdRng;
 use rand::seq::{IndexedRandom, IteratorRandom};
+use rand::Rng;
 use rand::SeedableRng;
-use rand::{rng, seq::SliceRandom, Rng};
 use reqwest::header::{HeaderMap, HeaderValue};
 use reqwest::Client;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::error::Error;
-use std::fs;
 use std::io::Cursor;
 use std::sync::Arc;
 use tokio::sync::Mutex;
-use tracing::{error, info};
 use uuid::Uuid;
 
 #[derive(Debug)]
-pub struct InboundData {
+pub struct _InboundData {
     pub client_id: String,
     pub hostname: String,
     pub port: String,
@@ -212,7 +210,7 @@ pub async fn create_config(
 
     let client = Client::new();
 
-    let response = client
+    let _response = client
         .post(&format!("{}/{}", webpath, "panel/api/inbounds/add"))
         .headers(auth_headers)
         .json(&data)

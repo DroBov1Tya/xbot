@@ -1,6 +1,6 @@
 use base64::{engine::general_purpose, Engine};
+use teloxide::prelude::*;
 use teloxide::types::{InputFile, ParseMode};
-use teloxide::{prelude::*, types::InlineKeyboardMarkup};
 use tracing::info;
 
 use crate::api::bridge;

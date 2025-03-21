@@ -1,9 +1,7 @@
-use reqwest::cookie::Jar;
-use reqwest::header::{ACCEPT, CONTENT_TYPE};
-use reqwest::{Client, Error};
+use reqwest::Client;
 use serde_json::Value;
 use std::collections::HashMap;
-use tracing::{error, info};
+use tracing::error;
 
 use crate::config;
 

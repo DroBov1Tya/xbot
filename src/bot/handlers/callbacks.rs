@@ -1,13 +1,12 @@
+use base64::{engine::general_purpose, Engine};
+use chrono::{DateTime, Utc};
+use std::time::{SystemTime, UNIX_EPOCH};
 use teloxide::{
     prelude::*,
-    types::{CallbackQuery, InlineKeyboardMarkup, InputFile, ParseMode},
+    types::{CallbackQuery, InputFile, ParseMode},
 };
-use std::time::{SystemTime, UNIX_EPOCH};
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
-use base64::{engine::general_purpose, Engine};
-use tracing::info;
 
-use crate::bot::{dependenties::text::KOLIBRI_LOGO, handlers::buttons};
+use crate::bot::handlers::buttons;
 use crate::config;
 use crate::{api::bridge, bot::dependenties::text};
 
@@ -15,9 +14,8 @@ pub async fn callback_menu(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
         let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
         let image_bytes = general_purpose::STANDARD.decode(text::KOLIBRI_LOGO)?;
         let photo = InputFile::memory(image_bytes);
@@ -29,17 +27,15 @@ pub async fn callback_menu(
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::menu(chat_id.0 as i64))
                     .await?;
-            },
+            }
             "ru" => {
                 bot.send_photo(chat_id, photo)
                     .caption(text::MENU_RU)
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::menu_ru(chat_id.0 as i64))
                     .await?;
-            },
-            _ => {
-                
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -52,7 +48,7 @@ pub async fn callback_config_menu(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let servers = bridge::grep_servers().await.unwrap();
@@ -65,17 +61,15 @@ pub async fn callback_config_menu(
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::config_menu(chat_id.0 as i64, servers))
                     .await?;
-            },
+            }
             "ru" => {
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::CONFIG_MENU_RU)
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::config_menu_ru(chat_id.0 as i64, servers))
                     .await?;
-            },
-            _ => {
-                
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -88,7 +82,7 @@ pub async fn callback_learn_more(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
@@ -100,17 +94,15 @@ pub async fn callback_learn_more(
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::back(chat_id.0 as i64))
                     .await?;
-            },
+            }
             "ru" => {
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::LEARN_MORE_RU)
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::back_ru(chat_id.0 as i64))
                     .await?;
-            },
-            _ => {
-                
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -123,11 +115,11 @@ pub async fn callback_help(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
-        
+
         match language.as_str() {
             "en" => {
                 bot.edit_message_caption(chat_id, message_id)
@@ -135,17 +127,15 @@ pub async fn callback_help(
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::help(chat_id.0 as i64))
                     .await?;
-            },
+            }
             "ru" => {
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::HELP_CMD_RU)
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::help_ru(chat_id.0 as i64))
                     .await?;
-            },
-            _ => {
-                
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -158,13 +148,15 @@ pub async fn callback_account_menu(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
-        let subscription_status: i64 = bridge::get_user_subscription_info(chat_id.0 as i64).await.unwrap();
-        let datetime: DateTime<Utc> = DateTime::from_timestamp(subscription_status, 0)
-            .expect("Invalid timestamp");;
+        let subscription_status: i64 = bridge::get_user_subscription_info(chat_id.0 as i64)
+            .await
+            .unwrap();
+        let datetime: DateTime<Utc> =
+            DateTime::from_timestamp(subscription_status, 0).expect("Invalid timestamp");
 
         let formatted_date = datetime.format("%d.%m.%Y").to_string();
 
@@ -175,17 +167,15 @@ pub async fn callback_account_menu(
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::account_menu(chat_id.0 as i64))
                     .await?;
-            },
+            }
             "ru" => {
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::account_menu_ru(formatted_date))
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::account_menu_ru(chat_id.0 as i64))
                     .await?;
-            },
-            _ => {
-                
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -198,7 +188,7 @@ pub async fn callback_top_up_balance(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
@@ -210,17 +200,15 @@ pub async fn callback_top_up_balance(
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::top_up_balance(chat_id.0 as i64))
                     .await?;
-            },
+            }
             "ru" => {
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::TOP_UP_BALANCE_RU)
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::top_up_balance_ru(chat_id.0 as i64))
                     .await?;
-            },
-            _ => {
-                
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -233,7 +221,7 @@ pub async fn callback_pay_with_crypto(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
@@ -245,17 +233,15 @@ pub async fn callback_pay_with_crypto(
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::pay_with_crypto(chat_id.0 as i64))
                     .await?;
-            },
+            }
             "ru" => {
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::PAY_WITH_CRYPTO_RU)
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::pay_with_crypto_ru(chat_id.0 as i64))
                     .await?;
-            },
-            _ => {
-                
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -268,7 +254,7 @@ pub async fn callback_pay_with_usdt(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
 
@@ -290,7 +276,7 @@ pub async fn callback_pay_with_usdt(
                         config::YEAR_PRICE,
                     ))
                     .await?;
-            },
+            }
             "ru" => {
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::usdt_sub_ru(
@@ -306,10 +292,8 @@ pub async fn callback_pay_with_usdt(
                         config::YEAR_PRICE,
                     ))
                     .await?;
-            },
-            _ => {
-                
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -322,7 +306,7 @@ pub async fn callback_pay_with_btc(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
@@ -348,10 +332,7 @@ pub async fn callback_pay_with_btc(
         match language.as_str() {
             "en" => {
                 bot.edit_message_caption(chat_id, message_id)
-                    .caption(text::btc_sub_en(
-                        six_month_price,
-                        twelve_month_price,
-                    ))
+                    .caption(text::btc_sub_en(six_month_price, twelve_month_price))
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::pay_with_btc(
                         chat_id.0 as i64,
@@ -359,13 +340,10 @@ pub async fn callback_pay_with_btc(
                         twelve_month_price,
                     ))
                     .await?;
-            },
+            }
             "ru" => {
                 bot.edit_message_caption(chat_id, message_id)
-                    .caption(text::btc_sub_ru(
-                        six_month_price,
-                        twelve_month_price,
-                    ))
+                    .caption(text::btc_sub_ru(six_month_price, twelve_month_price))
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::pay_with_btc_ru(
                         chat_id.0 as i64,
@@ -373,10 +351,8 @@ pub async fn callback_pay_with_btc(
                         twelve_month_price,
                     ))
                     .await?;
-            },
-            _ => {
-                
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -389,7 +365,7 @@ pub async fn callback_pay_with_ltc(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
@@ -423,11 +399,11 @@ pub async fn callback_pay_with_ltc(
         match language.as_str() {
             "en" => {
                 bot.edit_message_caption(chat_id, message_id)
-                .caption(text::ltc_sub_en(
-                    one_month_price,
-                    six_month_price,
-                    twelve_month_price,
-                ))
+                    .caption(text::ltc_sub_en(
+                        one_month_price,
+                        six_month_price,
+                        twelve_month_price,
+                    ))
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::pay_with_ltc(
                         chat_id.0 as i64,
@@ -436,14 +412,14 @@ pub async fn callback_pay_with_ltc(
                         twelve_month_price,
                     ))
                     .await?;
-            },
+            }
             "ru" => {
                 bot.edit_message_caption(chat_id, message_id)
-                .caption(text::ltc_sub_ru(
-                    one_month_price,
-                    six_month_price,
-                    twelve_month_price,
-                ))
+                    .caption(text::ltc_sub_ru(
+                        one_month_price,
+                        six_month_price,
+                        twelve_month_price,
+                    ))
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::pay_with_ltc_ru(
                         chat_id.0 as i64,
@@ -452,10 +428,8 @@ pub async fn callback_pay_with_ltc(
                         twelve_month_price,
                     ))
                     .await?;
-            },
-            _ => {
-                
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -468,7 +442,7 @@ pub async fn callback_pay_with_ton(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
@@ -502,11 +476,11 @@ pub async fn callback_pay_with_ton(
         match language.as_str() {
             "en" => {
                 bot.edit_message_caption(chat_id, message_id)
-                .caption(text::ton_sub_en(
-                    one_month_price,
-                    six_month_price,
-                    twelve_month_price,
-                ))
+                    .caption(text::ton_sub_en(
+                        one_month_price,
+                        six_month_price,
+                        twelve_month_price,
+                    ))
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::pay_with_ton(
                         chat_id.0 as i64,
@@ -515,14 +489,14 @@ pub async fn callback_pay_with_ton(
                         twelve_month_price,
                     ))
                     .await?;
-            },
+            }
             "ru" => {
                 bot.edit_message_caption(chat_id, message_id)
-                .caption(text::ton_sub_ru(
-                    one_month_price,
-                    six_month_price,
-                    twelve_month_price,
-                ))
+                    .caption(text::ton_sub_ru(
+                        one_month_price,
+                        six_month_price,
+                        twelve_month_price,
+                    ))
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::pay_with_ton_ru(
                         chat_id.0 as i64,
@@ -531,10 +505,8 @@ pub async fn callback_pay_with_ton(
                         twelve_month_price,
                     ))
                     .await?;
-            },
-            _ => {
-                
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -547,46 +519,52 @@ pub async fn create_invoice_one(
     bot: Bot,
     query: CallbackQuery,
     amount: String,
-    crypto_type: String
+    crypto_type: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
 
-            match language.as_str() {
-                "en" => {
-                    let description = "⏳ 1 Month subscription".to_string();
-                    let invoice_info =
-                        bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
-                            .await
-                            .unwrap();
-                    let link = invoice_info.get("pay_url").unwrap();
+        match language.as_str() {
+            "en" => {
+                let description = "⏳ 1 Month subscription".to_string();
+                let invoice_info = bridge::create_invoice_directly(
+                    chat_id.0 as i64,
+                    crypto_type,
+                    amount,
+                    description,
+                )
+                .await
+                .unwrap();
+                let link = invoice_info.get("pay_url").unwrap();
 
-                    bot.edit_message_caption(chat_id, message_id)
-                        .caption(text::CREATE_INVOICE_EN)
-                        .parse_mode(ParseMode::Html)
-                        .reply_markup(buttons::cryptopay_en(chat_id.0 as i64, link))
-                        .await?;
-                },
-                "ru" => {
-                    let description = "⏳ 1 Месяц подписки".to_string();
-                    let invoice_info =
-                        bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
-                            .await
-                            .unwrap();
-                    let link = invoice_info.get("pay_url").unwrap();
-
-                    bot.edit_message_caption(chat_id, message_id)
-                        .caption(text::CREATE_INVOICE_RU)
-                        .parse_mode(ParseMode::Html)
-                        .reply_markup(buttons::cryptopay_ru(chat_id.0 as i64, link))
-                        .await?;
-                },
-                _ => {
-                    
-                }
+                bot.edit_message_caption(chat_id, message_id)
+                    .caption(text::CREATE_INVOICE_EN)
+                    .parse_mode(ParseMode::Html)
+                    .reply_markup(buttons::cryptopay_en(chat_id.0 as i64, link))
+                    .await?;
             }
+            "ru" => {
+                let description = "⏳ 1 Месяц подписки".to_string();
+                let invoice_info = bridge::create_invoice_directly(
+                    chat_id.0 as i64,
+                    crypto_type,
+                    amount,
+                    description,
+                )
+                .await
+                .unwrap();
+                let link = invoice_info.get("pay_url").unwrap();
+
+                bot.edit_message_caption(chat_id, message_id)
+                    .caption(text::CREATE_INVOICE_RU)
+                    .parse_mode(ParseMode::Html)
+                    .reply_markup(buttons::cryptopay_ru(chat_id.0 as i64, link))
+                    .await?;
+            }
+            _ => {}
+        }
 
         bot.answer_callback_query(query.id).await?;
     }
@@ -598,9 +576,9 @@ pub async fn create_invoice_six(
     bot: Bot,
     query: CallbackQuery,
     amount: String,
-    crypto_type: String
+    crypto_type: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
@@ -608,10 +586,14 @@ pub async fn create_invoice_six(
         match language.as_str() {
             "en" => {
                 let description = "🕰️ 6 Months subscription".to_string();
-                let invoice_info =
-                    bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
-                        .await
-                        .unwrap();
+                let invoice_info = bridge::create_invoice_directly(
+                    chat_id.0 as i64,
+                    crypto_type,
+                    amount,
+                    description,
+                )
+                .await
+                .unwrap();
                 let link = invoice_info.get("pay_url").unwrap();
 
                 bot.edit_message_caption(chat_id, message_id)
@@ -619,13 +601,17 @@ pub async fn create_invoice_six(
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::cryptopay_en(chat_id.0 as i64, link))
                     .await?;
-            },
+            }
             "ru" => {
                 let description = "🕰️ 6 Месяцев подписки".to_string();
-                let invoice_info =
-                    bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
-                        .await
-                        .unwrap();
+                let invoice_info = bridge::create_invoice_directly(
+                    chat_id.0 as i64,
+                    crypto_type,
+                    amount,
+                    description,
+                )
+                .await
+                .unwrap();
                 let link = invoice_info.get("pay_url").unwrap();
 
                 bot.edit_message_caption(chat_id, message_id)
@@ -633,10 +619,8 @@ pub async fn create_invoice_six(
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::cryptopay_ru(chat_id.0 as i64, link))
                     .await?;
-            },
-            _ => {
-                
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -649,9 +633,9 @@ pub async fn create_invoice_year(
     bot: Bot,
     query: CallbackQuery,
     amount: String,
-    crypto_type: String
+    crypto_type: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
@@ -659,10 +643,14 @@ pub async fn create_invoice_year(
         match language.as_str() {
             "en" => {
                 let description = "🌍 1 Year subscription".to_string();
-                let invoice_info =
-                    bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
-                        .await
-                        .unwrap();
+                let invoice_info = bridge::create_invoice_directly(
+                    chat_id.0 as i64,
+                    crypto_type,
+                    amount,
+                    description,
+                )
+                .await
+                .unwrap();
                 let link = invoice_info.get("pay_url").unwrap();
 
                 bot.edit_message_caption(chat_id, message_id)
@@ -670,13 +658,17 @@ pub async fn create_invoice_year(
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::cryptopay_en(chat_id.0 as i64, link))
                     .await?;
-            },
+            }
             "ru" => {
                 let description = "🌍 1 Год подписки".to_string();
-                let invoice_info =
-                    bridge::create_invoice_directly(chat_id.0 as i64, crypto_type, amount, description)
-                        .await
-                        .unwrap();
+                let invoice_info = bridge::create_invoice_directly(
+                    chat_id.0 as i64,
+                    crypto_type,
+                    amount,
+                    description,
+                )
+                .await
+                .unwrap();
                 let link = invoice_info.get("pay_url").unwrap();
 
                 bot.edit_message_caption(chat_id, message_id)
@@ -684,10 +676,8 @@ pub async fn create_invoice_year(
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::cryptopay_ru(chat_id.0 as i64, link))
                     .await?;
-            },
-            _ => {
-                
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -700,7 +690,7 @@ pub async fn callback_language_en(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let tgid = chat_id.0 as i64;
@@ -721,7 +711,7 @@ pub async fn callback_language_ru(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
         let tgid = chat_id.0 as i64;
@@ -743,7 +733,7 @@ pub async fn callback_back_to_menu(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
 
@@ -756,17 +746,15 @@ pub async fn callback_back_to_menu(
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::menu(chat_id.0 as i64))
                     .await?;
-            },
+            }
             "ru" => {
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::MENU_RU)
                     .parse_mode(ParseMode::Html)
                     .reply_markup(buttons::menu_ru(chat_id.0 as i64))
                     .await?;
-            },
-            _ => {
-
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -780,7 +768,7 @@ pub async fn create_config(
     query: CallbackQuery,
     server: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let current_time: i64 = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -808,14 +796,14 @@ pub async fn create_config(
                 } else if subscription_time > current_time {
                     let image_bytes = general_purpose::STANDARD.decode(qr_data)?;
                     let photo = InputFile::memory(image_bytes);
-        
+
                     bot.send_photo(chat_id, photo)
                         .caption(format!("<code>{}</code>", config))
                         .parse_mode(ParseMode::Html)
                         .reply_markup(buttons::delete_message(chat_id.0 as i64))
                         .await?;
                 }
-            },
+            }
             "ru" => {
                 if subscription_time < current_time {
                     bot.edit_message_caption(chat_id, message_id)
@@ -826,17 +814,15 @@ pub async fn create_config(
                 } else if subscription_time > current_time {
                     let image_bytes = general_purpose::STANDARD.decode(qr_data)?;
                     let photo = InputFile::memory(image_bytes);
-        
+
                     bot.send_photo(chat_id, photo)
                         .caption(format!("<code>{}</code>", config))
                         .parse_mode(ParseMode::Html)
-                        .reply_markup(buttons::delete_message(chat_id.0 as i64))
+                        .reply_markup(buttons::delete_message_ru(chat_id.0 as i64))
                         .await?;
                 }
-            },
-            _ => {
-
             }
+            _ => {}
         }
 
         bot.answer_callback_query(query.id).await?;
@@ -849,7 +835,7 @@ pub async fn callback_delete(
     bot: Bot,
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if let Some(data) = &query.data {
+    if let Some(_data) = &query.data {
         let chat_id = query.message.clone().unwrap().chat().id;
         let message_id = query.message.unwrap().id();
 

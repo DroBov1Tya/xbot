@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use rand::seq::{IteratorRandom, SliceRandom};
+use rand::seq::IteratorRandom;
 use teloxide::{
     prelude::*,
     types::{InlineKeyboardButton, InlineKeyboardMarkup},
@@ -9,22 +9,22 @@ use url::Url;
 
 use crate::config::{self, CC};
 
-pub fn admin(tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("🎫 Создать ваучер", format!("admin_create_voucher"));
-    let btn2 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
-    let btn3 = InlineKeyboardButton::callback("❌ Delete", format!("delete"));
-    InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3]])
-}
+// pub fn admin(_tgid: i64) -> InlineKeyboardMarkup {
+//     let btn1 = InlineKeyboardButton::callback("🎫 Создать ваучер", format!("admin_create_voucher"));
+//     let btn2 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
+//     let btn3 = InlineKeyboardButton::callback("❌ Delete", format!("delete"));
+//     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3]])
+// }
 
-pub fn admin_create_voucher(tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("⏳ 1 Month", format!("admin_create_voucher_one"));
-    let btn2 = InlineKeyboardButton::callback("🕰️ 6 Months", format!("admin_create_voucher_six"));
-    let btn3 = InlineKeyboardButton::callback("🌍 1 Year", format!("admin_create_voucher_year"));
-    let btn4 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
-    InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3], vec![btn4]])
-}
+// pub fn admin_create_voucher(_tgid: i64) -> InlineKeyboardMarkup {
+//     let btn1 = InlineKeyboardButton::callback("⏳ 1 Month", format!("admin_create_voucher_one"));
+//     let btn2 = InlineKeyboardButton::callback("🕰️ 6 Months", format!("admin_create_voucher_six"));
+//     let btn3 = InlineKeyboardButton::callback("🌍 1 Year", format!("admin_create_voucher_year"));
+//     let btn4 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
+//     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3], vec![btn4]])
+// }
 
-pub fn menu(tgid: i64) -> InlineKeyboardMarkup {
+pub fn menu(__tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("🏴‍☠️ Create config", format!("config_menu"));
     let btn2 = InlineKeyboardButton::callback("👤 Account", format!("account_menu"));
     let btn3 = InlineKeyboardButton::callback("📋 Learn more", format!("learn_more"));
@@ -33,7 +33,7 @@ pub fn menu(tgid: i64) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3, btn4]])
 }
 
-pub fn menu_ru(tgid: i64) -> InlineKeyboardMarkup {
+pub fn menu_ru(_tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("🏴‍☠️ Создать конфиг", format!("config_menu"));
     let btn2 = InlineKeyboardButton::callback("👤 Аккаунт", format!("account_menu"));
     let btn3 = InlineKeyboardButton::callback("📋 Узнать больше", format!("learn_more"));
@@ -42,34 +42,34 @@ pub fn menu_ru(tgid: i64) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3, btn4]])
 }
 
-pub fn account_menu(tgid: i64) -> InlineKeyboardMarkup {
+pub fn account_menu(_tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("💳 Pay subscription", format!("top_up_balance"));
     let btn2 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
 
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2]])
 }
 
-pub fn account_menu_ru(tgid: i64) -> InlineKeyboardMarkup {
+pub fn account_menu_ru(_tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("💳 Оплатить подписку", format!("top_up_balance"));
     let btn2 = InlineKeyboardButton::callback("🏠 Меню", format!("back_to_menu"));
 
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2]])
 }
 
-pub fn top_up_balance(tgid: i64) -> InlineKeyboardMarkup {
+pub fn top_up_balance(_tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("₿ Pay with crypto", format!("pay_with_crypto"));
     let btn2 = InlineKeyboardButton::callback("👤 Back", format!("account_menu"));
     let btn3 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2, btn3]])
 }
-pub fn top_up_balance_ru(tgid: i64) -> InlineKeyboardMarkup {
+pub fn top_up_balance_ru(_tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("₿ Оплатить криптой", format!("pay_with_crypto"));
     let btn2 = InlineKeyboardButton::callback("👤 Назад", format!("account_menu"));
     let btn3 = InlineKeyboardButton::callback("🏠 Меню", format!("back_to_menu"));
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2, btn3]])
 }
 
-pub fn pay_with_crypto(tgid: i64) -> InlineKeyboardMarkup {
+pub fn pay_with_crypto(_tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("🅣 USDT", format!("pay_with_usdt"));
     let btn2 = InlineKeyboardButton::callback("₿ Bitcoin", format!("pay_with_btc"));
     let btn3 = InlineKeyboardButton::callback("Ł Litecoin", format!("pay_with_ltc"));
@@ -85,7 +85,7 @@ pub fn pay_with_crypto(tgid: i64) -> InlineKeyboardMarkup {
     ])
 }
 
-pub fn pay_with_crypto_ru(tgid: i64) -> InlineKeyboardMarkup {
+pub fn pay_with_crypto_ru(_tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("🅣 USDT", format!("pay_with_usdt"));
     let btn2 = InlineKeyboardButton::callback("₿ Bitcoin", format!("pay_with_btc"));
     let btn3 = InlineKeyboardButton::callback("Ł Litecoin", format!("pay_with_ltc"));
@@ -102,18 +102,26 @@ pub fn pay_with_crypto_ru(tgid: i64) -> InlineKeyboardMarkup {
 }
 
 pub fn pay_with_usdt(
-    tgid: i64,
+    _tgid: i64,
     one_month_price: f64,
     six_month_price: f64,
     year_price: f64,
 ) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback(
         format!("⏳ 1 Month Subscription ~${}", config::ONE_MONTH_PRICE),
-        format!("one_month_subscription {} {}", one_month_price, "USDT".to_string()),
+        format!(
+            "one_month_subscription {} {}",
+            one_month_price,
+            "USDT".to_string()
+        ),
     );
     let btn2 = InlineKeyboardButton::callback(
         format!("🕰️ 6 Months Subscription ~${}", config::SIX_MONTH_PRICE),
-        format!("six_month_subscription {} {}", six_month_price, "USDT".to_string()),
+        format!(
+            "six_month_subscription {} {}",
+            six_month_price,
+            "USDT".to_string()
+        ),
     );
     let btn3 = InlineKeyboardButton::callback(
         format!("🌍 1 Year Subscription ~${}", config::YEAR_PRICE),
@@ -126,18 +134,26 @@ pub fn pay_with_usdt(
 }
 
 pub fn pay_with_usdt_ru(
-    tgid: i64,
+    _tgid: i64,
     one_month_price: f64,
     six_month_price: f64,
     year_price: f64,
 ) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback(
         format!("⏳ Подписка на 1 месяц ~{}$", config::ONE_MONTH_PRICE),
-        format!("one_month_subscription {} {}", one_month_price, "USDT".to_string()),
+        format!(
+            "one_month_subscription {} {}",
+            one_month_price,
+            "USDT".to_string()
+        ),
     );
     let btn2 = InlineKeyboardButton::callback(
         format!("🕰️ Подписка на 6 месяцев ~{}$", config::SIX_MONTH_PRICE),
-        format!("six_month_subscription {} {}", six_month_price, "USDT".to_string()),
+        format!(
+            "six_month_subscription {} {}",
+            six_month_price,
+            "USDT".to_string()
+        ),
     );
     let btn3 = InlineKeyboardButton::callback(
         format!("🌍 Подписка на 1 год ~{}$", config::YEAR_PRICE),
@@ -149,10 +165,14 @@ pub fn pay_with_usdt_ru(
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3], vec![btn4, btn5]])
 }
 
-pub fn pay_with_btc(tgid: i64, six_month_price: f64, year_price: f64) -> InlineKeyboardMarkup {
+pub fn pay_with_btc(_tgid: i64, six_month_price: f64, year_price: f64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback(
         format!("🕰️ Подписка на 6 месяцев ~{}$", config::SIX_MONTH_PRICE),
-        format!("six_month_subscription {} {}", six_month_price, "BTC".to_string()),
+        format!(
+            "six_month_subscription {} {}",
+            six_month_price,
+            "BTC".to_string()
+        ),
     );
     let btn2 = InlineKeyboardButton::callback(
         format!("🌍 1 Year Subscription ~{}$", config::YEAR_PRICE),
@@ -164,10 +184,14 @@ pub fn pay_with_btc(tgid: i64, six_month_price: f64, year_price: f64) -> InlineK
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3, btn4]])
 }
 
-pub fn pay_with_btc_ru(tgid: i64, six_month_price: f64, year_price: f64) -> InlineKeyboardMarkup {
+pub fn pay_with_btc_ru(_tgid: i64, six_month_price: f64, year_price: f64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback(
         format!("🕰️ 6 Months Subscription ~{}$", config::SIX_MONTH_PRICE),
-        format!("six_month_subscription {} {}", six_month_price, "BTC".to_string()),
+        format!(
+            "six_month_subscription {} {}",
+            six_month_price,
+            "BTC".to_string()
+        ),
     );
     let btn2 = InlineKeyboardButton::callback(
         format!("🌍 Подписка на 1 год ~{}$", config::YEAR_PRICE),
@@ -180,18 +204,26 @@ pub fn pay_with_btc_ru(tgid: i64, six_month_price: f64, year_price: f64) -> Inli
 }
 
 pub fn pay_with_ltc(
-    tgid: i64,
+    _tgid: i64,
     one_month_price: f64,
     six_month_price: f64,
     year_price: f64,
 ) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback(
         format!("⏳ 1 Month Subscription ~{}$", config::ONE_MONTH_PRICE),
-        format!("one_month_subscription {} {}", one_month_price, "LTC".to_string()),
+        format!(
+            "one_month_subscription {} {}",
+            one_month_price,
+            "LTC".to_string()
+        ),
     );
     let btn2 = InlineKeyboardButton::callback(
         format!("🕰️ 6 Months Subscription ~{}$", config::SIX_MONTH_PRICE),
-        format!("six_month_subscription {} {}", six_month_price, "LTC".to_string()),
+        format!(
+            "six_month_subscription {} {}",
+            six_month_price,
+            "LTC".to_string()
+        ),
     );
     let btn3 = InlineKeyboardButton::callback(
         format!("🌍 1 Year Subscription ~{}$", config::YEAR_PRICE),
@@ -204,18 +236,26 @@ pub fn pay_with_ltc(
 }
 
 pub fn pay_with_ltc_ru(
-    tgid: i64,
+    _tgid: i64,
     one_month_price: f64,
     six_month_price: f64,
     year_price: f64,
 ) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback(
         format!("⏳ Подписка на 1 месяц ~{}$", config::ONE_MONTH_PRICE),
-        format!("one_month_subscription {} {}", one_month_price, "LTC".to_string()),
+        format!(
+            "one_month_subscription {} {}",
+            one_month_price,
+            "LTC".to_string()
+        ),
     );
     let btn2 = InlineKeyboardButton::callback(
         format!("🕰️ Подписка на 6 месяцев ~{}$", config::SIX_MONTH_PRICE),
-        format!("six_month_subscription {} {}", six_month_price, "LTC".to_string()),
+        format!(
+            "six_month_subscription {} {}",
+            six_month_price,
+            "LTC".to_string()
+        ),
     );
     let btn3 = InlineKeyboardButton::callback(
         format!("🌍 Подписка на 1 год ~{}$", config::YEAR_PRICE),
@@ -228,18 +268,26 @@ pub fn pay_with_ltc_ru(
 }
 
 pub fn pay_with_ton(
-    tgid: i64,
+    _tgid: i64,
     one_month_price: f64,
     six_month_price: f64,
     year_price: f64,
 ) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback(
         format!("⏳ 1 Month Subscription ~{}$", config::ONE_MONTH_PRICE),
-        format!("one_month_subscription {} {}", one_month_price, "TON".to_string()),
+        format!(
+            "one_month_subscription {} {}",
+            one_month_price,
+            "TON".to_string()
+        ),
     );
     let btn2 = InlineKeyboardButton::callback(
         format!("🕰️ 6 Months Subscription ~{}$", config::SIX_MONTH_PRICE),
-        format!("six_month_subscription {} {}", six_month_price, "TON".to_string()),
+        format!(
+            "six_month_subscription {} {}",
+            six_month_price,
+            "TON".to_string()
+        ),
     );
     let btn3 = InlineKeyboardButton::callback(
         format!("🌍 1 Year Subscription ~{}$", config::YEAR_PRICE),
@@ -252,18 +300,26 @@ pub fn pay_with_ton(
 }
 
 pub fn pay_with_ton_ru(
-    tgid: i64,
+    _tgid: i64,
     one_month_price: f64,
     six_month_price: f64,
     year_price: f64,
 ) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback(
         format!("⏳ Подписка на 1 месяц ~{}$", config::ONE_MONTH_PRICE),
-        format!("one_month_subscription {} {}", one_month_price, "TON".to_string()),
+        format!(
+            "one_month_subscription {} {}",
+            one_month_price,
+            "TON".to_string()
+        ),
     );
     let btn2 = InlineKeyboardButton::callback(
         format!("🕰️ Подписка на 6 месяцев ~{}$", config::SIX_MONTH_PRICE),
-        format!("six_month_subscription {} {}", six_month_price, "TON".to_string()),
+        format!(
+            "six_month_subscription {} {}",
+            six_month_price,
+            "TON".to_string()
+        ),
     );
     let btn3 = InlineKeyboardButton::callback(
         format!("🌍 Подписка на 1 год ~{}$", config::YEAR_PRICE),
@@ -275,7 +331,7 @@ pub fn pay_with_ton_ru(
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3], vec![btn4, btn5]])
 }
 
-pub fn cryptopay_en(tgid: i64, link: &str) -> InlineKeyboardMarkup {
+pub fn cryptopay_en(_tgid: i64, link: &str) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::url("💸 Pay", Url::parse(link).unwrap());
     let btn2 = InlineKeyboardButton::callback("🔙 Back", format!("pay_with_crypto"));
     let btn3 = InlineKeyboardButton::callback("👤 Account", format!("account_menu"));
@@ -284,7 +340,7 @@ pub fn cryptopay_en(tgid: i64, link: &str) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3, btn4]])
 }
 
-pub fn cryptopay_ru(tgid: i64, link: &str) -> InlineKeyboardMarkup {
+pub fn cryptopay_ru(_tgid: i64, link: &str) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::url("💸 Оплатить", Url::parse(link).unwrap());
     let btn2 = InlineKeyboardButton::callback("🔙 Назад", format!("pay_with_crypto"));
     let btn3 = InlineKeyboardButton::callback("👤 Аккаунт", format!("account_menu"));
@@ -293,7 +349,7 @@ pub fn cryptopay_ru(tgid: i64, link: &str) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3, btn4]])
 }
 
-pub fn help(tgid: i64) -> InlineKeyboardMarkup {
+pub fn help(_tgid: i64) -> InlineKeyboardMarkup {
     let telegraph_links = vec![
         (
             "android",
@@ -314,7 +370,7 @@ pub fn help(tgid: i64) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![vec![btn1, btn2, btn3], vec![btn4]])
 }
 
-pub fn help_ru(tgid: i64) -> InlineKeyboardMarkup {
+pub fn help_ru(_tgid: i64) -> InlineKeyboardMarkup {
     let telegraph_links = vec![
         (
             "android",
@@ -335,35 +391,35 @@ pub fn help_ru(tgid: i64) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![vec![btn1, btn2, btn3], vec![btn4]])
 }
 
-pub fn delete_message(tgid: i64) -> InlineKeyboardMarkup {
+pub fn delete_message(_tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("❌ Delete", format!("delete"));
     InlineKeyboardMarkup::new(vec![vec![btn1]])
 }
 
-pub fn delete_message_ru(tgid: i64) -> InlineKeyboardMarkup {
+pub fn delete_message_ru(_tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("❌ Удалить", format!("delete"));
     InlineKeyboardMarkup::new(vec![vec![btn1]])
 }
 
-pub fn choose_language(tgid: i64) -> InlineKeyboardMarkup {
+pub fn choose_language(_tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("🇬🇧 English", format!("language_en"));
     let btn2 = InlineKeyboardButton::callback("🇷🇺 Русский", format!("language_ru"));
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2]])
 }
 
-pub fn back(tgid: i64) -> InlineKeyboardMarkup {
+pub fn back(_tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
     InlineKeyboardMarkup::new(vec![vec![btn1]])
 }
 
-pub fn back_ru(tgid: i64) -> InlineKeyboardMarkup {
+pub fn back_ru(_tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("🏠 Меню", format!("back_to_menu"));
 
     InlineKeyboardMarkup::new(vec![vec![btn1]])
 }
 
 pub fn config_menu(
-    tgid: i64,
+    _tgid: i64,
     servers: Option<HashMap<String, HashMap<String, String>>>,
 ) -> InlineKeyboardMarkup {
     let mut buttons: Vec<Vec<InlineKeyboardButton>> = vec![];
@@ -372,7 +428,7 @@ pub fn config_menu(
     let menu_button = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
 
     if let Some(servers) = servers {
-        for (id, server_info) in servers.clone() {
+        for (_id, server_info) in servers.clone() {
             let country_code = server_info
                 .get("country")
                 .expect("Cant parse servers in config_menu buttons");
@@ -416,7 +472,7 @@ pub fn config_menu(
 }
 
 pub fn config_menu_ru(
-    tgid: i64,
+    _tgid: i64,
     servers: Option<HashMap<String, HashMap<String, String>>>,
 ) -> InlineKeyboardMarkup {
     let mut buttons: Vec<Vec<InlineKeyboardButton>> = vec![];
@@ -425,7 +481,7 @@ pub fn config_menu_ru(
     let menu_button = InlineKeyboardButton::callback("🏠 Меню", format!("back_to_menu"));
 
     if let Some(servers) = servers {
-        for (id, server_info) in servers.clone() {
+        for (_id, server_info) in servers.clone() {
             let country_code = server_info
                 .get("country")
                 .expect("Cant parse servers in config_menu buttons");

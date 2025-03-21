@@ -1,5 +1,5 @@
 use tokio::{time, time::Duration};
-use tracing::{error, info};
+use tracing::info;
 use tracing_subscriber::FmtSubscriber;
 
 mod api;

@@ -18,7 +18,7 @@ pub async fn create_user(tgid: i64) -> Result<(), Box<(dyn std::error::Error)>> 
     Ok(())
 }
 
-pub async fn get_user_info(tgid: i64) -> Result<(bool), Box<(dyn std::error::Error)>> {
+pub async fn get_user_info(tgid: i64) -> Result<bool, Box<(dyn std::error::Error)>> {
     let conn = database::DatabaseConnector::new().await?;
     let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
 
@@ -33,17 +33,17 @@ pub async fn choose_language(
 ) -> Result<(), Box<(dyn std::error::Error)>> {
     let conn = database::DatabaseConnector::new().await?;
     let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
-    
+
     let _ = database::choose_language(crypt_id, language, conn.get_conn()).await?;
-    
+
     Ok(())
 }
 
-pub async fn get_user_language(tgid: i64) -> Result<(String), Box<dyn Error>> {
+pub async fn get_user_language(tgid: i64) -> Result<String, Box<dyn Error>> {
     let conn = database::DatabaseConnector::new().await?;
     let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
 
-    let language = database::get_user_language( crypt_id, conn.get_conn()).await?;
+    let language = database::get_user_language(crypt_id, conn.get_conn()).await?;
 
     Ok(language)
 }
@@ -70,11 +70,11 @@ pub async fn get_server_info(
 }
 
 pub async fn create_config(
-    tgid: i64,
+    _tgid: i64,
     server: String,
     config_ttl: i64,
 ) -> Result<(String, String), Box<(dyn Error + Send + Sync)>> {
-    let conn = database::DatabaseConnector::new().await?;
+    // let conn = database::DatabaseConnector::new().await?;
 
     let server_info = match get_server_info(server.clone()).await {
         Ok(Some(info)) => info,
@@ -88,7 +88,7 @@ pub async fn create_config(
         }
     };
     let hostname = server_info.get("hostname").cloned().unwrap_or_default();
-    let port = server_info.get("port").cloned().unwrap_or_default();
+    // let port = server_info.get("port").cloned().unwrap_or_default();
     let web_user = server_info.get("web_user").cloned().unwrap_or_default();
     let web_pass = server_info.get("web_pass").cloned().unwrap_or_default();
     let web_path = server_info.get("web_path").cloned().unwrap_or_default();
@@ -112,7 +112,7 @@ pub async fn process_subscription_prices(crypto_type: &str) -> HashMap<String, f
     let mut prices = HashMap::new();
 
     match network::get_crypto_price(crypto_type).await {
-        Ok(crypto_price) => {
+        Ok(_crypto_price) => {
             match network::calculate_subscription_prices(
                 crypto_type,
                 one_month_usd,
@@ -181,14 +181,14 @@ pub async fn process_invoices() -> Result<HashMap<String, Vec<String>>, Box<dyn 
 
     for item in invoices["expired"].clone() {
         match database::expired_invoices(conn.get_conn(), &item).await {
-            Ok(result) => info!("Инвойс {} обновлен как expired", item),
+            Ok(_result) => info!("Инвойс {} обновлен как expired", item),
             Err(e) => error!("Ошибка при обновлении инвойса {}: {}", item, e),
         }
     }
 
     for item in invoices["paid"].clone() {
         match database::paid_invoices(conn.get_conn(), &item).await {
-            Ok(result) => {
+            Ok(_result) => {
                 info!("Инвойс {} обновлен как paid", item);
                 let _ = database::update_subscription(conn.get_conn(), &item).await;
             }
@@ -199,7 +199,7 @@ pub async fn process_invoices() -> Result<HashMap<String, Vec<String>>, Box<dyn 
     Ok(invoices)
 }
 
-pub async fn get_user_subscription_info(tgid: i64) -> Result<(i64), Box<(dyn std::error::Error)>> {
+pub async fn get_user_subscription_info(tgid: i64) -> Result<i64, Box<(dyn std::error::Error)>> {
     let conn = database::DatabaseConnector::new().await?;
     let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
 

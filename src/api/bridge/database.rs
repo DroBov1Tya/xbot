@@ -1,5 +1,5 @@
-use sqlx::postgres::{PgPool, PgPoolOptions, PgRow};
-use sqlx::{Column, Row};
+use sqlx::postgres::{PgPool, PgPoolOptions};
+use sqlx::Row;
 use std::collections::HashMap;
 use std::error::Error;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -34,9 +34,9 @@ impl DatabaseConnector {
         &self.conn
     }
 
-    pub fn take_conn(self) -> PgPool {
-        self.conn
-    }
+    // pub fn take_conn(self) -> PgPool {
+    //     self.conn
+    // }
 }
 
 pub async fn user_create(tgid: String, pg_conn: &PgPool) -> Result<(), Box<dyn Error>> {
@@ -67,7 +67,7 @@ pub async fn user_create(tgid: String, pg_conn: &PgPool) -> Result<(), Box<dyn E
     }
 }
 
-pub async fn get_user_info(tgid: String, pg_conn: &PgPool) -> Result<(bool), Box<dyn Error>> {
+pub async fn get_user_info(tgid: String, pg_conn: &PgPool) -> Result<bool, Box<dyn Error>> {
     let sql = r#"
         SELECT * FROM users WHERE tgid = $1;
     "#;
@@ -494,17 +494,13 @@ pub async fn choose_language(
     }
 }
 
-pub async fn get_user_language(tgid: String, pg_conn: &PgPool) -> Result<(String), Box<dyn Error>> {
+pub async fn get_user_language(tgid: String, pg_conn: &PgPool) -> Result<String, Box<dyn Error>> {
     let sql = r#"
     SELECT lang
     FROM users
     WHERE tgid = $1;
     "#;
-    match sqlx::query(sql)
-        .bind(tgid)
-        .fetch_one(pg_conn)
-        .await
-    {
+    match sqlx::query(sql).bind(tgid).fetch_one(pg_conn).await {
         Ok(row) => {
             let language: String = row.try_get("lang")?;
             info!("✅ Действие: Получение языка пользователя, Результат: Успешно");
