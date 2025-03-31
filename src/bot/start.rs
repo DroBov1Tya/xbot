@@ -1,7 +1,9 @@
+use std::error::Error;
+
 use dptree::case;
 use teloxide::dispatching::Dispatcher;
 use teloxide::{
-    dispatching::UpdateHandler,
+    dispatching::{UpdateHandler, dialogue::InMemStorage},
     filter_command,
     prelude::*,
     types::{CallbackQuery, Message},
@@ -10,6 +12,12 @@ use teloxide::{
 use tracing::info;
 
 use crate::bot::handlers::{callbacks, commands};
+
+#[derive(Clone)]
+enum State {
+    WaitingForVoucher,
+    None,
+}
 
 #[derive(BotCommands, Clone)]
 #[command(
@@ -23,6 +31,8 @@ enum Command {
     Start,
     #[command(description = "Main bot menu.")]
     Menu,
+    #[command(description = "Main bot menu.")]
+    Voucher
 }
 
 #[derive(Clone, Debug)]
@@ -50,6 +60,29 @@ enum _CallbackData {
 }
 
 fn schema(_bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> {
+    // let command_handler = Update::filter_message().branch(
+    //     filter_command::<Command, _>()
+    //         .branch(
+    //             case![Command::Start].endpoint(|msg: Message, bot: Bot| async move {
+    //                 commands::handle_start(bot, msg).await
+    //             }),
+    //         )
+    //         .branch(
+    //             case![Command::Help].endpoint(|msg: Message, bot: Bot| async move {
+    //                 commands::handle_help(bot, msg).await
+    //             }),
+    //         )
+    //         .branch(
+    //             case![Command::Menu].endpoint(|msg: Message, bot: Bot| async move {
+    //                 commands::handle_menu(bot, msg).await
+    //             }),
+    //         )
+    //         .branch(
+    //             case![Command::Voucher].endpoint(|msg: Message, bot: Bot| async move {
+    //                 commands::handle_voucher_command(bot, msg).await
+    //             }),
+    //         )
+    // );
     let command_handler = Update::filter_message().branch(
         filter_command::<Command, _>()
             .branch(
@@ -66,7 +99,22 @@ fn schema(_bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> 
                 case![Command::Menu].endpoint(|msg: Message, bot: Bot| async move {
                     commands::handle_menu(bot, msg).await
                 }),
-            ),
+            )
+            .branch(
+                case![Command::Voucher].endpoint(|msg: Message, bot: Bot| async move {
+                    commands::handle_voucher_command(bot, msg).await
+                }),
+            )
+    )
+    .branch(
+        // Добавляем обработку всех сообщений
+        Update::filter_message().endpoint(|msg: Message, bot: Bot| async move {
+            if let Some(text) = msg.clone().text() {
+                // Если это не команда, считаем, что это введенный ваучер
+                commands::receive_voucher(bot, msg, text).await?;
+            }
+            Ok(())
+        })
     );
 
     let callback_query_handler =
@@ -178,6 +226,9 @@ fn schema(_bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> 
 
 pub async fn start_bot(bot_token: String) {
     let bot = Bot::new(bot_token);
+    if let Err(e) = commands::set_bot_commands(&bot).await {
+        eprintln!("Failed to set bot commands: {:?}", e);
+    }
     info!("📦 Передаем бот в Dispatcher...");
 
     Dispatcher::builder(bot.clone(), schema(bot.clone()))

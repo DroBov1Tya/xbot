@@ -6,12 +6,14 @@ use rand::seq::{IndexedRandom, IteratorRandom};
 use rand::Rng;
 use rand::SeedableRng;
 use reqwest::header::{HeaderMap, HeaderValue};
-use reqwest::Client;
+use reqwest::{Client, ClientBuilder};
 use serde_json::{json, Value};
+use tracing::{error, info};
 use std::collections::HashMap;
 use std::error::Error;
 use std::io::Cursor;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
@@ -90,6 +92,7 @@ async fn fetch_keys(
 
 pub async fn create_config(
     hostname: String,
+    country: String,
     config_ttl: i64,
     webpath: String,
     username: String,
@@ -128,7 +131,7 @@ pub async fn create_config(
     let fp = "random".to_string();
     let sni = "yahoo.com".to_string();
     let sid = short_ids.choose(&mut *rng.lock().await).unwrap();
-    let client = email.clone();
+    let client = format!("{}_{}",email.clone(), country.clone());
 
     // Формирование конфигурации
     let config = format!(
@@ -150,7 +153,7 @@ pub async fn create_config(
         "clients": [
             {
                 "id": client_id,
-                "email": email,
+                "email": format!("{}_{}",email.clone(), country.clone()),
                 "limitIp": 0,
                 "totalGB": 0,
                 "expiryTime": config_ttl,
@@ -208,14 +211,7 @@ pub async fn create_config(
         "sniffing": sniffing
     });
 
-    let client = Client::new();
-
-    let _response = client
-        .post(&format!("{}/{}", webpath, "panel/api/inbounds/add"))
-        .headers(auth_headers)
-        .json(&data)
-        .send()
-        .await?;
+    let _ = create_inbound(webpath, auth_headers, data).await;
 
     Ok((config, qr_data))
 }
@@ -264,3 +260,23 @@ async fn string_generator(type_: &str, length: usize, rng: Arc<Mutex<StdRng>>) -
 //         .await
 //         .unwrap_or_else(|| "default_voucher".to_string())
 // }
+
+async fn create_inbound(webpath: String, auth_headers: HeaderMap, data: &Value) {
+    let client = Client::new();
+
+    let _response = match client
+        .post(&format!("{}/{}", webpath, "panel/api/inbounds/add"))
+        .headers(auth_headers)
+        .json(&data)
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        {
+            Ok(response) => {
+                info!("✅ Действие: Создание inbound на впн сервере, Результат: запрос прошёл, статус: {}", response.status());
+            }
+            Err(e) => {
+                error!("❌ Действие: Создание inbound на впн сервере, Результат: Ошибка запроса: {:?}", e);
+            }
+        };
+}

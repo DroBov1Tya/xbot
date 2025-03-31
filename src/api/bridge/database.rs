@@ -39,12 +39,33 @@ impl DatabaseConnector {
     // }
 }
 
+async fn sync_sequence(pg_conn: &PgPool) {
+    let sql = r#"
+    SELECT setval(
+        'users_id_seq', 
+        (SELECT COALESCE(MAX(id), 1) FROM users)
+    );
+    "#;
+
+    match sqlx::query(sql).execute(pg_conn).await {
+        Ok(_) => {
+            info!("✅ Действие: Синхронизация id для users, Результат: Успешно")
+        }
+        Err(e) => {
+            error!("❌ ✅ Действие: Синхронизация id для users, Результат: Провал, Ошибка: {}", e)
+        }
+    }
+}
+
 pub async fn user_create(tgid: String, pg_conn: &PgPool) -> Result<(), Box<dyn Error>> {
     let sql = r#"
         INSERT INTO users 
         (tgid, is_banned, subscription) 
         VALUES ($1, $2, $3)
+        ON CONFLICT (id) DO NOTHING;
     "#;
+
+    let _ = sync_sequence(pg_conn).await;
 
     match sqlx::query(sql)
         .bind(&tgid)
@@ -61,7 +82,7 @@ pub async fn user_create(tgid: String, pg_conn: &PgPool) -> Result<(), Box<dyn E
             Ok(())
         }
         Err(e) => {
-            eprintln!("❌ Действие: создание пользователя, Результат: Провал. Ошибка при создании пользователя {}: {}", tgid, e);
+            error!("❌ Действие: создание пользователя, Результат: Провал. Ошибка при создании пользователя {}: {}", tgid, e);
             Err(Box::new(e))
         }
     }
@@ -198,6 +219,23 @@ pub async fn get_server_info(
         Err(e) => {
             eprintln!("❌ Действие: получение информации о сервере, Результат: Провал");
             Err(Box::new(e))
+        }
+    }
+}
+
+pub async fn kill_server(hostname: String, conn: &PgPool) {
+    let sql = r#"
+    UPDATE servers
+    set is_alive = false
+    WHERE hostname = $1;
+    "#;
+
+    match sqlx::query(sql).bind(hostname).execute(conn).await {
+        Ok(_) => {
+            info!("✅ Действие: Удаление мертвого сервера, Результат: Успешно")
+        }
+        Err(e) => {
+            error!("❌ Действие: Удаление мертвого сервера, Результат: Провал, Ошибка: {}", e)
         }
     }
 }
@@ -395,6 +433,20 @@ pub async fn update_subscription(
     let subscription_time: i64;
 
     match description.as_str() {
+        "one day subscription" | "день подписки" => {
+            subscription_time = if exist_sub == 0 || exist_sub < current_time.try_into().unwrap() {
+                (current_time + 30 * 24 * 60 * 60).try_into().unwrap() // 30 дней
+            } else {
+                exist_sub + 30 * 24 * 60 * 60
+            };
+        }
+        "week subscription" | "неделя подписки" => {
+            subscription_time = if exist_sub == 0 || exist_sub < current_time.try_into().unwrap() {
+                (current_time + 30 * 24 * 60 * 60).try_into().unwrap() // 30 дней
+            } else {
+                exist_sub + 30 * 24 * 60 * 60
+            };
+        }
         "⏳ 1 Month subscription" | "⏳ 1 Месяц подписки" => {
             subscription_time = if exist_sub == 0 || exist_sub < current_time.try_into().unwrap() {
                 (current_time + 30 * 24 * 60 * 60).try_into().unwrap() // 30 дней

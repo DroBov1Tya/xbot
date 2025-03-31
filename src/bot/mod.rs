@@ -1,3 +1,3 @@
 mod dependenties;
-mod handlers;
+pub mod handlers;
 pub mod start;

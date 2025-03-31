@@ -224,40 +224,6 @@ pub const TOP_UP_BALANCE_RU: &str = r#"
 Все платежи обрабатываются автоматически, доступ предоставляется сразу после подтверждения оплаты!
 "#;
 
-pub const PAY_SUBSCRIPTION_EN: &str = r#"
-📅 <b>Subscription Options</b>
-Choose the payment method that suits you best and enjoy uninterrupted access to our VPN services.
-
-We use <b>CryptoBot Telegram</b> for fast and convenient cryptocurrency payments. Please select one of the available cryptocurrencies for payment:
-
-- 💵 <b>USDT :</b> Ideal for stable and secure payments.
-
-- ₿ <b>Bitcoin:</b> A reliable choice for those who prefer BTC.
-
-- Ł <b>Litecoin:</b> A fast and lightweight alternative for payments.
-
-- 💎 <b>TON:</b> The optimal choice for Telegram users.
-
-Select your preferred cryptocurrency below:
-"#;
-
-pub const PAY_SUBSCRIPTION_RU: &str = r#"
-📅 <b>Опции подписки</b>
-Выберите удобный для вас способ оплаты и наслаждайтесь доступом к нашим VPN услугам.
-
-Мы используем <b>CryptoBot Telegram</b> для быстрых и удобных платежей в криптовалюте. Выберите одну из доступных криптовалют для оплаты:
-
-- <b>🅣 USDT :</b> Подходит для стабильных и безопасных платежей.
-
-- <b>₿ Bitcoin:</b> Надежный выбор для тех, кто предпочитает BTC.
-
-- <b>Ł Litecoin:</b> Легкая и быстрая альтернатива для оплаты.
-
-- <b>💎 TON:</b> Оптимальный выбор для пользователей Telegram.
-
-Выберите криптовалюту для оплаты ниже:
-"#;
-
 pub const PAY_WITH_CRYPTO_EN: &str = r#"
 💼 <b>Select a payment method for your VPN subscription:</b>
 

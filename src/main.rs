@@ -18,6 +18,7 @@ async fn main() {
     tokio::spawn(async {
         loop {
             checker::requests::get_invoices().await;
+            checker::requests::check_host().await;
 
             time::sleep(Duration::from_secs(10)).await;
         }

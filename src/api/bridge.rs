@@ -49,12 +49,19 @@ pub async fn get_user_language(tgid: i64) -> Result<String, Box<dyn Error>> {
 }
 
 pub async fn grep_servers(
-) -> Result<Option<HashMap<String, HashMap<String, String>>>, Box<dyn Error>> {
+) -> Result<Option<HashMap<String, HashMap<String, String>>>, Box<dyn Error + Send + Sync>> {
     let conn = database::DatabaseConnector::new().await?;
 
     let result = database::grep_servers(conn.get_conn()).await.unwrap();
 
     Ok(result)
+}
+
+pub async fn kill_server(hostname: String) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let conn = database::DatabaseConnector::new().await?;
+
+    let _ = database::kill_server(hostname, conn.get_conn()).await;
+    Ok(())
 }
 
 pub async fn get_server_info(
@@ -88,6 +95,7 @@ pub async fn create_config(
         }
     };
     let hostname = server_info.get("hostname").cloned().unwrap_or_default();
+    let country = server_info.get("country").cloned().unwrap_or_default();
     // let port = server_info.get("port").cloned().unwrap_or_default();
     let web_user = server_info.get("web_user").cloned().unwrap_or_default();
     let web_pass = server_info.get("web_pass").cloned().unwrap_or_default();
@@ -96,7 +104,7 @@ pub async fn create_config(
     // let encrypt_tgid = security::encrypt_tgid(tgid).unwrap();
 
     let result =
-        inbound_generator::create_config(hostname, config_ttl, web_path, web_user, web_pass).await;
+        inbound_generator::create_config(hostname, country, config_ttl, web_path, web_user, web_pass).await;
 
     match result {
         Ok((config, qr_data)) => Ok((config, qr_data)),

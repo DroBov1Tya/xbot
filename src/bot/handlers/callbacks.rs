@@ -1,5 +1,6 @@
 use base64::{engine::general_purpose, Engine};
 use chrono::{DateTime, Utc};
+use tracing::error;
 use std::time::{SystemTime, UNIX_EPOCH};
 use teloxide::{
     prelude::*,
@@ -15,8 +16,24 @@ pub async fn callback_menu(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
         let image_bytes = general_purpose::STANDARD.decode(text::KOLIBRI_LOGO)?;
         let photo = InputFile::memory(image_bytes);
 
@@ -49,10 +66,36 @@ pub async fn callback_config_menu(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
-        let servers = bridge::grep_servers().await.unwrap();
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let servers = match bridge::grep_servers().await {
+            Ok(result) => result,
+            Err(e) => {
+                error!("❌ Ошибка при получении серверов в callback config_menu: {}", e);
+                return Ok(());
+            }
+        };
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
         match language.as_str() {
             "en" => {
@@ -83,9 +126,29 @@ pub async fn callback_learn_more(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
         match language.as_str() {
             "en" => {
@@ -116,9 +179,29 @@ pub async fn callback_help(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
         match language.as_str() {
             "en" => {
@@ -149,31 +232,72 @@ pub async fn callback_account_menu(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
-        let subscription_status: i64 = bridge::get_user_subscription_info(chat_id.0 as i64)
-            .await
-            .unwrap();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
+        let subscription_time = match bridge::get_user_subscription_info(chat_id.0 as i64).await {
+            Ok(info) => info,
+            Err(err) => {
+                error!("❌ Ошибка при получении информации о подписке: {:?}", err);
+                return Ok(());
+            }
+        };
         let datetime: DateTime<Utc> =
-            DateTime::from_timestamp(subscription_status, 0).expect("Invalid timestamp");
+            DateTime::from_timestamp(subscription_time, 0).expect("Invalid timestamp");
 
         let formatted_date = datetime.format("%d.%m.%Y").to_string();
+        let current_time = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
 
         match language.as_str() {
             "en" => {
-                bot.edit_message_caption(chat_id, message_id)
-                    .caption(text::account_menu(formatted_date))
-                    .parse_mode(ParseMode::Html)
-                    .reply_markup(buttons::account_menu(chat_id.0 as i64))
-                    .await?;
+                if subscription_time > 0 || subscription_time < current_time as i64 {
+                    bot.edit_message_caption(chat_id, message_id)
+                        .caption(text::account_menu(formatted_date))
+                        .parse_mode(ParseMode::Html)
+                        .reply_markup(buttons::account_menu(chat_id.0 as i64))
+                        .await?;
+                } else {
+                    bot.edit_message_caption(chat_id, message_id)
+                        .caption(text::account_menu("No subscription".to_string()))
+                        .parse_mode(ParseMode::Html)
+                        .reply_markup(buttons::account_menu(chat_id.0 as i64))
+                        .await?;
+                }
             }
             "ru" => {
-                bot.edit_message_caption(chat_id, message_id)
-                    .caption(text::account_menu_ru(formatted_date))
-                    .parse_mode(ParseMode::Html)
-                    .reply_markup(buttons::account_menu_ru(chat_id.0 as i64))
-                    .await?;
+                if subscription_time > 0 || subscription_time > current_time as i64 {
+                    bot.edit_message_caption(chat_id, message_id)
+                        .caption(text::account_menu_ru(formatted_date))
+                        .parse_mode(ParseMode::Html)
+                        .reply_markup(buttons::account_menu_ru(chat_id.0 as i64))
+                        .await?;
+                } else {
+                    bot.edit_message_caption(chat_id, message_id)
+                        .caption(text::account_menu_ru("Подписка не активна".to_string()))
+                        .parse_mode(ParseMode::Html)
+                        .reply_markup(buttons::account_menu_ru(chat_id.0 as i64))
+                        .await?;
+                }
             }
             _ => {}
         }
@@ -189,9 +313,29 @@ pub async fn callback_top_up_balance(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
         match language.as_str() {
             "en" => {
@@ -222,9 +366,29 @@ pub async fn callback_pay_with_crypto(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
         match language.as_str() {
             "en" => {
@@ -255,10 +419,30 @@ pub async fn callback_pay_with_usdt(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
 
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
         match language.as_str() {
             "en" => {
@@ -307,9 +491,29 @@ pub async fn callback_pay_with_btc(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
         let result = bridge::process_subscription_prices("bitcoin").await;
 
@@ -366,9 +570,29 @@ pub async fn callback_pay_with_ltc(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
         let result = bridge::process_subscription_prices("litecoin").await;
 
@@ -443,9 +667,29 @@ pub async fn callback_pay_with_ton(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
         let result = bridge::process_subscription_prices("the-open-network").await;
 
@@ -522,22 +766,53 @@ pub async fn create_invoice_one(
     crypto_type: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
         match language.as_str() {
             "en" => {
                 let description = "⏳ 1 Month subscription".to_string();
-                let invoice_info = bridge::create_invoice_directly(
+                let invoice_info = match bridge::create_invoice_directly(
                     chat_id.0 as i64,
                     crypto_type,
                     amount,
                     description,
-                )
-                .await
-                .unwrap();
-                let link = invoice_info.get("pay_url").unwrap();
+                ).await {
+                    Some(info) => info,
+                    None => {
+                        error!("❌ Не удалось создать инвойс, получили None");
+                        return Ok(());
+                    }
+                };
+                
+                let link = match invoice_info.get("pay_url") {
+                    Some(url) => url,
+                    None => {
+                        error!("❌ В ответе отсутствует поле pay_url");
+                        return Ok(());
+                    }
+                };
 
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::CREATE_INVOICE_EN)
@@ -547,15 +822,26 @@ pub async fn create_invoice_one(
             }
             "ru" => {
                 let description = "⏳ 1 Месяц подписки".to_string();
-                let invoice_info = bridge::create_invoice_directly(
+                let invoice_info = match bridge::create_invoice_directly(
                     chat_id.0 as i64,
                     crypto_type,
                     amount,
                     description,
-                )
-                .await
-                .unwrap();
-                let link = invoice_info.get("pay_url").unwrap();
+                ).await {
+                    Some(info) => info,
+                    None => {
+                        error!("❌ Не удалось создать инвойс, получили None");
+                        return Ok(());
+                    }
+                };
+                
+                let link = match invoice_info.get("pay_url") {
+                    Some(url) => url,
+                    None => {
+                        error!("❌ В ответе отсутствует поле pay_url");
+                        return Ok(());
+                    }
+                };
 
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::CREATE_INVOICE_RU)
@@ -579,22 +865,53 @@ pub async fn create_invoice_six(
     crypto_type: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
         match language.as_str() {
             "en" => {
                 let description = "🕰️ 6 Months subscription".to_string();
-                let invoice_info = bridge::create_invoice_directly(
+                let invoice_info = match bridge::create_invoice_directly(
                     chat_id.0 as i64,
                     crypto_type,
                     amount,
                     description,
-                )
-                .await
-                .unwrap();
-                let link = invoice_info.get("pay_url").unwrap();
+                ).await {
+                    Some(info) => info,
+                    None => {
+                        error!("❌ Не удалось создать инвойс, получили None");
+                        return Ok(());
+                    }
+                };
+                
+                let link = match invoice_info.get("pay_url") {
+                    Some(url) => url,
+                    None => {
+                        error!("❌ В ответе отсутствует поле pay_url");
+                        return Ok(());
+                    }
+                };
 
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::CREATE_INVOICE_EN)
@@ -604,15 +921,26 @@ pub async fn create_invoice_six(
             }
             "ru" => {
                 let description = "🕰️ 6 Месяцев подписки".to_string();
-                let invoice_info = bridge::create_invoice_directly(
+                let invoice_info = match bridge::create_invoice_directly(
                     chat_id.0 as i64,
                     crypto_type,
                     amount,
                     description,
-                )
-                .await
-                .unwrap();
-                let link = invoice_info.get("pay_url").unwrap();
+                ).await {
+                    Some(info) => info,
+                    None => {
+                        error!("❌ Не удалось создать инвойс, получили None");
+                        return Ok(());
+                    }
+                };
+                
+                let link = match invoice_info.get("pay_url") {
+                    Some(url) => url,
+                    None => {
+                        error!("❌ В ответе отсутствует поле pay_url");
+                        return Ok(());
+                    }
+                };
 
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::CREATE_INVOICE_RU)
@@ -636,22 +964,53 @@ pub async fn create_invoice_year(
     crypto_type: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
         match language.as_str() {
             "en" => {
                 let description = "🌍 1 Year subscription".to_string();
-                let invoice_info = bridge::create_invoice_directly(
+                let invoice_info = match bridge::create_invoice_directly(
                     chat_id.0 as i64,
                     crypto_type,
                     amount,
                     description,
-                )
-                .await
-                .unwrap();
-                let link = invoice_info.get("pay_url").unwrap();
+                ).await {
+                    Some(info) => info,
+                    None => {
+                        error!("❌ Не удалось создать инвойс, получили None");
+                        return Ok(());
+                    }
+                };
+                
+                let link = match invoice_info.get("pay_url") {
+                    Some(url) => url,
+                    None => {
+                        error!("❌ В ответе отсутствует поле pay_url");
+                        return Ok(());
+                    }
+                };
 
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::CREATE_INVOICE_EN)
@@ -661,15 +1020,26 @@ pub async fn create_invoice_year(
             }
             "ru" => {
                 let description = "🌍 1 Год подписки".to_string();
-                let invoice_info = bridge::create_invoice_directly(
+                let invoice_info = match bridge::create_invoice_directly(
                     chat_id.0 as i64,
                     crypto_type,
                     amount,
                     description,
-                )
-                .await
-                .unwrap();
-                let link = invoice_info.get("pay_url").unwrap();
+                ).await {
+                    Some(info) => info,
+                    None => {
+                        error!("❌ Не удалось создать инвойс, получили None");
+                        return Ok(());
+                    }
+                };
+                
+                let link = match invoice_info.get("pay_url") {
+                    Some(url) => url,
+                    None => {
+                        error!("❌ В ответе отсутствует поле pay_url");
+                        return Ok(());
+                    }
+                };
 
                 bot.edit_message_caption(chat_id, message_id)
                     .caption(text::CREATE_INVOICE_RU)
@@ -691,8 +1061,22 @@ pub async fn callback_language_en(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
         let tgid = chat_id.0 as i64;
         let _ = bridge::choose_language(tgid, "en".to_string()).await;
 
@@ -712,8 +1096,22 @@ pub async fn callback_language_ru(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
         let tgid = chat_id.0 as i64;
         let _ = bridge::choose_language(tgid, "ru".to_string()).await;
 
@@ -734,10 +1132,30 @@ pub async fn callback_back_to_menu(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
 
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
         match language.as_str() {
             "en" => {
@@ -769,21 +1187,49 @@ pub async fn create_config(
     server: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
         let current_time: i64 = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("Time went backwards")
             .as_secs() as i64;
-        let subscription_time = bridge::get_user_subscription_info(chat_id.0 as i64)
-            .await
-            .unwrap();
+        let subscription_time = match bridge::get_user_subscription_info(chat_id.0 as i64).await {
+            Ok(info) => info,
+            Err(err) => {
+                error!("❌ Ошибка при получении информации о подписке: {:?}", err);
+                return Ok(());
+            }
+        };
         let config_ttl = subscription_time * 1000;
-        let message_id = query.message.unwrap().id();
-        let language = bridge::get_user_language(chat_id.0 as i64).await.unwrap();
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
 
-        let (config, qr_data) = bridge::create_config(chat_id.0 as i64, server, config_ttl)
-            .await
-            .unwrap();
+        let (config, qr_data) = match bridge::create_config(chat_id.0 as i64, server, config_ttl).await {
+            Ok(result) => result,
+            Err(err) => {
+                error!("❌ Ошибка при создании конфигурации: {:?}", err);
+                return Ok(());
+            }
+        };
 
         match language.as_str() {
             "en" => {
@@ -836,8 +1282,22 @@ pub async fn callback_delete(
     query: CallbackQuery,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(_data) = &query.data {
-        let chat_id = query.message.clone().unwrap().chat().id;
-        let message_id = query.message.unwrap().id();
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
 
         bot.delete_message(chat_id, message_id).await?;
     }
