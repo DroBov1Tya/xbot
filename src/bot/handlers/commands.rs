@@ -255,7 +255,10 @@ pub async fn receive_voucher(
                             .reply_markup(buttons::menu(chat_id.0 as i64))
                             .await?;
                     }
-                    Ok(Some(true)) => {}
+                    Ok(Some(true)) => {
+                        bot.send_message(message.chat.id, text::EXPIRED_VOUCHER)
+                            .await?;
+                    }
                     Ok(None) => {
                         bot.send_message(message.chat.id, text::INVALID_VOUCHER)
                             .await?;
@@ -263,7 +266,7 @@ pub async fn receive_voucher(
                     _ => {}
                 }
             } else {
-                bot.send_message(message.chat.id, text::EXPIRED_VOUCHER)
+                bot.send_message(message.chat.id, text::INVALID_VOUCHER)
                     .await?;
             }
         }
@@ -313,7 +316,7 @@ pub async fn receive_voucher(
                     _ => {}
                 }
             } else {
-                bot.send_message(message.chat.id, "Ожидался текст ваучера.")
+                bot.send_message(message.chat.id, text::INVALID_VOUCHER_RU)
                     .await?;
             }
         }

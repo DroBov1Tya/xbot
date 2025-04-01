@@ -512,7 +512,7 @@ pub async fn get_invoices(
 
         match super::get_cryptobot_invoices(invoice_id.clone()).await {
             Some(invoices) => {
-                info!("{:?}", invoices);
+                // info!("{:?}", invoices);
                 if let Some(status) = invoices.get("status") {
                     if status == "expired" {
                         expired.push(invoice_id);
