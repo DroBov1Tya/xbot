@@ -37,7 +37,7 @@ pub async fn check_host() {
                     Ok(output) if output.status.success() => {
                         match TcpStream::connect_timeout(
                             &format!("{}:22", hostname).parse().unwrap(),
-                            Duration::from_secs(2),
+                            Duration::from_secs(5),
                         ) {
                             Ok(_) => (), //info!("🔓 Порт 22 на {} открыт", hostname),
                             Err(_) => warn!("🔒 Порт 22 на {} закрыт", hostname),

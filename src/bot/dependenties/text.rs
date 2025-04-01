@@ -183,9 +183,6 @@ Connect through your chosen country for privacy and security while surfing the i
 
 ⏳ <b>Configuration Lifetime:</b>  
 Configurations are valid for the duration of your subscription. If you renew your subscription, you'll need to create a new configuration to continue using the service.
-
-⚠️ <b>Server Updates:</b>  
-If a server you previously used is no longer available, any configurations created on that server will be returned to your configuration limit, allowing you to create new configurations on available servers.
 "#;
 
 pub const CONFIG_MENU_RU: &str = r#"
@@ -199,9 +196,6 @@ pub const CONFIG_MENU_RU: &str = r#"
 
 ⏳ <b>Время жизни конфигурации:</b>  
 Конфигурации действуют на протяжении времени, равного сроку вашей подписки. Если вы продлите подписку, для продолжения работы потребуется создать новую конфигурацию.
-
-⚠️ <b>Обновление серверов:</b>  
-Если сервер, на котором были созданы конфигурации, перестает быть доступен, созданные на нем конфигурации возвращаются в ваш лимит, что позволит вам создать новые конфигурации на доступных серверах.
 "#;
 
 pub const TOP_UP_BALANCE_EN: &str = r#"

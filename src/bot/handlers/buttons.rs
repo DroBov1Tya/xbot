@@ -20,7 +20,7 @@ pub fn admin_create_voucher(_tgid: i64) -> InlineKeyboardMarkup {
     let btn4 = InlineKeyboardButton::callback("🕰️ 6 Months", format!("admin_create_voucher six"));
     let btn5 = InlineKeyboardButton::callback("🌍 1 Year", format!("admin_create_voucher year"));
     let btn6 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
-    InlineKeyboardMarkup::new(vec![vec![btn1, btn2], vec![btn3, btn4], vec![btn5, btn6]])
+    InlineKeyboardMarkup::new(vec![vec![btn1, btn2], vec![btn3, btn4], vec![btn5], vec![btn6]])
 }
 
 pub fn menu(__tgid: i64) -> InlineKeyboardMarkup {
@@ -352,12 +352,12 @@ pub fn help(_tgid: i64) -> InlineKeyboardMarkup {
     let telegraph_links = vec![
         (
             "android",
-            "https://telegra.ph/VPN-Configuration-Guide-for-Android-10-08",
+            "https://telegra.ph/VPN-Configuration-Guide-for-Android-04-01",
         ),
-        ("ios", "https://telegra.ph/VPN-Configuration-Guide-10-08"),
+        ("ios", "https://telegra.ph/iOS-VPN-Configuration-Guide-04-01"),
         (
             "pc",
-            "https://telegra.ph/VPN-Configuration-Guide-for-PC-10-08",
+            "https://telegra.ph/Guide-to-Setting-Up-a-VPN-on-PC-04-01",
         ),
     ];
 
@@ -373,12 +373,12 @@ pub fn help_ru(_tgid: i64) -> InlineKeyboardMarkup {
     let telegraph_links = vec![
         (
             "android",
-            "https://telegra.ph/Rukovodstvo-po-nastrojke-VPN-dlya-Android-10-09",
+            "https://telegra.ph/Rukovodstvo-po-nastrojke-VPN-dlya-Android-04-01",
         ),
-        ("ios", "https://telegra.ph/VPN-Configuration-Guide-10-09"),
+        ("ios", "https://telegra.ph/iOS-Rukovodstvo-po-nastrojke-VPN-dlya-iOS-04-01"),
         (
             "pc",
-            "https://telegra.ph/Rukovodstvo-po-nastrojke-VPN-dlya-PK-10-09",
+            "https://telegra.ph/Rukovodstvo-po-nastrojke-VPN-dlya-PK-04-01",
         ),
     ];
 
