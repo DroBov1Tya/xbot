@@ -3,7 +3,7 @@
 CREATE TABLE users (
     id              serial PRIMARY KEY,
     tgid            TEXT,
-    is_banned       boolean NOT NULL DEFAULT true,
+    is_banned       boolean NOT NULL DEFAULT false,
     is_admin        boolean NOT NULL DEFAULT false,
     subscription    BIGINT,
     lang            TEXT
@@ -29,7 +29,7 @@ CREATE TABLE vouchers (
     discount_type   VARCHAR(20) NOT NULL, -- Например, 'subscription' для подписки
     duration        BIGINT NOT NULL, -- Количество месяцев для подписки
     is_used         BOOLEAN NOT NULL, -- Флаг, указывающий, использован ли ваучер
-    created_at      BIGINT,
+    created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
     expires_at      BIGINT -- Дата окончания действия ваучера
 );
 

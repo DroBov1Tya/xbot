@@ -1,11 +1,11 @@
 use base64::{engine::general_purpose, Engine};
 use chrono::{DateTime, Utc};
-use tracing::error;
 use std::time::{SystemTime, UNIX_EPOCH};
 use teloxide::{
     prelude::*,
     types::{CallbackQuery, InputFile, ParseMode},
 };
+use tracing::error;
 
 use crate::bot::handlers::buttons;
 use crate::config;
@@ -85,7 +85,10 @@ pub async fn callback_config_menu(
         let servers = match bridge::grep_servers().await {
             Ok(result) => result,
             Err(e) => {
-                error!("❌ Ошибка при получении серверов в callback config_menu: {}", e);
+                error!(
+                    "❌ Ошибка при получении серверов в callback config_menu: {}",
+                    e
+                );
                 return Ok(());
             }
         };
@@ -798,14 +801,16 @@ pub async fn create_invoice_one(
                     crypto_type,
                     amount,
                     description,
-                ).await {
+                )
+                .await
+                {
                     Some(info) => info,
                     None => {
                         error!("❌ Не удалось создать инвойс, получили None");
                         return Ok(());
                     }
                 };
-                
+
                 let link = match invoice_info.get("pay_url") {
                     Some(url) => url,
                     None => {
@@ -827,14 +832,16 @@ pub async fn create_invoice_one(
                     crypto_type,
                     amount,
                     description,
-                ).await {
+                )
+                .await
+                {
                     Some(info) => info,
                     None => {
                         error!("❌ Не удалось создать инвойс, получили None");
                         return Ok(());
                     }
                 };
-                
+
                 let link = match invoice_info.get("pay_url") {
                     Some(url) => url,
                     None => {
@@ -897,14 +904,16 @@ pub async fn create_invoice_six(
                     crypto_type,
                     amount,
                     description,
-                ).await {
+                )
+                .await
+                {
                     Some(info) => info,
                     None => {
                         error!("❌ Не удалось создать инвойс, получили None");
                         return Ok(());
                     }
                 };
-                
+
                 let link = match invoice_info.get("pay_url") {
                     Some(url) => url,
                     None => {
@@ -926,14 +935,16 @@ pub async fn create_invoice_six(
                     crypto_type,
                     amount,
                     description,
-                ).await {
+                )
+                .await
+                {
                     Some(info) => info,
                     None => {
                         error!("❌ Не удалось создать инвойс, получили None");
                         return Ok(());
                     }
                 };
-                
+
                 let link = match invoice_info.get("pay_url") {
                     Some(url) => url,
                     None => {
@@ -996,14 +1007,16 @@ pub async fn create_invoice_year(
                     crypto_type,
                     amount,
                     description,
-                ).await {
+                )
+                .await
+                {
                     Some(info) => info,
                     None => {
                         error!("❌ Не удалось создать инвойс, получили None");
                         return Ok(());
                     }
                 };
-                
+
                 let link = match invoice_info.get("pay_url") {
                     Some(url) => url,
                     None => {
@@ -1025,14 +1038,16 @@ pub async fn create_invoice_year(
                     crypto_type,
                     amount,
                     description,
-                ).await {
+                )
+                .await
+                {
                     Some(info) => info,
                     None => {
                         error!("❌ Не удалось создать инвойс, получили None");
                         return Ok(());
                     }
                 };
-                
+
                 let link = match invoice_info.get("pay_url") {
                     Some(url) => url,
                     None => {
@@ -1223,13 +1238,14 @@ pub async fn create_config(
             }
         };
 
-        let (config, qr_data) = match bridge::create_config(chat_id.0 as i64, server, config_ttl).await {
-            Ok(result) => result,
-            Err(err) => {
-                error!("❌ Ошибка при создании конфигурации: {:?}", err);
-                return Ok(());
-            }
-        };
+        let (config, qr_data) =
+            match bridge::create_config(chat_id.0 as i64, server, config_ttl).await {
+                Ok(result) => result,
+                Err(err) => {
+                    error!("❌ Ошибка при создании конфигурации: {:?}", err);
+                    return Ok(());
+                }
+            };
 
         match language.as_str() {
             "en" => {
@@ -1300,6 +1316,135 @@ pub async fn callback_delete(
         };
 
         bot.delete_message(chat_id, message_id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_admin_voucher_menu(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(_data) = &query.data {
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+
+        let is_admin = bridge::is_admin(chat_id.0 as i64).await;
+
+        match is_admin {
+            Ok(true) => {
+                let language = match bridge::get_user_language(chat_id.0 as i64).await {
+                    Ok(lang) => lang,
+                    Err(err) => {
+                        error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                        return Ok(());
+                    }
+                };
+
+                match language.as_str() {
+                    "en" => {
+                        bot.edit_message_caption(chat_id, message_id)
+                            .caption(text::ADMIN_CREATE_VOUCHER)
+                            .parse_mode(ParseMode::Html)
+                            .reply_markup(buttons::admin_create_voucher(chat_id.0 as i64))
+                            .await?;
+                    }
+                    "ru" => {
+                        bot.edit_message_caption(chat_id, message_id)
+                            .caption(text::ADMIN_CREATE_VOUCHER)
+                            .parse_mode(ParseMode::Html)
+                            .reply_markup(buttons::admin_create_voucher(chat_id.0 as i64))
+                            .await?;
+                    }
+                    _ => {}
+                }
+            }
+            Ok(false) => {}
+            _ => {}
+        }
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn callback_admin_create_voucher(
+    bot: Bot,
+    query: CallbackQuery,
+    duration: String,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(_data) = &query.data {
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+
+        let is_admin = bridge::is_admin(chat_id.0 as i64).await;
+
+        match is_admin {
+            Ok(true) => {
+                let language = match bridge::get_user_language(chat_id.0 as i64).await {
+                    Ok(lang) => lang,
+                    Err(err) => {
+                        error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                        return Ok(());
+                    }
+                };
+
+                let time = match duration.as_str() {
+                    "oneday" => "1 Day",
+                    "week" => "1 Week",
+                    "month" => "1 Month",
+                    "six" => "6 Months",
+                    "year" => "1 Year",
+                    _ => {
+                        return Err("❌ Invalid duration passed".into());
+                    }
+                }
+                .to_string();
+
+                let voucher_code = bridge::create_voucher(duration.clone()).await.unwrap();
+
+                match language.as_str() {
+                    "en" => {
+                        bot.send_message(chat_id, text::voucher_text(time, voucher_code))
+                            .parse_mode(ParseMode::Html)
+                            .await?;
+                    }
+                    "ru" => {
+                        bot.send_message(chat_id, text::voucher_text(time, voucher_code))
+                            .parse_mode(ParseMode::Html)
+                            .await?;
+                    }
+                    _ => {}
+                }
+            }
+            Ok(false) => {}
+            _ => {}
+        }
+
+        bot.answer_callback_query(query.id).await?;
     }
 
     Ok(())

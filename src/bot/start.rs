@@ -1,9 +1,10 @@
-use std::error::Error;
-
 use dptree::case;
 use teloxide::dispatching::Dispatcher;
 use teloxide::{
-    dispatching::{UpdateHandler, dialogue::InMemStorage},
+    dispatching::{
+        dialogue::{Dialogue, InMemStorage},
+        UpdateHandler,
+    },
     filter_command,
     prelude::*,
     types::{CallbackQuery, Message},
@@ -11,13 +12,18 @@ use teloxide::{
 };
 use tracing::info;
 
+use crate::api::bridge::is_admin;
 use crate::bot::handlers::{callbacks, commands};
 
-#[derive(Clone)]
-enum State {
+#[derive(Clone, Debug, Default)]
+pub enum State {
+    #[default] // ⬅️ Указывает, что Start — это значение по умолчанию
+    Start,
     WaitingForVoucher,
-    None,
 }
+
+pub type MyDialogue = Dialogue<State, InMemStorage<State>>;
+pub type HandlerResult = Result<(), Box<dyn std::error::Error + Send + Sync>>;
 
 #[derive(BotCommands, Clone)]
 #[command(
@@ -32,7 +38,9 @@ enum Command {
     #[command(description = "Main bot menu.")]
     Menu,
     #[command(description = "Main bot menu.")]
-    Voucher
+    Voucher,
+    #[command(description = "Admin bot menu.")]
+    Admin,
 }
 
 #[derive(Clone, Debug)]
@@ -57,65 +65,40 @@ enum _CallbackData {
     LanguageRu,
     LanguageEn,
     Delete,
+    AdminVoucherMenu,
+    AdminCreateVoucher,
 }
 
 fn schema(_bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> {
-    // let command_handler = Update::filter_message().branch(
-    //     filter_command::<Command, _>()
-    //         .branch(
-    //             case![Command::Start].endpoint(|msg: Message, bot: Bot| async move {
-    //                 commands::handle_start(bot, msg).await
-    //             }),
-    //         )
-    //         .branch(
-    //             case![Command::Help].endpoint(|msg: Message, bot: Bot| async move {
-    //                 commands::handle_help(bot, msg).await
-    //             }),
-    //         )
-    //         .branch(
-    //             case![Command::Menu].endpoint(|msg: Message, bot: Bot| async move {
-    //                 commands::handle_menu(bot, msg).await
-    //             }),
-    //         )
-    //         .branch(
-    //             case![Command::Voucher].endpoint(|msg: Message, bot: Bot| async move {
-    //                 commands::handle_voucher_command(bot, msg).await
-    //             }),
-    //         )
-    // );
-    let command_handler = Update::filter_message().branch(
-        filter_command::<Command, _>()
-            .branch(
-                case![Command::Start].endpoint(|msg: Message, bot: Bot| async move {
-                    commands::handle_start(bot, msg).await
-                }),
-            )
-            .branch(
-                case![Command::Help].endpoint(|msg: Message, bot: Bot| async move {
-                    commands::handle_help(bot, msg).await
-                }),
-            )
-            .branch(
-                case![Command::Menu].endpoint(|msg: Message, bot: Bot| async move {
-                    commands::handle_menu(bot, msg).await
-                }),
-            )
-            .branch(
-                case![Command::Voucher].endpoint(|msg: Message, bot: Bot| async move {
-                    commands::handle_voucher_command(bot, msg).await
-                }),
-            )
-    )
-    .branch(
-        // Добавляем обработку всех сообщений
-        Update::filter_message().endpoint(|msg: Message, bot: Bot| async move {
-            if let Some(text) = msg.clone().text() {
-                // Если это не команда, считаем, что это введенный ваучер
-                commands::receive_voucher(bot, msg, text).await?;
-            }
-            Ok(())
-        })
-    );
+    let command_handler = Update::filter_message()
+        .enter_dialogue::<Message, InMemStorage<State>, State>()
+        .branch(
+            filter_command::<Command, _>()
+                .branch(case![State::Start].branch(case![Command::Start].endpoint(
+                    |msg: Message, bot: Bot| async move { commands::handle_start(bot, msg).await },
+                )))
+                .branch(case![State::Start].branch(case![Command::Help].endpoint(
+                    |msg: Message, bot: Bot| async move { commands::handle_help(bot, msg).await },
+                )))
+                .branch(case![State::Start].branch(case![Command::Menu].endpoint(
+                    |msg: Message, bot: Bot| async move { commands::handle_menu(bot, msg).await },
+                )))
+                .branch(case![State::Start].branch(case![Command::Voucher].endpoint(
+                    |bot: Bot, dialogue: MyDialogue, msg: Message| async move {
+                        commands::command_handler(bot, dialogue, msg).await
+                    },
+                )))
+                .branch(case![State::Start].branch(case![Command::Admin].endpoint(
+                    |msg: Message, bot: Bot| async move {
+                        match is_admin(msg.chat.id.0 as i64).await {
+                            Ok(true) => commands::handle_admin_menu(bot, msg).await,
+                            Ok(false) => Ok(()),
+                            _ => Ok(()),
+                        }
+                    },
+                ))),
+        )
+        .branch(case![State::WaitingForVoucher].endpoint(commands::receive_voucher));
 
     let callback_query_handler =
         Update::filter_callback_query().endpoint(|bot: Bot, query: CallbackQuery| async move {
@@ -170,6 +153,9 @@ fn schema(_bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> 
                         "delete" => {
                             callbacks::callback_delete(bot, query).await?;
                         }
+                        "admin_voucher_menu" => {
+                            callbacks::callback_admin_voucher_menu(bot, query).await?;
+                        }
                         _ => {
                             info!("⚠️ Неизвестный callback: {}", data);
                         }
@@ -182,7 +168,9 @@ fn schema(_bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> 
                             "create_config" => {
                                 callbacks::create_config(bot, query, other).await?;
                             }
-
+                            "admin_create_voucher" => {
+                                callbacks::callback_admin_create_voucher(bot, query, other).await?;
+                            }
                             _ => {
                                 info!("Неизвестный callback: {}", callback);
                             }
@@ -232,6 +220,7 @@ pub async fn start_bot(bot_token: String) {
     info!("📦 Передаем бот в Dispatcher...");
 
     Dispatcher::builder(bot.clone(), schema(bot.clone()))
+        .dependencies(dptree::deps![InMemStorage::<State>::new()])
         .enable_ctrlc_handler()
         .build()
         .dispatch()

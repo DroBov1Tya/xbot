@@ -6,15 +6,15 @@ use rand::seq::{IndexedRandom, IteratorRandom};
 use rand::Rng;
 use rand::SeedableRng;
 use reqwest::header::{HeaderMap, HeaderValue};
-use reqwest::{Client, ClientBuilder};
+use reqwest::Client;
 use serde_json::{json, Value};
-use tracing::{error, info};
 use std::collections::HashMap;
 use std::error::Error;
 use std::io::Cursor;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
+use tracing::{error, info};
 use uuid::Uuid;
 
 #[derive(Debug)]
@@ -131,7 +131,7 @@ pub async fn create_config(
     let fp = "random".to_string();
     let sni = "yahoo.com".to_string();
     let sid = short_ids.choose(&mut *rng.lock().await).unwrap();
-    let client = format!("{}_{}",email.clone(), country.clone());
+    let client = format!("{}_{}", email.clone(), country.clone());
 
     // Формирование конфигурации
     let config = format!(
@@ -255,11 +255,13 @@ async fn string_generator(type_: &str, length: usize, rng: Arc<Mutex<StdRng>>) -
     Some(generated_string)
 }
 
-// async fn voucher_generator() -> String {
-//     string_generator("letdigest", 10)
-//         .await
-//         .unwrap_or_else(|| "default_voucher".to_string())
-// }
+pub async fn voucher_generator() -> Result<String, Box<dyn Error + Send + Sync>> {
+    let rng = Arc::new(Mutex::new(StdRng::from_rng(&mut rand::rng())));
+    match string_generator("letdigest", 10, rng).await {
+        Some(code) => Ok(code),
+        None => Err("Не удалось сгенерировать код ваучера".into()),
+    }
+}
 
 async fn create_inbound(webpath: String, auth_headers: HeaderMap, data: &Value) {
     let client = Client::new();
@@ -271,12 +273,15 @@ async fn create_inbound(webpath: String, auth_headers: HeaderMap, data: &Value) 
         .timeout(Duration::from_secs(5))
         .send()
         .await
-        {
-            Ok(response) => {
-                info!("✅ Действие: Создание inbound на впн сервере, Результат: запрос прошёл, статус: {}", response.status());
-            }
-            Err(e) => {
-                error!("❌ Действие: Создание inbound на впн сервере, Результат: Ошибка запроса: {:?}", e);
-            }
-        };
+    {
+        Ok(response) => {
+            info!("✅ Действие: Создание inbound на впн сервере, Результат: запрос прошёл, статус: {}", response.status());
+        }
+        Err(e) => {
+            error!(
+                "❌ Действие: Создание inbound на впн сервере, Результат: Ошибка запроса: {:?}",
+                e
+            );
+        }
+    };
 }

@@ -1,28 +1,27 @@
 use std::collections::HashMap;
 
 use rand::seq::IteratorRandom;
-use teloxide::{
-    prelude::*,
-    types::{InlineKeyboardButton, InlineKeyboardMarkup},
-};
+use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup};
 use url::Url;
 
 use crate::config::{self, CC};
 
-// pub fn admin(_tgid: i64) -> InlineKeyboardMarkup {
-//     let btn1 = InlineKeyboardButton::callback("🎫 Создать ваучер", format!("admin_create_voucher"));
-//     let btn2 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
-//     let btn3 = InlineKeyboardButton::callback("❌ Delete", format!("delete"));
-//     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3]])
-// }
+pub fn admin(_tgid: i64) -> InlineKeyboardMarkup {
+    let btn1 = InlineKeyboardButton::callback("🎫 Создать ваучер", format!("admin_voucher_menu"));
+    let btn2 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
+    let btn3 = InlineKeyboardButton::callback("❌ Delete", format!("delete"));
+    InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3]])
+}
 
-// pub fn admin_create_voucher(_tgid: i64) -> InlineKeyboardMarkup {
-//     let btn1 = InlineKeyboardButton::callback("⏳ 1 Month", format!("admin_create_voucher_one"));
-//     let btn2 = InlineKeyboardButton::callback("🕰️ 6 Months", format!("admin_create_voucher_six"));
-//     let btn3 = InlineKeyboardButton::callback("🌍 1 Year", format!("admin_create_voucher_year"));
-//     let btn4 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
-//     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3], vec![btn4]])
-// }
+pub fn admin_create_voucher(_tgid: i64) -> InlineKeyboardMarkup {
+    let btn1 = InlineKeyboardButton::callback("🧖 1 Day", format!("admin_create_voucher oneday"));
+    let btn2 = InlineKeyboardButton::callback("📅 1 Week", format!("admin_create_voucher week"));
+    let btn3 = InlineKeyboardButton::callback("⏳ 1 Month", format!("admin_create_voucher month"));
+    let btn4 = InlineKeyboardButton::callback("🕰️ 6 Months", format!("admin_create_voucher six"));
+    let btn5 = InlineKeyboardButton::callback("🌍 1 Year", format!("admin_create_voucher year"));
+    let btn6 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
+    InlineKeyboardMarkup::new(vec![vec![btn1, btn2], vec![btn3, btn4], vec![btn5, btn6]])
+}
 
 pub fn menu(__tgid: i64) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::callback("🏴‍☠️ Create config", format!("config_menu"));

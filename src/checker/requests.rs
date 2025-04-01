@@ -2,7 +2,7 @@ use std::net::TcpStream;
 use std::time::Duration;
 
 use tokio::process::Command;
-use tracing::{info, error, warn};
+use tracing::{error, warn};
 
 use crate::api::bridge;
 
@@ -35,7 +35,6 @@ pub async fn check_host() {
 
                 match ping_result {
                     Ok(output) if output.status.success() => {
-
                         match TcpStream::connect_timeout(
                             &format!("{}:22", hostname).parse().unwrap(),
                             Duration::from_secs(2),
@@ -63,5 +62,4 @@ pub async fn check_host() {
             error!("❌ Ошибка при получении серверов: {:?}", e);
         }
     }
-
 }

@@ -1,5 +1,8 @@
-use std::{collections::HashMap, error::Error};
-
+use std::{
+    collections::HashMap,
+    error::Error,
+    time::{SystemTime, UNIX_EPOCH},
+};
 use tracing::{error, info};
 
 use crate::config;
@@ -10,19 +13,19 @@ pub mod network;
 pub mod security;
 
 pub async fn create_user(tgid: i64) -> Result<(), Box<(dyn std::error::Error)>> {
-    let conn = database::DatabaseConnector::new().await?;
+    let pg_conn = database::DatabaseConnector::new().await?;
     let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
 
-    let _ = database::user_create(crypt_id, conn.get_conn()).await?;
+    let _ = database::user_create(crypt_id, pg_conn.get_conn()).await?;
 
     Ok(())
 }
 
 pub async fn get_user_info(tgid: i64) -> Result<bool, Box<(dyn std::error::Error)>> {
-    let conn = database::DatabaseConnector::new().await?;
+    let pg_conn = database::DatabaseConnector::new().await?;
     let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
 
-    let result = database::get_user_info(crypt_id, conn.get_conn()).await?;
+    let result = database::get_user_info(crypt_id, pg_conn.get_conn()).await?;
 
     Ok(result)
 }
@@ -31,45 +34,45 @@ pub async fn choose_language(
     tgid: i64,
     language: String,
 ) -> Result<(), Box<(dyn std::error::Error)>> {
-    let conn = database::DatabaseConnector::new().await?;
+    let pg_conn = database::DatabaseConnector::new().await?;
     let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
 
-    let _ = database::choose_language(crypt_id, language, conn.get_conn()).await?;
+    let _ = database::choose_language(crypt_id, language, pg_conn.get_conn()).await?;
 
     Ok(())
 }
 
 pub async fn get_user_language(tgid: i64) -> Result<String, Box<dyn Error>> {
-    let conn = database::DatabaseConnector::new().await?;
+    let pg_conn = database::DatabaseConnector::new().await?;
     let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
 
-    let language = database::get_user_language(crypt_id, conn.get_conn()).await?;
+    let language = database::get_user_language(crypt_id, pg_conn.get_conn()).await?;
 
     Ok(language)
 }
 
 pub async fn grep_servers(
 ) -> Result<Option<HashMap<String, HashMap<String, String>>>, Box<dyn Error + Send + Sync>> {
-    let conn = database::DatabaseConnector::new().await?;
+    let pg_conn = database::DatabaseConnector::new().await?;
 
-    let result = database::grep_servers(conn.get_conn()).await.unwrap();
+    let result = database::grep_servers(pg_conn.get_conn()).await.unwrap();
 
     Ok(result)
 }
 
 pub async fn kill_server(hostname: String) -> Result<(), Box<dyn Error + Send + Sync>> {
-    let conn = database::DatabaseConnector::new().await?;
+    let pg_conn = database::DatabaseConnector::new().await?;
 
-    let _ = database::kill_server(hostname, conn.get_conn()).await;
+    let _ = database::kill_server(hostname, pg_conn.get_conn()).await;
     Ok(())
 }
 
 pub async fn get_server_info(
     server_ip: String,
 ) -> Result<Option<HashMap<String, String>>, Box<dyn Error + Send + Sync>> {
-    let conn = database::DatabaseConnector::new().await?;
+    let pg_conn = database::DatabaseConnector::new().await?;
 
-    let result = database::get_server_info(server_ip, conn.get_conn())
+    let result = database::get_server_info(server_ip, pg_conn.get_conn())
         .await
         .unwrap();
 
@@ -81,7 +84,7 @@ pub async fn create_config(
     server: String,
     config_ttl: i64,
 ) -> Result<(String, String), Box<(dyn Error + Send + Sync)>> {
-    // let conn = database::DatabaseConnector::new().await?;
+    // let pg_conn = database::DatabaseConnector::new().await?;
 
     let server_info = match get_server_info(server.clone()).await {
         Ok(Some(info)) => info,
@@ -103,8 +106,10 @@ pub async fn create_config(
 
     // let encrypt_tgid = security::encrypt_tgid(tgid).unwrap();
 
-    let result =
-        inbound_generator::create_config(hostname, country, config_ttl, web_path, web_user, web_pass).await;
+    let result = inbound_generator::create_config(
+        hostname, country, config_ttl, web_path, web_user, web_pass,
+    )
+    .await;
 
     match result {
         Ok((config, qr_data)) => Ok((config, qr_data)),
@@ -151,13 +156,16 @@ pub async fn create_invoice_directly(
     amount: String,
     description: String,
 ) -> Option<HashMap<String, String>> {
-    let conn = database::DatabaseConnector::new().await.unwrap();
+    let pg_conn = database::DatabaseConnector::new().await.unwrap();
 
     match network::cryptobot_create_invoice(crypto_type, amount, description).await {
         Some(invoice_result) => {
-            let _ =
-                database::cryptobot_create_invoice(tgid, invoice_result.clone(), conn.get_conn())
-                    .await;
+            let _ = database::cryptobot_create_invoice(
+                tgid,
+                invoice_result.clone(),
+                pg_conn.get_conn(),
+            )
+            .await;
             info!("✅ Счёт успешно создан");
             Some(invoice_result)
         }
@@ -183,22 +191,22 @@ pub async fn get_cryptobot_invoices(invoice_id: String) -> Option<HashMap<String
 
 pub async fn process_invoices() -> Result<HashMap<String, Vec<String>>, Box<dyn Error + Send + Sync>>
 {
-    let conn = database::DatabaseConnector::new().await.unwrap();
-    let invoices = database::get_invoices(conn.get_conn()).await.unwrap();
+    let pg_conn = database::DatabaseConnector::new().await.unwrap();
+    let invoices = database::get_invoices(pg_conn.get_conn()).await.unwrap();
     // info!("{:?}", invoices);
 
     for item in invoices["expired"].clone() {
-        match database::expired_invoices(conn.get_conn(), &item).await {
+        match database::expired_invoices(pg_conn.get_conn(), &item).await {
             Ok(_result) => info!("Инвойс {} обновлен как expired", item),
             Err(e) => error!("Ошибка при обновлении инвойса {}: {}", item, e),
         }
     }
 
     for item in invoices["paid"].clone() {
-        match database::paid_invoices(conn.get_conn(), &item).await {
+        match database::paid_invoices(pg_conn.get_conn(), &item).await {
             Ok(_result) => {
                 info!("Инвойс {} обновлен как paid", item);
-                let _ = database::update_subscription(conn.get_conn(), &item).await;
+                let _ = database::update_subscription(pg_conn.get_conn(), &item).await;
             }
             Err(e) => error!("Ошибка при обновлении инвойса {}: {}", item, e),
         }
@@ -208,10 +216,83 @@ pub async fn process_invoices() -> Result<HashMap<String, Vec<String>>, Box<dyn 
 }
 
 pub async fn get_user_subscription_info(tgid: i64) -> Result<i64, Box<(dyn std::error::Error)>> {
-    let conn = database::DatabaseConnector::new().await?;
+    let pg_conn = database::DatabaseConnector::new().await?;
     let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
 
-    let result = database::get_user_subscription(crypt_id, conn.get_conn()).await?;
+    let result = database::get_user_subscription(crypt_id, pg_conn.get_conn()).await?;
 
     Ok(result)
+}
+
+pub async fn is_admin(tgid: i64) -> Result<bool, Box<dyn Error + Send + Sync>> {
+    let pg_conn = database::DatabaseConnector::new().await?;
+    let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
+
+    let result = database::is_admin(crypt_id, pg_conn.get_conn())
+        .await
+        .unwrap_or(false);
+
+    Ok(result)
+}
+
+pub async fn create_voucher(duration: String) -> Result<String, Box<dyn Error + Send + Sync>> {
+    let pg_conn = database::DatabaseConnector::new().await?;
+    let voucher_code = inbound_generator::voucher_generator()
+        .await
+        .unwrap_or_else(|_| "error_code".to_string());
+
+    let time = match duration.as_str() {
+        "oneday" => 86_400,
+        "week" => 604_800,
+        "month" => 2_592_000,
+        "six" => 15_552_000,
+        "year" => 31_536_000,
+        _ => {
+            return Err("❌ Invalid duration passed".into());
+        }
+    };
+
+    let _ = database::create_voucher(voucher_code.clone(), time, pg_conn.get_conn()).await;
+    Ok(voucher_code)
+}
+
+pub async fn check_voucher_status(
+    voucher_code: String,
+) -> Result<Option<bool>, Box<dyn Error + Send + Sync>> {
+    let pg_conn = database::DatabaseConnector::new().await?;
+
+    let result = database::check_voucher_status(voucher_code, pg_conn.get_conn())
+        .await
+        .unwrap();
+    Ok(result)
+}
+
+pub async fn activate_voucher(
+    tgid: i64,
+    voucher_code: String,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let pg_conn = database::DatabaseConnector::new().await?;
+    let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
+    let current_time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("Time went backwards")
+        .as_secs() as i64;
+    let current_sub_time = database::get_user_subscription(crypt_id.clone(), pg_conn.get_conn())
+        .await
+        .unwrap_or(current_time);
+    let voucher_time = database::get_voucher_duration(voucher_code.clone(), pg_conn.get_conn())
+        .await
+        .unwrap_or(0);
+
+    if current_sub_time < current_time {
+        let duration = current_time + voucher_time;
+        let _ = database::activate_voucher(crypt_id, duration, pg_conn.get_conn()).await;
+        let _ = database::deactivate_voucher(voucher_code.clone(), pg_conn.get_conn()).await;
+    } else if current_sub_time > current_time {
+        let duration = current_sub_time + voucher_time;
+        let _ = database::activate_voucher(crypt_id, duration, pg_conn.get_conn()).await;
+        let _ = database::deactivate_voucher(voucher_code.clone(), pg_conn.get_conn()).await;
+    }
+
+    Ok(())
 }
