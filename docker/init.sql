@@ -6,7 +6,8 @@ CREATE TABLE users (
     is_banned       boolean NOT NULL DEFAULT false,
     is_admin        boolean NOT NULL DEFAULT false,
     subscription    BIGINT,
-    lang            TEXT
+    lang            TEXT NOT NULL DEFAULT en,
+    config_limit    INT NOT NULL DEFAULT 10
 );
 
 CREATE TABLE servers (

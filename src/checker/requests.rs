@@ -1,8 +1,9 @@
 use std::net::TcpStream;
 use std::time::Duration;
+use chrono::{Local, Timelike};
 
 use tokio::process::Command;
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 
 use crate::api::bridge;
 
@@ -37,7 +38,7 @@ pub async fn check_host() {
                     Ok(output) if output.status.success() => {
                         match TcpStream::connect_timeout(
                             &format!("{}:22", hostname).parse().unwrap(),
-                            Duration::from_secs(5),
+                            Duration::from_secs(8),
                         ) {
                             Ok(_) => (), //info!("🔓 Порт 22 на {} открыт", hostname),
                             Err(_) => warn!("🔒 Порт 22 на {} закрыт", hostname),
@@ -61,5 +62,18 @@ pub async fn check_host() {
         Err(e) => {
             error!("❌ Ошибка при получении серверов: {:?}", e);
         }
+    }
+}
+
+pub async fn schedule_daily_reset() {
+    let now = Local::now();
+    let (hour, minute, second) = (now.hour(), now.minute(), now.second());
+
+    match hour {
+        0 => { // Полночь (00:00)
+            info!("🕛 Полночь! Запускаем сброс лимитов...");
+            let _ = bridge::set_global_config_limit().await;
+        }
+        _ => {}
     }
 }

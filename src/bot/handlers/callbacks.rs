@@ -1212,80 +1212,115 @@ pub async fn create_config(
         if !checking {
             let _ = bridge::create_user(chat_id.0 as i64).await;
         }
-        let current_time: i64 = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("Time went backwards")
-            .as_secs() as i64;
-        let subscription_time = match bridge::get_user_subscription_info(chat_id.0 as i64).await {
-            Ok(info) => info,
-            Err(err) => {
-                error!("❌ Ошибка при получении информации о подписке: {:?}", err);
-                return Ok(());
-            }
-        };
-        let config_ttl = subscription_time * 1000;
         let message_id = if let Some(msg) = query.message.clone() {
             msg.id()
         } else {
             error!("❌ Нет message в CallbackQuery");
             return Ok(());
         };
-        let language = match bridge::get_user_language(chat_id.0 as i64).await {
-            Ok(lang) => lang,
-            Err(err) => {
-                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
-                return Ok(());
-            }
-        };
+        let limit = bridge::reduce_config_limit(chat_id.0 as i64).await;
 
-        let (config, qr_data) =
-            match bridge::create_config(chat_id.0 as i64, server, config_ttl).await {
-                Ok(result) => result,
-                Err(err) => {
-                    error!("❌ Ошибка при создании конфигурации: {:?}", err);
-                    return Ok(());
+        match limit {
+            Ok(true) => {
+                let current_time: i64 = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .expect("Time went backwards")
+                    .as_secs() as i64;
+                let subscription_time = match bridge::get_user_subscription_info(chat_id.0 as i64).await {
+                    Ok(info) => info,
+                    Err(err) => {
+                        error!("❌ Ошибка при получении информации о подписке: {:?}", err);
+                        return Ok(());
+                    }
+                };
+                let config_ttl = subscription_time * 1000;
+                let language = match bridge::get_user_language(chat_id.0 as i64).await {
+                    Ok(lang) => lang,
+                    Err(err) => {
+                        error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                        return Ok(());
+                    }
+                };
+
+                let (config, qr_data) =
+                    match bridge::create_config(chat_id.0 as i64, server, config_ttl).await {
+                        Ok(result) => result,
+                        Err(err) => {
+                            error!("❌ Ошибка при создании конфигурации: {:?}", err);
+                            return Ok(());
+                        }
+                    };
+
+                match language.as_str() {
+                    "en" => {
+                        if subscription_time < current_time {
+                            bot.edit_message_caption(chat_id, message_id)
+                                .caption(text::CONFIG_MENU_WITHOUT_EN)
+                                .parse_mode(ParseMode::Html)
+                                .reply_markup(buttons::pay_with_crypto(chat_id.0 as i64))
+                                .await?;
+                        } else if subscription_time > current_time {
+                            let image_bytes = general_purpose::STANDARD.decode(qr_data)?;
+                            let photo = InputFile::memory(image_bytes);
+
+                            bot.send_photo(chat_id, photo)
+                                .caption(format!("<code>{}</code>", config))
+                                .parse_mode(ParseMode::Html)
+                                .reply_markup(buttons::delete_message(chat_id.0 as i64))
+                                .await?;
+                        }
+                    }
+                    "ru" => {
+                        if subscription_time < current_time {
+                            bot.edit_message_caption(chat_id, message_id)
+                                .caption(text::CONFIG_MENU_WITHOUT_RU)
+                                .parse_mode(ParseMode::Html)
+                                .reply_markup(buttons::pay_with_crypto(chat_id.0 as i64))
+                                .await?;
+                        } else if subscription_time > current_time {
+                            let image_bytes = general_purpose::STANDARD.decode(qr_data)?;
+                            let photo = InputFile::memory(image_bytes);
+
+                            bot.send_photo(chat_id, photo)
+                                .caption(format!("<code>{}</code>", config))
+                                .parse_mode(ParseMode::Html)
+                                .reply_markup(buttons::delete_message_ru(chat_id.0 as i64))
+                                .await?;
+                        }
+                    }
+                    _ => {}
                 }
-            };
+            },
+            Ok(false) => {
+                let language = match bridge::get_user_language(chat_id.0 as i64).await {
+                    Ok(lang) => lang,
+                    Err(err) => {
+                        error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                        return Ok(());
+                    }
+                };
 
-        match language.as_str() {
-            "en" => {
-                if subscription_time < current_time {
-                    bot.edit_message_caption(chat_id, message_id)
-                        .caption(text::CONFIG_MENU_WITHOUT_EN)
+                match language.as_str() {
+                    "en" => {
+                        bot.edit_message_caption(chat_id, message_id)
+                        .caption(text::CONFIG_LIMIT_EXCEEDED_EN)
                         .parse_mode(ParseMode::Html)
-                        .reply_markup(buttons::pay_with_crypto(chat_id.0 as i64))
+                        .reply_markup(buttons::back(chat_id.0 as i64))
                         .await?;
-                } else if subscription_time > current_time {
-                    let image_bytes = general_purpose::STANDARD.decode(qr_data)?;
-                    let photo = InputFile::memory(image_bytes);
-
-                    bot.send_photo(chat_id, photo)
-                        .caption(format!("<code>{}</code>", config))
-                        .parse_mode(ParseMode::Html)
-                        .reply_markup(buttons::delete_message(chat_id.0 as i64))
-                        .await?;
+                    }
+                    "ru" => {
+                        bot.edit_message_caption(chat_id, message_id)
+                            .caption(text::CONFIG_LIMIT_EXCEEDED_RU)
+                            .parse_mode(ParseMode::Html)
+                            .reply_markup(buttons::back_ru(chat_id.0 as i64))
+                            .await?;
+                    }
+                    _ => {}
                 }
-            }
-            "ru" => {
-                if subscription_time < current_time {
-                    bot.edit_message_caption(chat_id, message_id)
-                        .caption(text::CONFIG_MENU_WITHOUT_RU)
-                        .parse_mode(ParseMode::Html)
-                        .reply_markup(buttons::pay_with_crypto(chat_id.0 as i64))
-                        .await?;
-                } else if subscription_time > current_time {
-                    let image_bytes = general_purpose::STANDARD.decode(qr_data)?;
-                    let photo = InputFile::memory(image_bytes);
-
-                    bot.send_photo(chat_id, photo)
-                        .caption(format!("<code>{}</code>", config))
-                        .parse_mode(ParseMode::Html)
-                        .reply_markup(buttons::delete_message_ru(chat_id.0 as i64))
-                        .await?;
-                }
-            }
+            },
             _ => {}
         }
+        
 
         bot.answer_callback_query(query.id).await?;
     }

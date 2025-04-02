@@ -296,3 +296,39 @@ pub async fn activate_voucher(
 
     Ok(())
 }
+
+pub async fn reduce_config_limit(tgid: i64) -> Result<bool, Box<dyn Error + Send + Sync>> {
+    let pg_conn = database::DatabaseConnector::new().await?;
+    let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
+
+    let result = database::reduce_config_limit(crypt_id, pg_conn.get_conn()).await;
+
+    match result {
+        Ok(true) => {
+            Ok(true)
+        },
+        Ok(false) => {
+            Ok(false)
+        },
+        Err(e) => {
+            Ok(false)
+        }
+    }
+}
+
+pub async fn set_global_config_limit() -> Result<(), Box<dyn Error + Send + Sync>> {
+    let pg_conn = database::DatabaseConnector::new().await?;
+
+    let result = database::set_global_config_limit(pg_conn.get_conn()).await;
+
+    match result {
+        Ok(_) => {
+            info!("✅ Лимиты успешно сброшены!");
+            Ok(())
+        }
+        Err(e) => {
+            error!("❌ Ошибка при сбросе лимита: {}", e);
+            Ok(())
+        }
+    }
+}

@@ -172,6 +172,22 @@ pub const CONFIG_MENU_WITHOUT_RU: &str = r#"
 Ваши данные по-прежнему под надежной защитой. Мы рекомендуем подождать немного до появления новых серверов. ✨
 "#;
 
+pub const CONFIG_LIMIT_EXCEEDED_RU: &str = r#"
+❗️ Вы исчерпали свой дневной лимит в 10 конфигов и не можете создавать новые конфиги до следующего дня.
+
+💡 Лимит будет сброшен в конце дня, и вы сможете продолжить создание конфигов.
+
+Спасибо за ваше понимание!
+"#;
+
+pub const CONFIG_LIMIT_EXCEEDED_EN: &str = r#"
+❗️ You have exhausted your daily limit of 10 configs and cannot create new configs until the next day.
+
+💡 The limit will be reset at the end of the day, and you will be able to continue creating configs.
+
+Thank you for your understanding!
+"#;
+
 pub const CONFIG_MENU_EN: &str = r#"
 <b>🏴‍☠️ Choose Your VPN Country 🏴‍☠️</b>
 

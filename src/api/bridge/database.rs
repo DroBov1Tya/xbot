@@ -667,6 +667,56 @@ pub async fn update_subscription(
     }
 }
 
+pub async fn reduce_config_limit(tgid: String, pg_conn: &PgPool) -> Result<bool, Box<dyn Error>> {
+    let current_limit: Option<i32> = sqlx::query_scalar("SELECT config_limit FROM users WHERE tgid = $1")
+        .bind(&tgid)
+        .fetch_optional(pg_conn)
+        .await?;
+    
+    if let Some(0) = current_limit {
+        error!("❌ Лимит уже исчерпан для пользователя: {}", tgid);
+        return Ok(false);
+    }
+    
+    let sql = r#"
+    UPDATE users
+    SET config_limit = config_limit - 1
+    WHERE tgid = $1 AND config_limit > 0;
+    "#;
+
+    let result = sqlx::query(sql)
+        .bind(&tgid)
+        .execute(pg_conn)
+        .await?;
+
+    if result.rows_affected() > 0 {
+        info!("✅ Действие: Уменьшение лимита конфигов, Результат: Успешно, пользователь: {}", tgid);
+        Ok(true)
+    } else {
+        error!("❌ Действие: Уменьшение лимита конфигов, Результат: Ошибка, пользователь: {}", tgid);
+        Ok(false)
+    }
+}
+
+pub async fn set_global_config_limit(pg_conn: &PgPool) -> Result<(), Box<dyn Error>> {
+    let sql = r#"
+    UPDATE users
+    SET config_limit = 15;
+    "#;
+
+    let result = sqlx::query(sql)
+        .execute(pg_conn)
+        .await?;
+
+    if result.rows_affected() > 0 {
+        info!("✅ Успешно обновлен лимит конфигов для всех пользователей. Изменено записей: {}", result.rows_affected());
+    } else {
+        error!("❌ Ошибка обновления лимита конфигов. Возможно, таблица пуста.");
+    }
+
+    Ok(())
+}
+
 pub async fn get_user_subscription(tgid: String, pg_conn: &PgPool) -> Result<i64, Box<dyn Error>> {
     let sql = r#"
         SELECT subscription FROM users WHERE tgid = $1;
