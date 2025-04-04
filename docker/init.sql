@@ -6,7 +6,7 @@ CREATE TABLE users (
     is_banned       boolean NOT NULL DEFAULT false,
     is_admin        boolean NOT NULL DEFAULT false,
     subscription    BIGINT,
-    lang            TEXT NOT NULL DEFAULT en,
+    lang            TEXT NOT NULL DEFAULT 'en',
     config_limit    INT NOT NULL DEFAULT 10
 );
 
@@ -34,7 +34,7 @@ CREATE TABLE vouchers (
     expires_at      BIGINT -- Дата окончания действия ваучера
 );
 
-CREATE TABLE invoices (
+CREATE TABLE cryptobot_invoices (
     id                      SERIAL PRIMARY KEY,
     tgid                    TEXT,
     invoice_id              TEXT,
@@ -48,3 +48,14 @@ CREATE TABLE invoices (
     expiration_date         TEXT
 );
 
+CREATE TABLE monero_invoices (
+    id                      SERIAL PRIMARY KEY,
+    tgid                    TEXT,
+    amount                  DECIMAL(12,8) NOT NULL,
+    order_subwallet_id      INT UNIQUE NOT NULL,
+    order_subwallet_address TEXT,
+    order_description       TEXT,
+    odrer_status            TEXT,
+    order_ttl               BIGINT,
+    created_at              TIMESTAMP NOT NULL DEFAULT NOW()
+);

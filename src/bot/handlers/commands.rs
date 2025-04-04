@@ -19,6 +19,9 @@ pub async fn handle_start(
 
     if !checking {
         let _ = bridge::create_user(tgid).await;
+        bot.send_message(message.chat.id, text::FIRST_DAY_SUB)
+            .parse_mode(ParseMode::Html)
+            .await?;
     }
 
     let image_bytes = general_purpose::STANDARD.decode(text::KOLIBRI_LOGO)?;

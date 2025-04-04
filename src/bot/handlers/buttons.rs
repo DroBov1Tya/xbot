@@ -20,7 +20,12 @@ pub fn admin_create_voucher(_tgid: i64) -> InlineKeyboardMarkup {
     let btn4 = InlineKeyboardButton::callback("🕰️ 6 Months", format!("admin_create_voucher six"));
     let btn5 = InlineKeyboardButton::callback("🌍 1 Year", format!("admin_create_voucher year"));
     let btn6 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
-    InlineKeyboardMarkup::new(vec![vec![btn1, btn2], vec![btn3, btn4], vec![btn5], vec![btn6]])
+    InlineKeyboardMarkup::new(vec![
+        vec![btn1, btn2],
+        vec![btn3, btn4],
+        vec![btn5],
+        vec![btn6],
+    ])
 }
 
 pub fn menu(__tgid: i64) -> InlineKeyboardMarkup {
@@ -56,16 +61,43 @@ pub fn account_menu_ru(_tgid: i64) -> InlineKeyboardMarkup {
 }
 
 pub fn top_up_balance(_tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("₿ Pay with crypto", format!("pay_with_crypto"));
-    let btn2 = InlineKeyboardButton::callback("👤 Back", format!("account_menu"));
-    let btn3 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
-    InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2, btn3]])
+    let btn1 = InlineKeyboardButton::callback(
+        "₿ Pay with cryptobot (Standard anonymity level)",
+        format!("pay_with_crypto"),
+    );
+    // let btn2 = InlineKeyboardButton::callback("💵 Pay with fiat currencies (Low anonymity level)", format!("pay_with_fiat"));
+    let btn3 = InlineKeyboardButton::callback(
+        "🔐 Pay with Monero (High anonymity level)",
+        format!("pay_with_monero"),
+    );
+    let btn4 = InlineKeyboardButton::callback("👤 Back", format!("account_menu"));
+    let btn5 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
+    InlineKeyboardMarkup::new(vec![
+        vec![btn1],
+        // vec![btn2],
+        vec![btn3],
+        vec![btn4, btn5],
+    ])
 }
+
 pub fn top_up_balance_ru(_tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("₿ Оплатить криптой", format!("pay_with_crypto"));
-    let btn2 = InlineKeyboardButton::callback("👤 Назад", format!("account_menu"));
-    let btn3 = InlineKeyboardButton::callback("🏠 Меню", format!("back_to_menu"));
-    InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2, btn3]])
+    let btn1 = InlineKeyboardButton::callback(
+        "₿ Оплатить через криптобот (Обычный уровень анонимности)",
+        format!("pay_with_crypto"),
+    );
+    // let btn2 = InlineKeyboardButton::callback("💵 Оплатить через фиатные валюты (Низкий уровень анонимности)", format!("pay_with_fiat"));
+    let btn3 = InlineKeyboardButton::callback(
+        "🔐 Оплатить через Monero (Высокий уровень анонимности)",
+        format!("pay_with_monero"),
+    );
+    let btn4 = InlineKeyboardButton::callback("👤 Назад", format!("account_menu"));
+    let btn5 = InlineKeyboardButton::callback("🏠 Меню", format!("back_to_menu"));
+    InlineKeyboardMarkup::new(vec![
+        vec![btn1],
+        // vec![btn2],
+        vec![btn3],
+        vec![btn4, btn5],
+    ])
 }
 
 pub fn pay_with_crypto(_tgid: i64) -> InlineKeyboardMarkup {
@@ -330,6 +362,70 @@ pub fn pay_with_ton_ru(
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3], vec![btn4, btn5]])
 }
 
+pub fn pay_with_monero(
+    _tgid: i64,
+    one_month_price: f64,
+    six_month_price: f64,
+    year_price: f64,
+) -> InlineKeyboardMarkup {
+    let btn1 = InlineKeyboardButton::callback(
+        format!("⏳ 1 Month Subscription ~{}$", config::ONE_MONTH_PRICE),
+        format!(
+            "monero_subscription {} {}",
+            one_month_price,
+            "month".to_string()
+        ),
+    );
+    let btn2 = InlineKeyboardButton::callback(
+        format!("🕰️ 6 Months Subscription ~{}$", config::SIX_MONTH_PRICE),
+        format!(
+            "monero_subscription {} {}",
+            six_month_price,
+            "six".to_string()
+        ),
+    );
+    let btn3 = InlineKeyboardButton::callback(
+        format!("🌍 1 Year Subscription ~{}$", config::YEAR_PRICE),
+        format!("monero_subscription {} {}", year_price, "year".to_string()),
+    );
+    let btn4 = InlineKeyboardButton::callback("🔙 Back", format!("top_up_balance"));
+    let btn5 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
+
+    InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3], vec![btn4, btn5]])
+}
+
+pub fn pay_with_monero_ru(
+    _tgid: i64,
+    one_month_price: f64,
+    six_month_price: f64,
+    year_price: f64,
+) -> InlineKeyboardMarkup {
+    let btn1 = InlineKeyboardButton::callback(
+        format!("⏳ Подписка на 1 месяц ~{}$", config::ONE_MONTH_PRICE),
+        format!(
+            "monero_subscription {} {}",
+            one_month_price,
+            "XMR".to_string()
+        ),
+    );
+    let btn2 = InlineKeyboardButton::callback(
+        format!("🕰️ Подписка на 6 месяцев ~{}$", config::SIX_MONTH_PRICE),
+        format!(
+            "monero_subscription {} {}",
+            six_month_price,
+            "XMR".to_string()
+        ),
+    );
+    let btn3 = InlineKeyboardButton::callback(
+        format!("🌍 Подписка на 1 год ~{}$", config::YEAR_PRICE),
+        format!("monero_subscription {} {}", year_price, "XMR".to_string()),
+    );
+    let btn4 = InlineKeyboardButton::callback("🔙 Назад", format!("top_up_balance"));
+    let btn5 = InlineKeyboardButton::callback("🏠 Меню", format!("back_to_menu"));
+
+    InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3], vec![btn4, btn5]])
+}
+
 pub fn cryptopay_en(_tgid: i64, link: &str) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::url("💸 Pay", Url::parse(link).unwrap());
     let btn2 = InlineKeyboardButton::callback("🔙 Back", format!("pay_with_crypto"));
@@ -354,7 +450,10 @@ pub fn help(_tgid: i64) -> InlineKeyboardMarkup {
             "android",
             "https://telegra.ph/VPN-Configuration-Guide-for-Android-04-01",
         ),
-        ("ios", "https://telegra.ph/iOS-VPN-Configuration-Guide-04-01"),
+        (
+            "ios",
+            "https://telegra.ph/iOS-VPN-Configuration-Guide-04-01",
+        ),
         (
             "pc",
             "https://telegra.ph/Guide-to-Setting-Up-a-VPN-on-PC-04-01",
@@ -375,7 +474,10 @@ pub fn help_ru(_tgid: i64) -> InlineKeyboardMarkup {
             "android",
             "https://telegra.ph/Rukovodstvo-po-nastrojke-VPN-dlya-Android-04-01",
         ),
-        ("ios", "https://telegra.ph/iOS-Rukovodstvo-po-nastrojke-VPN-dlya-iOS-04-01"),
+        (
+            "ios",
+            "https://telegra.ph/iOS-Rukovodstvo-po-nastrojke-VPN-dlya-iOS-04-01",
+        ),
         (
             "pc",
             "https://telegra.ph/Rukovodstvo-po-nastrojke-VPN-dlya-PK-04-01",

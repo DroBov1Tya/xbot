@@ -60,7 +60,11 @@ async fn sync_sequence(pg_conn: &PgPool) {
     }
 }
 
-pub async fn user_create(tgid: String, pg_conn: &PgPool) -> Result<(), Box<dyn Error>> {
+pub async fn user_create(
+    tgid: String,
+    subscription: i64,
+    pg_conn: &PgPool,
+) -> Result<(), Box<dyn Error>> {
     let sql = r#"
         INSERT INTO users 
         (tgid, is_banned, subscription) 
@@ -73,7 +77,7 @@ pub async fn user_create(tgid: String, pg_conn: &PgPool) -> Result<(), Box<dyn E
     match sqlx::query(sql)
         .bind(&tgid)
         .bind(false)
-        .bind(0)
+        .bind(subscription)
         .execute(pg_conn)
         .await
     {
@@ -146,6 +150,84 @@ pub async fn is_admin(tgid: String, pg_conn: &PgPool) -> Result<bool, Box<dyn Er
         Err(e) => {
             eprintln!("❌ Ошибка при проверке на админа: {}", e);
             Ok(false)
+        }
+    }
+}
+
+pub async fn get_user_subscription(tgid: String, pg_conn: &PgPool) -> Result<i64, Box<dyn Error>> {
+    let sql = r#"
+        SELECT subscription FROM users WHERE tgid = $1;
+    "#;
+
+    match sqlx::query(sql).bind(&tgid).fetch_one(pg_conn).await {
+        Ok(row) => {
+            let subscription_time: i64 = row.get("subscription");
+
+            info!(
+                "✅ Действие: Получение информации о времени подписки пользователя, Результат: Успешно, Подписка: {}",
+                subscription_time
+            );
+            Ok(subscription_time)
+        }
+        Err(e) => {
+            eprintln!(
+                "❌ Действие: Получение информации о времени подписки пользователя, Результат: Ошибка: {}",
+                e
+            );
+            Err(Box::new(e))
+        }
+    }
+}
+
+pub async fn choose_language(
+    tgid: String,
+    language: String,
+    pg_conn: &PgPool,
+) -> Result<(), Box<dyn Error>> {
+    let sql = r#"
+    UPDATE users
+    SET lang = $1
+    WHERE tgid = $2
+    "#;
+
+    match sqlx::query(sql)
+        .bind(language)
+        .bind(tgid)
+        .execute(pg_conn)
+        .await
+    {
+        Ok(_) => {
+            info!("✅ Действие: Изменение языка пользователя, Результат: Успешно");
+            Ok(())
+        }
+        Err(e) => {
+            error!(
+                "❌ Действие: Изменение языка пользователя, Результат: Провал, Ошибка: {}",
+                e
+            );
+            Err(Box::new(e))
+        }
+    }
+}
+
+pub async fn get_user_language(tgid: String, pg_conn: &PgPool) -> Result<String, Box<dyn Error>> {
+    let sql = r#"
+    SELECT lang
+    FROM users
+    WHERE tgid = $1;
+    "#;
+    match sqlx::query(sql).bind(tgid).fetch_one(pg_conn).await {
+        Ok(row) => {
+            let language: String = row.try_get("lang")?;
+            info!("✅ Действие: Получение языка пользователя, Результат: Успешно");
+            Ok(language)
+        }
+        Err(e) => {
+            error!(
+                "❌ Действие: Получение языка пользователя, Результат: Провал, Ошибка: {}",
+                e
+            );
+            Err(Box::new(e))
         }
     }
 }
@@ -423,7 +505,7 @@ pub async fn cryptobot_create_invoice(
     pg_conn: &PgPool,
 ) -> Result<(), Box<dyn Error>> {
     let sql = r#"
-    INSERT INTO invoices (tgid, invoice_id, invoice_hash, currency_type, asset, amount, invoice_description, invoice_status, created_at, expiration_date)
+    INSERT INTO cryptobot_invoices (tgid, invoice_id, invoice_hash, currency_type, asset, amount, invoice_description, invoice_status, created_at, expiration_date)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
     "#;
 
@@ -493,12 +575,12 @@ pub async fn cryptobot_create_invoice(
     Ok(())
 }
 
-pub async fn get_invoices(
+pub async fn get_cryptobot_invoices(
     pg_conn: &PgPool,
 ) -> Result<HashMap<String, Vec<String>>, Box<dyn Error>> {
     let query = r#"
     SELECT invoice_id, tgid, invoice_description
-    FROM invoices
+    FROM cryptobot_invoices
     WHERE invoice_status = 'active';
     "#;
 
@@ -511,9 +593,9 @@ pub async fn get_invoices(
         let invoice_id: String = row.get("invoice_id");
 
         match super::get_cryptobot_invoices(invoice_id.clone()).await {
-            Some(invoices) => {
-                // info!("{:?}", invoices);
-                if let Some(status) = invoices.get("status") {
+            Some(cryptobot_invoices) => {
+                // info!("{:?}", cryptobot_invoices);
+                if let Some(status) = cryptobot_invoices.get("status") {
                     if status == "expired" {
                         expired.push(invoice_id);
                     } else if status == "paid" {
@@ -537,12 +619,12 @@ pub async fn get_invoices(
     Ok(result)
 }
 
-pub async fn paid_invoices(
+pub async fn paid_cryptobot_invoices(
     pg_conn: &PgPool,
     invoice_id: &String,
 ) -> Result<String, Box<dyn Error + Send + Sync>> {
     let query = r#"
-    UPDATE invoices
+    UPDATE cryptobot_invoices
     SET invoice_status = 'paid'
     WHERE invoice_id = $1
     "#;
@@ -556,12 +638,12 @@ pub async fn paid_invoices(
     }
 }
 
-pub async fn expired_invoices(
+pub async fn expired_cryptobot_invoices(
     pg_conn: &PgPool,
     invoice_id: &String,
 ) -> Result<String, Box<dyn Error>> {
     let query = r#"
-    UPDATE invoices
+    UPDATE cryptobot_invoices
     SET invoice_status = 'expired'
     WHERE invoice_id = $1
     "#;
@@ -581,7 +663,7 @@ pub async fn update_subscription(
 ) -> Result<String, Box<dyn Error + Send + Sync>> {
     let invoice_query = r#"
         SELECT invoice_description, tgid
-        FROM invoices
+        FROM cryptobot_invoices
         WHERE invoice_id = $1
     "#;
 
@@ -611,35 +693,35 @@ pub async fn update_subscription(
 
     match description.as_str() {
         "one day subscription" | "день подписки" => {
-            subscription_time = if exist_sub == 0 || exist_sub < current_time.try_into().unwrap() {
+            subscription_time = if exist_sub == 0 || exist_sub < current_time as i64 {
                 (current_time + 30 * 24 * 60 * 60).try_into().unwrap() // 30 дней
             } else {
                 exist_sub + 30 * 24 * 60 * 60
             };
         }
         "week subscription" | "неделя подписки" => {
-            subscription_time = if exist_sub == 0 || exist_sub < current_time.try_into().unwrap() {
+            subscription_time = if exist_sub == 0 || exist_sub < current_time as i64 {
                 (current_time + 30 * 24 * 60 * 60).try_into().unwrap() // 30 дней
             } else {
                 exist_sub + 30 * 24 * 60 * 60
             };
         }
         "⏳ 1 Month subscription" | "⏳ 1 Месяц подписки" => {
-            subscription_time = if exist_sub == 0 || exist_sub < current_time.try_into().unwrap() {
+            subscription_time = if exist_sub == 0 || exist_sub < current_time as i64 {
                 (current_time + 30 * 24 * 60 * 60).try_into().unwrap() // 30 дней
             } else {
                 exist_sub + 30 * 24 * 60 * 60
             };
         }
         "🕰️ 6 Months subscription" | "🕰️ 6 Месяцев подписки" => {
-            subscription_time = if exist_sub == 0 || exist_sub < current_time.try_into().unwrap() {
+            subscription_time = if exist_sub == 0 || exist_sub < current_time as i64 {
                 (current_time + 180 * 24 * 60 * 60).try_into().unwrap() // 180 дней
             } else {
                 exist_sub + 180 * 24 * 60 * 60
             };
         }
         "🌍 1 Year subscription" | "🌍 1 Год подписки" => {
-            subscription_time = if exist_sub == 0 || exist_sub < current_time.try_into().unwrap() {
+            subscription_time = if exist_sub == 0 || exist_sub < current_time as i64 {
                 (current_time + 365 * 24 * 60 * 60).try_into().unwrap() // 365 дней
             } else {
                 exist_sub + 365 * 24 * 60 * 60
@@ -667,33 +749,132 @@ pub async fn update_subscription(
     }
 }
 
-pub async fn reduce_config_limit(tgid: String, pg_conn: &PgPool) -> Result<bool, Box<dyn Error>> {
-    let current_limit: Option<i32> = sqlx::query_scalar("SELECT config_limit FROM users WHERE tgid = $1")
+pub async fn get_subscription_time(tgid: String, pg_conn: &PgPool) -> Result<Option<i64>, Box<dyn Error>> {
+    let sql = r#"
+    SELECT subscription
+    FROM users
+    WHERE tgid = $1
+    "#;
+
+    let subscription_time: Option<i64>;
+
+    match sqlx::query_scalar::<_, Option<i64>>(sql)
         .bind(&tgid)
-        .fetch_optional(pg_conn)
+        .fetch_one(pg_conn)
+        .await 
+    {
+        Ok(subscription) => {
+            info!("✅ Действие: Получения времени подписки для пользователя {}: {:?}", tgid, subscription);
+            subscription_time = subscription;
+        },
+        Err(e) => {
+            error!("❌ Действие: Получения времени подписки пользователя, tgid: {}, ошибка: {}", tgid, e);
+            subscription_time = None;
+        }
+    }
+
+    Ok(subscription_time)
+}
+
+pub async fn update_subscription_monero(tgid: String, subscription_time: i64, pg_conn: &PgPool) -> Result<(), Box<dyn Error>> {
+    let sql = r#"
+    UPDATE users
+    SET subscription = $1
+    WHERE tgid = $2
+    "#;
+
+    let result = sqlx::query(sql)
+        .bind(subscription_time)
+        .bind(tgid)
+        .execute(pg_conn)
         .await?;
-    
+
+    if result.rows_affected() > 0 {
+        Ok(())
+    } else {
+        Err("Failed to update subscription".into())
+    }
+}
+
+pub async fn get_monero_orders(
+    pg_conn: &PgPool,
+) -> Result<Option<HashMap<String, HashMap<String, String>>>, Box<dyn Error>> {
+    let sql = r#"
+    SELECT *
+    FROM monero_invoices
+    WHERE invoice_status = 'active';
+    "#;
+
+    let rows = sqlx::query(sql).fetch_all(pg_conn).await?;
+
+    if rows.is_empty() {
+        return Ok(None);
+    }
+
+    let mut result_map = HashMap::new();
+
+    for row in rows {
+        let id: String = row.get("id");
+        let order_id: i32 = row.get("order_subwallet_id");
+        let tgid: String = row.get("tgid");
+        let amount: f64 = row.get("amount");
+        let order_subwallet_address: String = row.get("order_subwallet_address");
+        let order_description: String = row.get("order_description");
+        let order_status: String = row.get("order_status");
+        let order_ttl: i64 = row.get("order_ttl");
+
+        let mut orders_map = HashMap::new();
+
+        orders_map.insert("id".to_string(), id.clone());
+        orders_map.insert("order_subwallet_id".to_string(), order_id.to_string());
+        orders_map.insert("tgid".to_string(), tgid);
+        orders_map.insert("amount".to_string(), amount.to_string());
+        orders_map.insert("order_subwallet_address".to_string(), order_subwallet_address);
+        orders_map.insert("order_description".to_string(), order_description);
+        orders_map.insert("order_status".to_string(), order_status);
+        orders_map.insert("order_ttl".to_string(), order_ttl.to_string());
+
+        result_map.insert(id, orders_map);
+    }
+
+    Ok(Some(result_map))
+}
+
+pub async fn update_monero_order() {
+
+}
+
+pub async fn reduce_config_limit(tgid: String, pg_conn: &PgPool) -> Result<bool, Box<dyn Error>> {
+    let current_limit: Option<i32> =
+        sqlx::query_scalar("SELECT config_limit FROM users WHERE tgid = $1")
+            .bind(&tgid)
+            .fetch_optional(pg_conn)
+            .await?;
+
     if let Some(0) = current_limit {
         error!("❌ Лимит уже исчерпан для пользователя: {}", tgid);
         return Ok(false);
     }
-    
+
     let sql = r#"
     UPDATE users
     SET config_limit = config_limit - 1
     WHERE tgid = $1 AND config_limit > 0;
     "#;
 
-    let result = sqlx::query(sql)
-        .bind(&tgid)
-        .execute(pg_conn)
-        .await?;
+    let result = sqlx::query(sql).bind(&tgid).execute(pg_conn).await?;
 
     if result.rows_affected() > 0 {
-        info!("✅ Действие: Уменьшение лимита конфигов, Результат: Успешно, пользователь: {}", tgid);
+        info!(
+            "✅ Действие: Уменьшение лимита конфигов, Результат: Успешно, пользователь: {}",
+            tgid
+        );
         Ok(true)
     } else {
-        error!("❌ Действие: Уменьшение лимита конфигов, Результат: Ошибка, пользователь: {}", tgid);
+        error!(
+            "❌ Действие: Уменьшение лимита конфигов, Результат: Ошибка, пользователь: {}",
+            tgid
+        );
         Ok(false)
     }
 }
@@ -704,12 +885,13 @@ pub async fn set_global_config_limit(pg_conn: &PgPool) -> Result<(), Box<dyn Err
     SET config_limit = 15;
     "#;
 
-    let result = sqlx::query(sql)
-        .execute(pg_conn)
-        .await?;
+    let result = sqlx::query(sql).execute(pg_conn).await?;
 
     if result.rows_affected() > 0 {
-        info!("✅ Успешно обновлен лимит конфигов для всех пользователей. Изменено записей: {}", result.rows_affected());
+        info!(
+            "✅ Успешно обновлен лимит конфигов для всех пользователей. Изменено записей: {}",
+            result.rows_affected()
+        );
     } else {
         error!("❌ Ошибка обновления лимита конфигов. Возможно, таблица пуста.");
     }
@@ -717,80 +899,41 @@ pub async fn set_global_config_limit(pg_conn: &PgPool) -> Result<(), Box<dyn Err
     Ok(())
 }
 
-pub async fn get_user_subscription(tgid: String, pg_conn: &PgPool) -> Result<i64, Box<dyn Error>> {
-    let sql = r#"
-        SELECT subscription FROM users WHERE tgid = $1;
-    "#;
-
-    match sqlx::query(sql).bind(&tgid).fetch_one(pg_conn).await {
-        Ok(row) => {
-            let subscription_time: i64 = row.get("subscription");
-
-            info!(
-                "✅ Действие: Получение информации о времени подписки пользователя, Результат: Успешно, Подписка: {}",
-                subscription_time
-            );
-            Ok(subscription_time)
-        }
-        Err(e) => {
-            eprintln!(
-                "❌ Действие: Получение информации о времени подписки пользователя, Результат: Ошибка: {}",
-                e
-            );
-            Err(Box::new(e))
-        }
-    }
-}
-
-pub async fn choose_language(
+pub async fn create_monero_order(
     tgid: String,
-    language: String,
+    amount: f64,
+    subaddress_index: i32,
+    subaddress: String,
+    order_description: String,
     pg_conn: &PgPool,
 ) -> Result<(), Box<dyn Error>> {
     let sql = r#"
-    UPDATE users
-    SET lang = $1
-    WHERE tgid = $2
+    INSERT INTO monero_invoices 
+    (tgid, amount, order_subwallet_id, order_subwallet_address, order_description, odrer_status, order_ttl) 
+    VALUES ($1, $2, $3, $4, $5, $6, $7);
     "#;
 
     match sqlx::query(sql)
-        .bind(language)
-        .bind(tgid)
+        .bind(&tgid)
+        .bind(amount)
+        .bind(&subaddress_index)
+        .bind(subaddress)
+        .bind(order_description)
+        .bind("active")
+        .bind(43200)
         .execute(pg_conn)
         .await
     {
         Ok(_) => {
-            info!("✅ Действие: Изменение языка пользователя, Результат: Успешно");
+            info!("✅ Действие: Создание ордера на оплату Monero, Результат: Успешно, пользователь: {}, Индекс ордера: {}", tgid, subaddress_index);
             Ok(())
         }
         Err(e) => {
-            error!(
-                "❌ Действие: Изменение языка пользователя, Результат: Провал, Ошибка: {}",
+            eprintln!(
+                "❌ Действие: Создание ордера на оплату Monero, Результат: Провал. Ошибка: {}",
                 e
             );
-            Err(Box::new(e))
-        }
-    }
-}
-
-pub async fn get_user_language(tgid: String, pg_conn: &PgPool) -> Result<String, Box<dyn Error>> {
-    let sql = r#"
-    SELECT lang
-    FROM users
-    WHERE tgid = $1;
-    "#;
-    match sqlx::query(sql).bind(tgid).fetch_one(pg_conn).await {
-        Ok(row) => {
-            let language: String = row.try_get("lang")?;
-            info!("✅ Действие: Получение языка пользователя, Результат: Успешно");
-            Ok(language)
-        }
-        Err(e) => {
-            error!(
-                "❌ Действие: Получение языка пользователя, Результат: Провал, Ошибка: {}",
-                e
-            );
-            Err(Box::new(e))
+            Ok(())
         }
     }
 }

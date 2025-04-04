@@ -6,7 +6,7 @@ use tracing::error;
 use crate::config;
 
 pub async fn get_crypto_price(crypto: &str) -> Result<f64, String> {
-    let url = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,litecoin,the-open-network&vs_currencies=usd";
+    let url = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,litecoin,monero,the-open-network&vs_currencies=usd";
     let client = Client::new();
 
     match client.get(url).send().await {
@@ -44,6 +44,19 @@ pub async fn calculate_subscription_prices(
             let mut prices = HashMap::new();
 
             if crypto_type == "bitcoin" {
+                prices.insert(
+                    "one_month_crypto".to_string(),
+                    round_to_precision(one_month_usd / crypto_price, 5),
+                );
+                prices.insert(
+                    "six_month_crypto".to_string(),
+                    round_to_precision(six_month_usd / crypto_price, 5),
+                );
+                prices.insert(
+                    "twelve_month_crypto".to_string(),
+                    round_to_precision(twelve_month_usd / crypto_price, 5),
+                );
+            } else if crypto_type == "monero" {
                 prices.insert(
                     "one_month_crypto".to_string(),
                     round_to_precision(one_month_usd / crypto_price, 5),

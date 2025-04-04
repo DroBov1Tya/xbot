@@ -2,3 +2,5 @@
 .env
 /bin/*
 xray_vpn_bot
+/wallets/*
+.DS_Store

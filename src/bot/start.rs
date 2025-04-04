@@ -56,9 +56,11 @@ enum _CallbackData {
     PayWithBtc,
     PayWithLtc,
     PayWithTon,
+    PayWithMonero,
     OneMonthSubscription,
     SixMonthSubscription,
     YearSubscription,
+    MoneroSubscription,
     CryptoPay,
     Help,
     BackToMenu,
@@ -126,6 +128,9 @@ fn schema(_bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> 
                         "pay_with_crypto" => {
                             callbacks::callback_pay_with_crypto(bot, query).await?;
                         }
+                        "pay_with_monero" => {
+                            callbacks::callback_pay_with_monero(bot, query).await?;
+                        }
                         "pay_with_usdt" => {
                             callbacks::callback_pay_with_usdt(bot, query).await?;
                         }
@@ -190,6 +195,10 @@ fn schema(_bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> 
                             }
                             "year_subscription" => {
                                 callbacks::create_invoice_year(bot, query, other, other_two)
+                                    .await?;
+                            }
+                            "monero_subscription" => {
+                                callbacks::create_invoice_monero(bot, query, other, other_two)
                                     .await?;
                             }
                             _ => {

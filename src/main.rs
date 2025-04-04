@@ -12,7 +12,6 @@ async fn main() {
     FmtSubscriber::builder()
         .with_max_level(tracing::Level::INFO)
         .init();
-
     let bot_token = config::BOT_TOKEN;
 
     tokio::spawn(async {
@@ -20,6 +19,7 @@ async fn main() {
             checker::requests::get_invoices().await;
             checker::requests::check_host().await;
             checker::requests::schedule_daily_reset().await;
+            checker::requests::check_monero_transactions().await;
 
             time::sleep(Duration::from_secs(10)).await;
         }

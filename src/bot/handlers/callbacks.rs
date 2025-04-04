@@ -417,6 +417,104 @@ pub async fn callback_pay_with_crypto(
     Ok(())
 }
 
+pub async fn callback_pay_with_monero(
+    bot: Bot,
+    query: CallbackQuery,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(_data) = &query.data {
+        let chat_id = if let Some(msg) = query.message.clone() {
+            msg.chat().id
+        } else {
+            return Ok(());
+        };
+        let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+        if !checking {
+            let _ = bridge::create_user(chat_id.0 as i64).await;
+        }
+        let message_id = if let Some(msg) = query.message.clone() {
+            msg.id()
+        } else {
+            error!("❌ Нет message в CallbackQuery");
+            return Ok(());
+        };
+
+        let result = bridge::process_subscription_prices("monero").await;
+
+        let one_month_price = match result.get("one_month_crypto") {
+            Some(price) => *price,
+            None => {
+                eprintln!("Error: one_month_crypto not found in result");
+                return Ok(());
+            }
+        };
+
+        let six_month_price = match result.get("six_month_crypto") {
+            Some(price) => *price,
+            None => {
+                eprintln!("Error: six_month_crypto not found in result");
+                return Ok(());
+            }
+        };
+
+        let twelve_month_price = match result.get("twelve_month_crypto") {
+            Some(price) => *price,
+            None => {
+                eprintln!("Error: twelve_month_crypto not found in result");
+                return Ok(());
+            }
+        };
+
+        let language = match bridge::get_user_language(chat_id.0 as i64).await {
+            Ok(lang) => lang,
+            Err(err) => {
+                error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+                return Ok(());
+            }
+        };
+
+        match language.as_str() {
+            "en" => {
+                bot.edit_message_caption(chat_id, message_id)
+                    .caption(text::monero_sub(
+                        one_month_price,
+                        six_month_price,
+                        twelve_month_price,
+                    ))
+                    .parse_mode(ParseMode::Html)
+                    .reply_markup(buttons::pay_with_monero(
+                        chat_id.0 as i64,
+                        one_month_price,
+                        six_month_price,
+                        twelve_month_price,
+                    ))
+                    .await?;
+            }
+            "ru" => {
+                bot.edit_message_caption(chat_id, message_id)
+                    .caption(text::monero_sub_ru(
+                        one_month_price,
+                        six_month_price,
+                        twelve_month_price,
+                    ))
+                    .parse_mode(ParseMode::Html)
+                    .reply_markup(buttons::pay_with_monero_ru(
+                        chat_id.0 as i64,
+                        one_month_price,
+                        six_month_price,
+                        twelve_month_price,
+                    ))
+                    .await?;
+            }
+            _ => {}
+        }
+
+        bot.answer_callback_query(query.id).await?;
+    }
+
+    Ok(())
+}
+
 pub async fn callback_pay_with_usdt(
     bot: Bot,
     query: CallbackQuery,
@@ -761,6 +859,50 @@ pub async fn callback_pay_with_ton(
 
     Ok(())
 }
+
+pub async fn create_invoice_monero(bot: Bot,
+    query: CallbackQuery,
+    amount: String,
+    subscription_time: String
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let chat_id = if let Some(msg) = query.message.clone() {
+        msg.chat().id
+    } else {
+        return Ok(());
+    };
+    let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+    if !checking {
+        let _ = bridge::create_user(chat_id.0 as i64).await;
+    }
+    let message_id = if let Some(msg) = query.message.clone() {
+        msg.id()
+    } else {
+        error!("❌ Нет message в CallbackQuery");
+        return Ok(());
+    };
+    let language = match bridge::get_user_language(chat_id.0 as i64).await {
+        Ok(lang) => lang,
+        Err(err) => {
+            error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+            return Ok(());
+        }
+    };
+
+    let create_order = bridge::create_monero_order(chat_id.0 as i64, amount.parse()?, subscription_time).await;
+
+    match language.as_str() {
+        "en" => {
+
+        },
+        "ru" => {
+
+        },
+        _ => {}
+    }
+
+        Ok(())
+    }
 
 pub async fn create_invoice_one(
     bot: Bot,
@@ -1226,13 +1368,14 @@ pub async fn create_config(
                     .duration_since(UNIX_EPOCH)
                     .expect("Time went backwards")
                     .as_secs() as i64;
-                let subscription_time = match bridge::get_user_subscription_info(chat_id.0 as i64).await {
-                    Ok(info) => info,
-                    Err(err) => {
-                        error!("❌ Ошибка при получении информации о подписке: {:?}", err);
-                        return Ok(());
-                    }
-                };
+                let subscription_time =
+                    match bridge::get_user_subscription_info(chat_id.0 as i64).await {
+                        Ok(info) => info,
+                        Err(err) => {
+                            error!("❌ Ошибка при получении информации о подписке: {:?}", err);
+                            return Ok(());
+                        }
+                    };
                 let config_ttl = subscription_time * 1000;
                 let language = match bridge::get_user_language(chat_id.0 as i64).await {
                     Ok(lang) => lang,
@@ -1290,7 +1433,7 @@ pub async fn create_config(
                     }
                     _ => {}
                 }
-            },
+            }
             Ok(false) => {
                 let language = match bridge::get_user_language(chat_id.0 as i64).await {
                     Ok(lang) => lang,
@@ -1303,10 +1446,10 @@ pub async fn create_config(
                 match language.as_str() {
                     "en" => {
                         bot.edit_message_caption(chat_id, message_id)
-                        .caption(text::CONFIG_LIMIT_EXCEEDED_EN)
-                        .parse_mode(ParseMode::Html)
-                        .reply_markup(buttons::back(chat_id.0 as i64))
-                        .await?;
+                            .caption(text::CONFIG_LIMIT_EXCEEDED_EN)
+                            .parse_mode(ParseMode::Html)
+                            .reply_markup(buttons::back(chat_id.0 as i64))
+                            .await?;
                     }
                     "ru" => {
                         bot.edit_message_caption(chat_id, message_id)
@@ -1317,10 +1460,9 @@ pub async fn create_config(
                     }
                     _ => {}
                 }
-            },
+            }
             _ => {}
         }
-        
 
         bot.answer_callback_query(query.id).await?;
     }

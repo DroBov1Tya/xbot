@@ -2,6 +2,14 @@ pub const LANGUAGE: &str = r#"
 For the best results, please select your preferred language for the bot. 🏆
 "#;
 
+pub const FIRST_DAY_SUB: &str = r#"
+🎉 As a new user, you’ve been given a 1-day subscription 🚀. Make the most of it! ⏳
+"#;
+
+// pub const FIRST_DAY_SUB_RU: &str = r#"
+// 🎉 Как новому пользователю, вам активирована подписка на 1 день 🚀. Используйте все возможности на полную! ⏳
+// "#;
+
 pub const MENU_EN: &str = r#"
 🦋 <b>Welcome to KolibriVPN!</b>
 
@@ -286,6 +294,80 @@ pub const CREATE_INVOICE_RU: &str = r#"
 После оплаты ваша подписка активируется в течение 30 секунд ⏳
 Спасибо за использование нашего сервиса! 🙌
 "#;
+
+// pub fn monero_description_en(
+//     one_month_xmr: f64,
+//     six_month_xmr: f64,
+//     twelve_month_xmr: f64,
+// ) -> String {
+//     let text: String = format!(
+//         r#"
+// 🔒 <b>Monero</b>
+
+// • <b>Absolute Privacy:</b> Your transactions remain completely anonymous.  
+// • <b>No Third Parties:</b> Payments go directly without intermediaries.  
+// • <b>New Address for Every Transaction:</b> Each payment generates a unique address.  
+// • <b>Secure & Untraceable:</b> No one can track or link your payments.  
+
+// 🛡 <i>Monero is the best choice for those who value financial privacy.</i>
+//     "#
+//     );
+//     text
+// }
+
+// pub fn monero_description_ru(
+//     one_month_xmr: f64,
+//     six_month_xmr: f64,
+//     twelve_month_xmr: f64,
+// ) -> String {
+//     let text: String = format!(
+//         r#"
+// 🔒 <b>Monero</b>
+
+// • <b>Полная приватность:</b> Ваши транзакции остаются анонимными.  
+// • <b>Без посредников:</b> Платежи отправляются напрямую.  
+// • <b>Уникальный адрес для каждого платежа:</b> Генерируется новый кошелек.  
+// • <b>Защищённость и анонимность:</b> Никто не сможет отследить или связать платежи.  
+
+// 🛡 <i>Monero — лучший выбор для тех, кто ценит финансовую конфиденциальность.</i>
+//     "#
+//     );
+//     text
+// }
+
+pub fn monero_sub(one_month_xmr: f64, six_month_xmr: f64, twelve_month_xmr: f64) -> String {
+    let text: String = format!(
+        r#"
+🛡 <b>Monero Payment – Private & Secure</b>
+
+🔸 <b>1 Month Access:</b> {:.6} ɱ XMR  
+🔹 <b>6 Months Access:</b> {:.6} ɱ XMR (10% discount 🎫)  
+🔸 <b>12 Months Access:</b> {:.6} ɱ XMR (18% discount 🎫)
+
+🔄 <i>Each payment generates a new unique address</i>  
+🔒 <i>Direct transaction – no third parties involved</i>
+    "#,
+        one_month_xmr, six_month_xmr, twelve_month_xmr
+    );
+    text
+}
+
+pub fn monero_sub_ru(one_month_xmr: f64, six_month_xmr: f64, twelve_month_xmr: f64) -> String {
+    let text: String = format!(
+        r#"
+🛡 <b>Оплата через Monero – приватно и безопасно</b>
+
+🔸 <b>Доступ на 1 месяц:</b> {:.6} ɱ XMR  
+🔹 <b>Доступ на 6 месяцев:</b> {:.6} ɱ XMR (скидка 10% 🎫)  
+🔸 <b>Доступ на 12 месяцев:</b> {:.6} ɱ XMR (скидка 18% 🎫)
+
+🔄 <i>Для каждой оплаты создаётся новый уникальный адрес</i>  
+🔒 <i>Прямая транзакция – без третьих лиц</i>
+    "#,
+        one_month_xmr, six_month_xmr, twelve_month_xmr
+    );
+    text
+}
 
 pub fn usdt_sub_en(
     one_month_crypto: f64,

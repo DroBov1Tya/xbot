@@ -1,8 +1,8 @@
 use phf::phf_map;
 
-// pub const BOT_TOKEN: &str = "***REMOVED***"; //test
-pub const BOT_TOKEN: &str = "***REMOVED***";
-// pub const CRYPTOBOT_TOKEN: &str = "***REMOVED***"; //test
+pub const BOT_TOKEN: &str = "***REMOVED***"; //test
+                                                                              // pub const BOT_TOKEN: &str = "***REMOVED***";
+                                                                              // pub const CRYPTOBOT_TOKEN: &str = "***REMOVED***"; //test
 pub const CRYPTOBOT_TOKEN: &str = "***REMOVED***";
 
 pub const POSTGRES_DSN: &str = "postgresql://postgres:***REMOVED***@localhost:5432/xui_db";
