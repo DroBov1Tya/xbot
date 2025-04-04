@@ -1,6 +1,10 @@
+use base64::{engine::general_purpose, Engine};
+use image::Luma;
+use qrcode::QrCode;
 use std::{
     collections::HashMap,
     error::Error,
+    io::Cursor,
     time::{SystemTime, UNIX_EPOCH},
 };
 use tracing::{error, info, warn};
@@ -338,12 +342,12 @@ pub async fn process_invoices() -> Result<HashMap<String, Vec<String>>, Box<dyn 
 pub async fn create_monero_order(
     tgid: i64,
     amount: f64,
-    order_description: String
-) -> Result<(), Box<dyn Error + Send + Sync>> {
+    order_description: String,
+) -> Result<(String, String, String), Box<dyn Error + Send + Sync>> {
     let pg_conn = database::DatabaseConnector::new().await.unwrap();
     let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
-    let filename = "wallet".to_string();
-    let password = "***REMOVED***".to_string();
+    let filename = config::MONERO_WALLET.to_string();
+    let password = config::MONERO_PASS.to_string();
 
     let (subaddress_index, subaddress) = monero::create_monero_order(filename, password).await?;
 
@@ -351,21 +355,35 @@ pub async fn create_monero_order(
         crypt_id,
         amount,
         subaddress_index as i32,
-        subaddress,
+        subaddress.clone(),
         order_description,
         pg_conn.get_conn(),
     )
     .await;
 
-    Ok(())
+    let code = QrCode::new(subaddress.clone().as_bytes())?;
+    let image = code.render::<Luma<u8>>().build();
+    let mut buf = Vec::new();
+    image.write_to(&mut Cursor::new(&mut buf), image::ImageFormat::Png)?;
+
+    let qr_data = general_purpose::STANDARD.encode(&buf);
+
+    Ok((subaddress, subaddress_index.to_string(), qr_data))
 }
 
-pub async fn get_transfers_for_subaddresses(tgid: String, subaddress_indices: u32, amount: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    let pg_conn = database::DatabaseConnector::new().await.unwrap();
-    let filename = "wallet".to_string();
-    let password = "***REMOVED***".to_string();
+pub async fn get_transfers_for_subaddresses(
+    subaddress_indices: u32,
+) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    let filename = config::MONERO_WALLET.to_string();
+    let password = config::MONERO_PASS.to_string();
 
-    let total_recieved = match monero::get_transfers_for_subaddresses(subaddress_indices, filename, password).await {
+    let total_recieved = match monero::get_transfers_for_subaddresses(
+        subaddress_indices,
+        filename,
+        password,
+    )
+    .await
+    {
         Ok(Some(amount_received)) => {
             info!("🔹 Получено: {:.12} XMR", amount_received);
             amount_received
@@ -383,18 +401,90 @@ pub async fn get_transfers_for_subaddresses(tgid: String, subaddress_indices: u3
     Ok(total_recieved)
 }
 
-pub async fn get_monero_orders() -> Result<Option<HashMap<String, HashMap<String, String>>>, Box<dyn Error + Send + Sync>> {
+pub async fn get_monero_orders(
+) -> Result<Option<HashMap<String, HashMap<String, String>>>, Box<dyn Error + Send + Sync>> {
     let pg_conn = database::DatabaseConnector::new().await.unwrap();
 
-    let result = database::get_monero_orders(pg_conn.get_conn()).await.unwrap();
+    let result = database::get_monero_orders(pg_conn.get_conn())
+        .await
+        .unwrap();
 
     Ok(result)
 }
 
-pub async fn update_monero_order(tgid: String, order_subscription_time: String) -> Result<(), Box<dyn Error + Send + Sync>>{
+pub async fn get_monero_order_ttl(
+    order_subwallet_address: String,
+) -> Result<i64, Box<dyn Error + Send + Sync>> {
+    let pg_conn = database::DatabaseConnector::new().await.unwrap();
+
+    let result = database::get_monero_order_ttl(order_subwallet_address, pg_conn.get_conn())
+        .await
+        .unwrap();
+
+    Ok(result)
+}
+
+pub async fn update_monero_order_ttl(
+    time: i64,
+    order_subwallet_address: String,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let pg_conn = database::DatabaseConnector::new().await.unwrap();
+    let _ =
+        database::update_monero_order_ttl(time, order_subwallet_address, pg_conn.get_conn()).await;
+
+    Ok(())
+}
+
+pub async fn get_monero_order_status(
+    order_subwallet_address: String,
+) -> Result<String, Box<dyn Error + Send + Sync>> {
+    let pg_conn = database::DatabaseConnector::new().await.unwrap();
+
+    let result = database::get_monero_order_status(order_subwallet_address, pg_conn.get_conn())
+        .await
+        .unwrap();
+
+    Ok(result)
+}
+
+pub async fn update_monero_order_status(
+    order_status: String,
+    order_subwallet_address: String,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let pg_conn = database::DatabaseConnector::new().await.unwrap();
+
+    let _ = database::update_monero_order_status(
+        order_status,
+        order_subwallet_address,
+        pg_conn.get_conn(),
+    )
+    .await;
+
+    Ok(())
+}
+
+pub async fn get_monero_order_subaddress(
+    order_subwallet_index: i32,
+) -> Result<Option<String>, Box<dyn Error + Send + Sync>> {
+    let pg_conn = database::DatabaseConnector::new().await?;
+
+    let result = database::get_monero_order_subwallet(order_subwallet_index, pg_conn.get_conn())
+        .await
+        .unwrap();
+
+    Ok(result)
+}
+
+pub async fn update_monero_order(
+    tgid: String,
+    order_subscription_time: String,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
     let pg_conn = database::DatabaseConnector::new().await.unwrap();
     let current_time = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() as i64;
-    let current_subscription = database::get_subscription_time(tgid.clone(), pg_conn.get_conn()).await.unwrap_or(Some(current_time as i64)).unwrap();
+    let current_subscription = database::get_subscription_time(tgid.clone(), pg_conn.get_conn())
+        .await
+        .unwrap_or(Some(current_time as i64))
+        .unwrap();
 
     let subscription_time: i64 = match order_subscription_time.as_str() {
         "month" => {
@@ -403,25 +493,26 @@ pub async fn update_monero_order(tgid: String, order_subscription_time: String) 
             } else {
                 current_subscription + 30 * 24 * 60 * 60
             }
-        },
+        }
         "six" => {
             if current_subscription == 0 || current_subscription < current_time {
                 current_time + 180 * 24 * 60 * 60 // 180 дней
             } else {
                 current_subscription + 180 * 24 * 60 * 60
             }
-        },
+        }
         "year" => {
             if current_subscription == 0 || current_subscription < current_time {
                 current_time + 365 * 24 * 60 * 60 // 365 дней
             } else {
                 current_subscription + 365 * 24 * 60 * 60
             }
-        },
-        _ => current_time
+        }
+        _ => current_time,
     };
 
-    let _update_subscription = database::update_subscription_monero(tgid, subscription_time, pg_conn.get_conn()).await;
+    let _update_subscription =
+        database::update_subscription_monero(tgid, subscription_time, pg_conn.get_conn()).await;
 
     Ok(())
 }

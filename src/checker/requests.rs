@@ -1,7 +1,7 @@
 use chrono::{Local, Timelike};
 use std::error::Error;
-use tokio::net::TcpStream;
 use std::time::Duration;
+use tokio::net::TcpStream;
 
 use tokio::{process::Command, time};
 use tracing::{error, info, warn};
@@ -29,8 +29,10 @@ pub async fn check_host() {
                 };
 
                 let ping_result = Command::new("ping")
-                    .arg("-c").arg("1")
-                    .arg("-W").arg("1")
+                    .arg("-c")
+                    .arg("1")
+                    .arg("-W")
+                    .arg("1")
                     .arg(hostname)
                     .output()
                     .await;
@@ -42,8 +44,9 @@ pub async fn check_host() {
 
                 let ssh_result = time::timeout(
                     Duration::from_secs(8),
-                    TcpStream::connect(format!("{}:22", hostname))
-                ).await;
+                    TcpStream::connect(format!("{}:22", hostname)),
+                )
+                .await;
 
                 match ssh_result {
                     Ok(Ok(_)) => (), //info!("🔓 Порт 22 на {} открыт", hostname),
@@ -51,18 +54,26 @@ pub async fn check_host() {
                 }
 
                 if !ping_success {
-                    warn!("🚫 {} не отвечает на ping, проверяем ещё раз через 10 секунд...", hostname);
+                    warn!(
+                        "🚫 {} не отвечает на ping, проверяем ещё раз через 10 секунд...",
+                        hostname
+                    );
                     time::sleep(Duration::from_secs(10)).await;
 
                     let retry_ping = Command::new("ping")
-                        .arg("-c").arg("1")
-                        .arg("-W").arg("1")
+                        .arg("-c")
+                        .arg("1")
+                        .arg("-W")
+                        .arg("1")
                         .arg(hostname)
                         .output()
                         .await;
 
                     if retry_ping.is_err() || !retry_ping.unwrap().status.success() {
-                        error!("❌ {} не отвечает на повторный ping. Отправляем на удаление.", hostname);
+                        error!(
+                            "❌ {} не отвечает на повторный ping. Отправляем на удаление.",
+                            hostname
+                        );
                         let _ = bridge::kill_server(hostname.clone()).await;
                     } else {
                         warn!("✅ {} снова доступен, сервер НЕ убивается", hostname);
@@ -81,22 +92,63 @@ pub async fn check_host() {
     }
 }
 
-pub async fn check_monero_transactions() -> Result<(), Box<dyn Error + Send + Sync>>{
-    let orders_map = bridge::get_monero_orders().await.unwrap().unwrap();
+pub async fn check_monero_transactions() -> Result<(), Box<dyn Error + Send + Sync>> {
+    match bridge::get_monero_orders().await {
+        Ok(Some(orders_map)) => {
+            for (_order, inner_map) in orders_map {
+                let tgid: String = inner_map.get("tgid").unwrap().to_string();
+                let subaddress_indices = inner_map
+                    .get("order_subwallet_id")
+                    .unwrap()
+                    .parse()
+                    .unwrap();
 
-    for (order, inner_map) in orders_map {
-        let tgid: String = inner_map.get("tgid").unwrap().to_string();
-        let subaddress_indices = inner_map.get("order_subwallet_id").unwrap().parse().unwrap();
-        let amount: f64 = inner_map.get("amount").unwrap().parse().unwrap();
-        let order_ttl: i64 = inner_map.get("order_ttl").unwrap().parse().unwrap();
-        let order_subscription_time = inner_map.get("order_description").unwrap();
-        let total_recieved = bridge::get_transfers_for_subaddresses(tgid.clone(), subaddress_indices, amount).await.unwrap();
-        
-        if total_recieved >= amount {
-            let _ = bridge::update_monero_order(tgid, order_subscription_time.clone()).await;
+                let amount: f64 = inner_map.get("amount").unwrap().parse().unwrap();
+                let order_subwallet_address: String = inner_map
+                    .get("order_subwallet_address")
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+
+                let order_ttl: i64 = inner_map.get("order_ttl").unwrap().parse().unwrap();
+                let order_subscription_time = inner_map.get("order_description").unwrap();
+                let total_recieved = bridge::get_transfers_for_subaddresses(subaddress_indices)
+                    .await
+                    .unwrap();
+                let new_order_ttl = order_ttl - 5;
+
+                if order_ttl == 0 {
+                    let _ = bridge::update_monero_order_status(
+                        "expired".to_string(),
+                        order_subwallet_address.clone(),
+                    )
+                    .await;
+                } else {
+                    let _ = bridge::update_monero_order_ttl(
+                        new_order_ttl,
+                        order_subwallet_address.clone(),
+                    )
+                    .await;
+                }
+
+                if total_recieved >= amount {
+                    let _ =
+                        bridge::update_monero_order(tgid, order_subscription_time.clone()).await;
+                    let _ = bridge::update_monero_order_status(
+                        "paid".to_string(),
+                        order_subwallet_address,
+                    )
+                    .await;
+                }
+            }
+        }
+        Ok(None) => {
+            warn!("⚠️ Список ордеров пуст (None).");
+        }
+        Err(e) => {
+            error!("❌ Ошибка при получении ордеров: {:?}", e);
         }
     }
-
 
     Ok(())
 }

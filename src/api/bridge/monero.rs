@@ -1,6 +1,7 @@
-use monero_rpc::{GetTransfersCategory, GetTransfersSelector, RpcClient, RpcClientBuilder};
+use monero_rpc::{GetTransfersCategory, GetTransfersSelector, RpcClientBuilder};
 use std::collections::HashMap;
 use std::error::Error;
+use tracing::info;
 use uuid::Uuid;
 
 pub async fn create_monero_order(
@@ -20,11 +21,7 @@ pub async fn create_monero_order(
         .await?;
 
     let subaddress_index = subwallet.1;
-    let subaddress = wallet
-        .get_address(account_index, Some(vec![subaddress_index]))
-        .await?
-        .address
-        .to_string();
+    let subaddress = subwallet.0.to_string();
 
     let _ = wallet.close_wallet().await;
 
@@ -62,7 +59,7 @@ pub async fn get_transfers_for_subaddresses(
     for (category, transfers) in transfers_map {
         match category {
             GetTransfersCategory::In => {
-                println!("Входящие транзакции:");
+                info!("Входящие транзакции:");
                 for transfer in transfers {
                     let amount_as_float: f64 = transfer.amount.as_xmr();
                     // println!("{:?}", amount_as_float);
@@ -70,27 +67,37 @@ pub async fn get_transfers_for_subaddresses(
                 }
             }
             GetTransfersCategory::Out => {
-                println!("Исходящие транзакции:");
+                info!("Исходящие транзакции:");
                 for transfer in transfers {
-                    println!("{:?}", transfer);
+                    info!("{:?}", transfer);
                 }
             }
             GetTransfersCategory::Pending => {
-                println!("Ожидаемые транзакции:");
+                info!("Ожидаемые транзакции:");
                 for transfer in transfers {
-                    println!("{:?}", transfer);
+                    info!("{:?}", transfer);
                 }
             }
             GetTransfersCategory::Failed => {
-                println!("Проваленные транзакции:");
+                info!("Проваленные транзакции:");
+                for transfer in transfers {
+                    info!("{:?}", transfer);
+                }
+            }
+            GetTransfersCategory::Pool => {
+                info!("Транзакции в мемпуле (pool):");
                 for transfer in transfers {
                     println!("{:?}", transfer);
                 }
             }
-            GetTransfersCategory::Pool => todo!(),
-            GetTransfersCategory::Block => todo!(),
+            GetTransfersCategory::Block => {
+                info!("Подтверждённые транзакции (в блоке):");
+                for transfer in transfers {
+                    info!("{:?}", transfer);
+                }
+            }
         }
     }
-    
+
     Ok(Some(total_received))
 }

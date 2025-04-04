@@ -253,9 +253,9 @@ pub async fn receive_voucher(
                         )
                         .await?;
                         bot.send_photo(chat_id, photo)
-                            .caption(text::MENU_EN)
+                            .caption(text::HELP_CMD_EN)
                             .parse_mode(ParseMode::Html)
-                            .reply_markup(buttons::menu(chat_id.0 as i64))
+                            .reply_markup(buttons::help(chat_id.0 as i64))
                             .await?;
                     }
                     Ok(Some(true)) => {
@@ -303,9 +303,9 @@ pub async fn receive_voucher(
                         )
                         .await?;
                         bot.send_photo(chat_id, photo)
-                            .caption(text::MENU_RU)
+                            .caption(text::HELP_CMD_RU)
                             .parse_mode(ParseMode::Html)
-                            .reply_markup(buttons::menu_ru(chat_id.0 as i64))
+                            .reply_markup(buttons::help_ru(chat_id.0 as i64))
                             .await?;
                     }
                     Ok(Some(true)) => {

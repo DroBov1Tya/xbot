@@ -749,7 +749,10 @@ pub async fn update_subscription(
     }
 }
 
-pub async fn get_subscription_time(tgid: String, pg_conn: &PgPool) -> Result<Option<i64>, Box<dyn Error>> {
+pub async fn get_subscription_time(
+    tgid: String,
+    pg_conn: &PgPool,
+) -> Result<Option<i64>, Box<dyn Error>> {
     let sql = r#"
     SELECT subscription
     FROM users
@@ -761,14 +764,20 @@ pub async fn get_subscription_time(tgid: String, pg_conn: &PgPool) -> Result<Opt
     match sqlx::query_scalar::<_, Option<i64>>(sql)
         .bind(&tgid)
         .fetch_one(pg_conn)
-        .await 
+        .await
     {
         Ok(subscription) => {
-            info!("✅ Действие: Получения времени подписки для пользователя {}: {:?}", tgid, subscription);
+            info!(
+                "✅ Действие: Получения времени подписки для пользователя {}: {:?}",
+                tgid, subscription
+            );
             subscription_time = subscription;
-        },
+        }
         Err(e) => {
-            error!("❌ Действие: Получения времени подписки пользователя, tgid: {}, ошибка: {}", tgid, e);
+            error!(
+                "❌ Действие: Получения времени подписки пользователя, tgid: {}, ошибка: {}",
+                tgid, e
+            );
             subscription_time = None;
         }
     }
@@ -776,7 +785,11 @@ pub async fn get_subscription_time(tgid: String, pg_conn: &PgPool) -> Result<Opt
     Ok(subscription_time)
 }
 
-pub async fn update_subscription_monero(tgid: String, subscription_time: i64, pg_conn: &PgPool) -> Result<(), Box<dyn Error>> {
+pub async fn update_subscription_monero(
+    tgid: String,
+    subscription_time: i64,
+    pg_conn: &PgPool,
+) -> Result<(), Box<dyn Error>> {
     let sql = r#"
     UPDATE users
     SET subscription = $1
@@ -800,9 +813,16 @@ pub async fn get_monero_orders(
     pg_conn: &PgPool,
 ) -> Result<Option<HashMap<String, HashMap<String, String>>>, Box<dyn Error>> {
     let sql = r#"
-    SELECT *
+    SELECT id, 
+        order_subwallet_id, 
+        tgid, 
+        amount::FLOAT8,
+        order_subwallet_address, 
+        order_description, 
+        order_status, 
+        order_ttl
     FROM monero_invoices
-    WHERE invoice_status = 'active';
+    WHERE order_status = 'active';
     "#;
 
     let rows = sqlx::query(sql).fetch_all(pg_conn).await?;
@@ -814,7 +834,7 @@ pub async fn get_monero_orders(
     let mut result_map = HashMap::new();
 
     for row in rows {
-        let id: String = row.get("id");
+        let id: i32 = row.get("id");
         let order_id: i32 = row.get("order_subwallet_id");
         let tgid: String = row.get("tgid");
         let amount: f64 = row.get("amount");
@@ -825,23 +845,183 @@ pub async fn get_monero_orders(
 
         let mut orders_map = HashMap::new();
 
-        orders_map.insert("id".to_string(), id.clone());
+        orders_map.insert("id".to_string(), id.to_string().clone());
         orders_map.insert("order_subwallet_id".to_string(), order_id.to_string());
         orders_map.insert("tgid".to_string(), tgid);
         orders_map.insert("amount".to_string(), amount.to_string());
-        orders_map.insert("order_subwallet_address".to_string(), order_subwallet_address);
+        orders_map.insert(
+            "order_subwallet_address".to_string(),
+            order_subwallet_address,
+        );
         orders_map.insert("order_description".to_string(), order_description);
         orders_map.insert("order_status".to_string(), order_status);
         orders_map.insert("order_ttl".to_string(), order_ttl.to_string());
 
-        result_map.insert(id, orders_map);
+        result_map.insert(id.to_string(), orders_map);
     }
 
     Ok(Some(result_map))
 }
 
-pub async fn update_monero_order() {
+pub async fn update_monero_order_status(
+    order_status: String,
+    order_subwallet_address: String,
+    pg_conn: &PgPool,
+) -> Result<(), Box<dyn Error>> {
+    let sql = r#"
+    UPDATE monero_invoices
+    SET order_status = $1
+    WHERE order_subwallet_address = $2;
+    "#;
 
+    let result = sqlx::query(sql)
+        .bind(order_status)
+        .bind(order_subwallet_address.clone())
+        .execute(pg_conn)
+        .await?;
+
+    if result.rows_affected() > 0 {
+        info!(
+            "✅ Действие: Обновление статуса у Monero ордера, Результат: Успешно, ордер: {}",
+            order_subwallet_address
+        );
+    } else {
+        error!(
+            "❌ Действие: Обновление статуса у Monero ордера, Результат: Ошибка, ордер: {}",
+            order_subwallet_address
+        );
+    }
+
+    Ok(())
+}
+
+pub async fn update_monero_order_ttl(
+    time: i64,
+    order_subwallet_address: String,
+    pg_conn: &PgPool,
+) -> Result<(), Box<dyn Error>> {
+    let sql = r#"
+    UPDATE monero_invoices
+    SET order_ttl = $1
+    WHERE order_subwallet_address = $2;
+    "#;
+
+    let result = sqlx::query(sql)
+        .bind(time)
+        .bind(order_subwallet_address.clone())
+        .execute(pg_conn)
+        .await?;
+
+    if result.rows_affected() > 0 {
+        info!(
+            "✅ Действие: Обновление ttl у Monero ордера, Результат: Успешно, ордер: {}",
+            order_subwallet_address
+        );
+    } else {
+        error!(
+            "❌ Действие: Обновление ttl у Monero ордера, Результат: Ошибка, ордер: {}",
+            order_subwallet_address
+        );
+    }
+
+    Ok(())
+}
+
+pub async fn get_monero_order_ttl(
+    order_subwallet_address: String,
+    pg_conn: &PgPool,
+) -> Result<i64, Box<dyn Error>> {
+    let sql = r#"
+    SELECT order_ttl
+    FROM monero_invoices
+    WHERE order_subwallet_address = $1;
+    "#;
+
+    match sqlx::query(sql)
+        .bind(order_subwallet_address)
+        .fetch_one(pg_conn)
+        .await
+    {
+        Ok(row) => {
+            let order_ttl: i64 = row.try_get("order_ttl")?;
+            info!("✅ Действие: Получение ttl Monero ордера, Результат: Успешно");
+            Ok(order_ttl)
+        }
+        Err(e) => {
+            error!(
+                "❌ Действие: Получение ttl Monero ордера, Результат: Провал, Ошибка: {}",
+                e
+            );
+
+            let current_time = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() as i64;
+
+            Ok(current_time + 3600)
+        }
+    }
+}
+
+pub async fn get_monero_order_status(
+    order_subwallet_address: String,
+    pg_conn: &PgPool,
+) -> Result<String, Box<dyn Error>> {
+    let sql = r#"
+    SELECT order_status
+    FROM monero_invoices
+    WHERE order_subwallet_address = $1;
+    "#;
+
+    match sqlx::query(sql)
+        .bind(order_subwallet_address)
+        .fetch_one(pg_conn)
+        .await
+    {
+        Ok(row) => {
+            let order_status: String = row.try_get::<String, _>("order_status")?.to_string();
+            info!("✅ Действие: Получение ttl Monero ордера, Результат: Успешно");
+            Ok(order_status)
+        }
+        Err(e) => {
+            error!(
+                "❌ Действие: Получение ttl Monero ордера, Результат: Провал, Ошибка: {}",
+                e
+            );
+
+            let order_status = "active".to_string();
+
+            Ok(order_status)
+        }
+    }
+}
+
+//Нужно будет добавить более строгую проверку адреса потому как по нему идет проверка оплаты подписки.
+pub async fn get_monero_order_subwallet(
+    order_subwallet_id: i32,
+    pg_conn: &PgPool,
+) -> Result<Option<String>, Box<dyn Error>> {
+    let sql = r#"
+    SELECT order_subwallet_address
+    FROM monero_invoices
+    WHERE order_subwallet_id = $1;
+    "#;
+
+    match sqlx::query(sql)
+        .bind(order_subwallet_id)
+        .fetch_one(pg_conn)
+        .await
+    {
+        Ok(row) => {
+            let subwallet: String = row.try_get("order_subwallet_address")?;
+            info!("✅ Действие: Получение subaddress Monero ордера, Результат: Успешно");
+            Ok(Some(subwallet))
+        }
+        Err(e) => {
+            error!(
+                "❌ Действие: Получение subaddress Monero ордера, Результат: Провал, Ошибка: {}",
+                e
+            );
+            Ok(None)
+        }
+    }
 }
 
 pub async fn reduce_config_limit(tgid: String, pg_conn: &PgPool) -> Result<bool, Box<dyn Error>> {
@@ -909,7 +1089,7 @@ pub async fn create_monero_order(
 ) -> Result<(), Box<dyn Error>> {
     let sql = r#"
     INSERT INTO monero_invoices 
-    (tgid, amount, order_subwallet_id, order_subwallet_address, order_description, odrer_status, order_ttl) 
+    (tgid, amount, order_subwallet_id, order_subwallet_address, order_description, order_status, order_ttl) 
     VALUES ($1, $2, $3, $4, $5, $6, $7);
     "#;
 

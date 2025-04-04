@@ -55,7 +55,7 @@ CREATE TABLE monero_invoices (
     order_subwallet_id      INT UNIQUE NOT NULL,
     order_subwallet_address TEXT,
     order_description       TEXT,
-    odrer_status            TEXT,
+    order_status            TEXT,
     order_ttl               BIGINT,
     created_at              TIMESTAMP NOT NULL DEFAULT NOW()
 );

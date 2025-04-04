@@ -61,6 +61,7 @@ enum _CallbackData {
     SixMonthSubscription,
     YearSubscription,
     MoneroSubscription,
+    MoneroRefresh,
     CryptoPay,
     Help,
     BackToMenu,
@@ -200,6 +201,9 @@ fn schema(_bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> 
                             "monero_subscription" => {
                                 callbacks::create_invoice_monero(bot, query, other, other_two)
                                     .await?;
+                            }
+                            "monero_refresh" => {
+                                callbacks::monero_refresh(bot, query, other, other_two).await?;
                             }
                             _ => {
                                 info!("Неизвестный callback: {}", callback);

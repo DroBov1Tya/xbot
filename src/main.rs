@@ -1,4 +1,7 @@
-use tokio::{time, time::Duration};
+use tokio::{
+    join,
+    time::{self, Duration},
+};
 use tracing::info;
 use tracing_subscriber::FmtSubscriber;
 
@@ -16,12 +19,20 @@ async fn main() {
 
     tokio::spawn(async {
         loop {
-            checker::requests::get_invoices().await;
-            checker::requests::check_host().await;
-            checker::requests::schedule_daily_reset().await;
-            checker::requests::check_monero_transactions().await;
+            let (_a, _b, _c) = join!(
+                checker::requests::get_invoices(),
+                checker::requests::check_host(),
+                checker::requests::schedule_daily_reset(),
+            );
 
             time::sleep(Duration::from_secs(10)).await;
+        }
+    });
+
+    tokio::spawn(async {
+        loop {
+            let _ = checker::requests::check_monero_transactions().await;
+            time::sleep(Duration::from_secs(5)).await;
         }
     });
 

@@ -1,11 +1,14 @@
 use phf::phf_map;
 
-pub const BOT_TOKEN: &str = "***REMOVED***"; //test
-                                                                              // pub const BOT_TOKEN: &str = "***REMOVED***";
-                                                                              // pub const CRYPTOBOT_TOKEN: &str = "***REMOVED***"; //test
+// pub const BOT_TOKEN: &str = "***REMOVED***"; //test
+pub const BOT_TOKEN: &str = "***REMOVED***";
+// pub const CRYPTOBOT_TOKEN: &str = "***REMOVED***"; //test
 pub const CRYPTOBOT_TOKEN: &str = "***REMOVED***";
 
 pub const POSTGRES_DSN: &str = "postgresql://postgres:***REMOVED***@localhost:5432/xui_db";
+
+pub const MONERO_WALLET: &str = "wallet";
+pub const MONERO_PASS: &str = "***REMOVED***";
 
 pub const ONE_MONTH_PRICE: f64 = 5.0;
 pub const SIX_MONTH_PRICE: f64 = 27.0;

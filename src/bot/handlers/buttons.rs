@@ -1,6 +1,5 @@
-use std::collections::HashMap;
-
 use rand::seq::IteratorRandom;
+use std::collections::HashMap;
 use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup};
 use url::Url;
 
@@ -424,6 +423,42 @@ pub fn pay_with_monero_ru(
     let btn5 = InlineKeyboardButton::callback("🏠 Меню", format!("back_to_menu"));
 
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3], vec![btn4, btn5]])
+}
+
+pub fn monero_refresh_en(
+    _tgid: i64,
+    subaddress_index: String,
+    amount: String,
+) -> InlineKeyboardMarkup {
+    let btn1 = InlineKeyboardButton::callback(
+        "🔄 Refresh",
+        format!("monero_refresh {} {}", subaddress_index, amount),
+    );
+
+    InlineKeyboardMarkup::new(vec![vec![btn1]])
+}
+
+pub fn monero_refresh_ru(
+    _tgid: i64,
+    subaddress_index: String,
+    amount: String,
+) -> InlineKeyboardMarkup {
+    let btn1 = InlineKeyboardButton::callback(
+        "🔄 Обновить",
+        format!("monero_refresh {} {}", subaddress_index, amount),
+    );
+
+    InlineKeyboardMarkup::new(vec![vec![btn1]])
+}
+
+pub fn monero_processed() -> InlineKeyboardMarkup {
+    let btn1 = InlineKeyboardButton::callback("🎉 Your order has been completed!", format!(" "));
+    InlineKeyboardMarkup::new(vec![vec![btn1]])
+}
+
+pub fn monero_processed_ru() -> InlineKeyboardMarkup {
+    let btn1 = InlineKeyboardButton::callback("🎉 Ваш заказ успешно завершен!", format!(" "));
+    InlineKeyboardMarkup::new(vec![vec![btn1]])
 }
 
 pub fn cryptopay_en(_tgid: i64, link: &str) -> InlineKeyboardMarkup {

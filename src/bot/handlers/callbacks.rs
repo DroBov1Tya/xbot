@@ -860,10 +860,85 @@ pub async fn callback_pay_with_ton(
     Ok(())
 }
 
-pub async fn create_invoice_monero(bot: Bot,
+pub async fn create_invoice_monero(
+    bot: Bot,
     query: CallbackQuery,
     amount: String,
-    subscription_time: String
+    subscription_time: String,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let chat_id = if let Some(msg) = query.message.clone() {
+        msg.chat().id
+    } else {
+        return Ok(());
+    };
+    let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+
+    if !checking {
+        let _ = bridge::create_user(chat_id.0 as i64).await;
+    }
+    let language = match bridge::get_user_language(chat_id.0 as i64).await {
+        Ok(lang) => lang,
+        Err(err) => {
+            error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+            return Ok(());
+        }
+    };
+
+    let (subaddress, subaddress_index, qr_data) =
+        bridge::create_monero_order(chat_id.0 as i64, amount.parse()?, subscription_time)
+            .await
+            .unwrap();
+    let order_ttl = bridge::get_monero_order_ttl(subaddress.clone())
+        .await
+        .unwrap();
+
+    let time = format_seconds_to_hms(order_ttl);
+
+    let image_bytes = general_purpose::STANDARD.decode(qr_data)?;
+    let photo = InputFile::memory(image_bytes);
+
+    match language.as_str() {
+        "en" => {
+            bot.send_photo(chat_id, photo)
+                .caption(text::monero_order_en(
+                    subaddress.clone(),
+                    amount.parse()?,
+                    time,
+                ))
+                .parse_mode(ParseMode::Html)
+                .reply_markup(buttons::monero_refresh_en(
+                    chat_id.0 as i64,
+                    subaddress_index,
+                    amount,
+                ))
+                .await?;
+        }
+        "ru" => {
+            bot.send_photo(chat_id, photo)
+                .caption(text::monero_order_ru(
+                    subaddress.clone(),
+                    amount.parse()?,
+                    time,
+                ))
+                .parse_mode(ParseMode::Html)
+                .reply_markup(buttons::monero_refresh_ru(
+                    chat_id.0 as i64,
+                    subaddress_index,
+                    amount,
+                ))
+                .await?;
+        }
+        _ => {}
+    }
+
+    Ok(())
+}
+
+pub async fn monero_refresh(
+    bot: Bot,
+    query: CallbackQuery,
+    subaddress_index: String,
+    amount: String,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let chat_id = if let Some(msg) = query.message.clone() {
         msg.chat().id
@@ -889,20 +964,93 @@ pub async fn create_invoice_monero(bot: Bot,
         }
     };
 
-    let create_order = bridge::create_monero_order(chat_id.0 as i64, amount.parse()?, subscription_time).await;
+    let subaddress = bridge::get_monero_order_subaddress(subaddress_index.clone().parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let order_ttl = bridge::get_monero_order_ttl(subaddress.clone())
+        .await
+        .unwrap();
+    let time = format_seconds_to_hms(order_ttl.clone());
+    let order_status = match bridge::get_monero_order_status(subaddress.clone()).await {
+        Ok(status) => status,
+        Err(err) => {
+            error!(
+                "❌ Ошибка при получении языка статуса ордера Monero: {:?}",
+                err
+            );
+            return Ok(());
+        }
+    };
 
     match language.as_str() {
         "en" => {
-
-        },
+            if order_ttl >= 10 {
+                if order_status == "paid".to_string() {
+                    bot.edit_message_caption(chat_id, message_id)
+                        .caption(text::monero_order_processed_en(subaddress.clone(), amount))
+                        .parse_mode(ParseMode::Html)
+                        .reply_markup(buttons::monero_processed())
+                        .await?;
+                } else {
+                    bot.edit_message_caption(chat_id, message_id)
+                        .caption(text::monero_order_en(
+                            subaddress.clone(),
+                            amount.parse()?,
+                            time,
+                        ))
+                        .parse_mode(ParseMode::Html)
+                        .reply_markup(buttons::monero_refresh_en(
+                            chat_id.0 as i64,
+                            subaddress_index,
+                            amount,
+                        ))
+                        .await?;
+                }
+            } else {
+                bot.edit_message_caption(chat_id, message_id)
+                    .caption(text::monero_order_expired_en(subaddress))
+                    .parse_mode(ParseMode::Html)
+                    .reply_markup(buttons::account_menu(chat_id.0 as i64))
+                    .await?;
+            }
+        }
         "ru" => {
-
-        },
+            if order_ttl >= 10 {
+                if order_status == "paid".to_string() {
+                    bot.edit_message_caption(chat_id, message_id)
+                        .caption(text::monero_order_processed_ru(subaddress.clone(), amount))
+                        .parse_mode(ParseMode::Html)
+                        .reply_markup(buttons::monero_processed_ru())
+                        .await?;
+                } else {
+                    bot.edit_message_caption(chat_id, message_id)
+                        .caption(text::monero_order_ru(
+                            subaddress.clone(),
+                            amount.parse()?,
+                            time,
+                        ))
+                        .parse_mode(ParseMode::Html)
+                        .reply_markup(buttons::monero_refresh_ru(
+                            chat_id.0 as i64,
+                            subaddress_index,
+                            amount,
+                        ))
+                        .await?;
+                }
+            } else {
+                bot.edit_message_caption(chat_id, message_id)
+                    .caption(text::monero_order_expired_ru(subaddress))
+                    .parse_mode(ParseMode::Html)
+                    .reply_markup(buttons::account_menu_ru(chat_id.0 as i64))
+                    .await?;
+            }
+        }
         _ => {}
     }
 
-        Ok(())
-    }
+    Ok(())
+}
 
 pub async fn create_invoice_one(
     bot: Bot,
@@ -1625,4 +1773,11 @@ pub async fn callback_admin_create_voucher(
     }
 
     Ok(())
+}
+
+fn format_seconds_to_hms(seconds: i64) -> String {
+    let hours = seconds / 3600;
+    let minutes = (seconds % 3600) / 60;
+    let secs = seconds % 60;
+    format!("{:02}:{:02}:{:02}", hours, minutes, secs)
 }

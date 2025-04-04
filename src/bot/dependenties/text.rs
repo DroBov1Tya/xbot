@@ -304,10 +304,10 @@ pub const CREATE_INVOICE_RU: &str = r#"
 //         r#"
 // 🔒 <b>Monero</b>
 
-// • <b>Absolute Privacy:</b> Your transactions remain completely anonymous.  
-// • <b>No Third Parties:</b> Payments go directly without intermediaries.  
-// • <b>New Address for Every Transaction:</b> Each payment generates a unique address.  
-// • <b>Secure & Untraceable:</b> No one can track or link your payments.  
+// • <b>Absolute Privacy:</b> Your transactions remain completely anonymous.
+// • <b>No Third Parties:</b> Payments go directly without intermediaries.
+// • <b>New Address for Every Transaction:</b> Each payment generates a unique address.
+// • <b>Secure & Untraceable:</b> No one can track or link your payments.
 
 // 🛡 <i>Monero is the best choice for those who value financial privacy.</i>
 //     "#
@@ -324,10 +324,10 @@ pub const CREATE_INVOICE_RU: &str = r#"
 //         r#"
 // 🔒 <b>Monero</b>
 
-// • <b>Полная приватность:</b> Ваши транзакции остаются анонимными.  
-// • <b>Без посредников:</b> Платежи отправляются напрямую.  
-// • <b>Уникальный адрес для каждого платежа:</b> Генерируется новый кошелек.  
-// • <b>Защищённость и анонимность:</b> Никто не сможет отследить или связать платежи.  
+// • <b>Полная приватность:</b> Ваши транзакции остаются анонимными.
+// • <b>Без посредников:</b> Платежи отправляются напрямую.
+// • <b>Уникальный адрес для каждого платежа:</b> Генерируется новый кошелек.
+// • <b>Защищённость и анонимность:</b> Никто не сможет отследить или связать платежи.
 
 // 🛡 <i>Monero — лучший выбор для тех, кто ценит финансовую конфиденциальность.</i>
 //     "#
@@ -365,6 +365,102 @@ pub fn monero_sub_ru(one_month_xmr: f64, six_month_xmr: f64, twelve_month_xmr: f
 🔒 <i>Прямая транзакция – без третьих лиц</i>
     "#,
         one_month_xmr, six_month_xmr, twelve_month_xmr
+    );
+    text
+}
+
+pub fn monero_order_en(address: String, amount: f64, ttl_seconds: String) -> String {
+    let text: String = format!(
+        r#"
+<b>Your payment order has been created</b>
+
+🔸 Amount to transfer: <code>{:.6}</code> ɱ XMR
+
+🔑 Transfer address: <code>{}</code>
+
+⏳ Time remaining: <i>{}</i>
+    "#,
+        amount, address, ttl_seconds
+    );
+    text
+}
+
+pub fn monero_order_ru(address: String, amount: f64, ttl_seconds: String) -> String {
+    let text: String = format!(
+        r#"
+<b>Ваш ордер на оплату создан</b>
+
+🔸 Сумма для перевода: <code>{:.6}</code> ɱ XMR  
+
+🔑Адрес перевода: <code>{}</code>
+
+⏳ Осталось времени: <i>{}</i>
+    "#,
+        address, amount, ttl_seconds
+    );
+    text
+}
+
+pub fn monero_order_processed_en(address: String, amount: String) -> String {
+    let text: String = format!(
+        r#"
+<b>Your order has been successfully paid and processed!</b>
+
+🔸 Amount transferred: <code>{:.6}</code> ɱ XMR  
+
+🔑 Transfer address: <code>{}</code>
+
+🎉 Thank you for your payment! Your order has been successfully completed.
+    "#,
+        amount, address
+    );
+    text
+}
+
+pub fn monero_order_processed_ru(address: String, amount: String) -> String {
+    let text: String = format!(
+        r#"
+<b>Ваш ордер успешно оплачен и обработан!</b>
+
+🔸 Сумма перевода: <code>{:.6}</code> ɱ XMR  
+
+🔑 Адрес перевода: <code>{}</code>
+
+🎉 Спасибо за оплату! Ваш заказ успешно завершен.
+    "#,
+        amount, address
+    );
+    text
+}
+
+pub fn monero_order_expired_en(address: String) -> String {
+    let text: String = format!(
+        r#"
+<b>Attention! Order Expired</b>
+
+❌ Order Status: <i>Expired</i>
+
+⏳ Payment Address: <code>{}</code>
+
+⚠️ Please create a new order to continue with the payment.
+    "#,
+        address
+    );
+    text
+}
+
+pub fn monero_order_expired_ru(address: String) -> String {
+    let text: String = format!(
+        r#"
+<b>Внимание! Ордер просрочен</b>
+
+❌ Статус ордера: <i>Просрочен</i>
+
+⏳ Адрес перевода: <code>{}</code>
+
+⚠️ Пожалуйста, создайте новый ордер для продолжения оплаты.
+    "#,
+        address
     );
     text
 }
