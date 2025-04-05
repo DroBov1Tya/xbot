@@ -93,7 +93,7 @@ fn schema(_bot: Bot) -> UpdateHandler<Box<dyn std::error::Error + Send + Sync>> 
                 )))
                 .branch(case![State::Start].branch(case![Command::Admin].endpoint(
                     |msg: Message, bot: Bot| async move {
-                        match is_admin(msg.chat.id.0 as i64).await {
+                        match is_admin(msg.chat.id.0).await {
                             Ok(true) => commands::handle_admin_menu(bot, msg).await,
                             Ok(false) => Ok(()),
                             _ => Ok(()),

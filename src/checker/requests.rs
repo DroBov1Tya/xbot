@@ -2,6 +2,7 @@ use chrono::{Local, Timelike};
 use std::error::Error;
 use std::time::Duration;
 use tokio::net::TcpStream;
+use futures::future::join_all;
 
 use tokio::{process::Command, time};
 use tracing::{error, info, warn};
@@ -95,52 +96,45 @@ pub async fn check_host() {
 pub async fn check_monero_transactions() -> Result<(), Box<dyn Error + Send + Sync>> {
     match bridge::get_monero_orders().await {
         Ok(Some(orders_map)) => {
+            let mut tasks = vec![];
             for (_order, inner_map) in orders_map {
-                let tgid: String = inner_map.get("tgid").unwrap().to_string();
-                let subaddress_indices = inner_map
-                    .get("order_subwallet_id")
-                    .unwrap()
-                    .parse()
-                    .unwrap();
-
+                let tgid = inner_map.get("tgid").unwrap().to_string();
+                let subaddress_indices: u32 = inner_map.get("order_subwallet_id").unwrap().parse().unwrap();
                 let amount: f64 = inner_map.get("amount").unwrap().parse().unwrap();
-                let order_subwallet_address: String = inner_map
-                    .get("order_subwallet_address")
-                    .unwrap()
-                    .parse()
-                    .unwrap();
-
+                let order_subwallet_address = inner_map.get("order_subwallet_address").unwrap().to_string();
                 let order_ttl: i64 = inner_map.get("order_ttl").unwrap().parse().unwrap();
-                let order_subscription_time = inner_map.get("order_description").unwrap();
-                let total_recieved = bridge::get_transfers_for_subaddresses(subaddress_indices)
-                    .await
-                    .unwrap();
-                let new_order_ttl = order_ttl - 5;
-
-                if order_ttl == 0 {
-                    let _ = bridge::update_monero_order_status(
-                        "expired".to_string(),
-                        order_subwallet_address.clone(),
-                    )
-                    .await;
-                } else {
-                    let _ = bridge::update_monero_order_ttl(
-                        new_order_ttl,
-                        order_subwallet_address.clone(),
-                    )
-                    .await;
-                }
-
-                if total_recieved >= amount {
-                    let _ =
-                        bridge::update_monero_order(tgid, order_subscription_time.clone()).await;
-                    let _ = bridge::update_monero_order_status(
-                        "paid".to_string(),
-                        order_subwallet_address,
-                    )
-                    .await;
-                }
+                let order_subscription_time = inner_map.get("order_description").unwrap().to_string();
+            
+                let task = async move {
+                    let total_received = bridge::get_transfers_for_subaddresses(subaddress_indices)
+                        .await
+                        .unwrap();
+                    let new_order_ttl = order_ttl - 10;
+            
+                    if order_ttl == 0 {
+                        let _ = bridge::update_monero_order_status(
+                            "expired".to_string(),
+                            order_subwallet_address.clone(),
+                        )
+                        .await;
+                    } else {
+                        let _ = bridge::update_monero_order_ttl(
+                            new_order_ttl,
+                            order_subwallet_address.clone(),
+                        )
+                        .await;
+                    }
+            
+                    if total_received >= amount {
+                        let _ = bridge::update_monero_order(tgid, order_subscription_time.clone()).await;
+                        let _ = bridge::update_monero_order_status("paid".to_string(), order_subwallet_address).await;
+                    }
+                };
+            
+                tasks.push(task);
             }
+            
+            join_all(tasks).await;
         }
         Ok(None) => {
             warn!("⚠️ Список ордеров пуст (None).");
@@ -157,12 +151,9 @@ pub async fn schedule_daily_reset() {
     let now = Local::now();
     let (hour, minute, second) = (now.hour(), now.minute(), now.second());
 
-    match (hour, minute, second) {
-        (0, 0, 0) => {
-            // Полночь (00:00:00)
-            info!("🕛 Полночь! Запускаем сброс лимитов...");
-            let _ = bridge::set_global_config_limit().await;
-        }
-        _ => {}
+    if let (0, 0, 0) = (hour, minute, second) {
+        // Полночь (00:00:00)
+        info!("🕛 Полночь! Запускаем сброс лимитов...");
+        let _ = bridge::set_global_config_limit().await;
     }
 }

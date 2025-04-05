@@ -13,7 +13,7 @@ pub async fn handle_start(
     bot: Bot,
     message: Message,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let tgid = message.chat.id.0 as i64;
+    let tgid = message.chat.id.0;
 
     let checking: bool = bridge::get_user_info(tgid).await.unwrap();
 
@@ -41,13 +41,13 @@ pub async fn handle_help(
     message: Message,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let chat_id = message.chat.id;
-    let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+    let checking: bool = bridge::get_user_info(chat_id.0).await.unwrap();
 
     if !checking {
-        let _ = bridge::create_user(chat_id.0 as i64).await;
+        let _ = bridge::create_user(chat_id.0).await;
     }
 
-    let language = match bridge::get_user_language(chat_id.0 as i64).await {
+    let language = match bridge::get_user_language(chat_id.0).await {
         Ok(lang) => lang,
         Err(err) => {
             error!("❌ Ошибка при получении языка пользователя: {:?}", err);
@@ -59,13 +59,13 @@ pub async fn handle_help(
         "en" => {
             bot.send_message(chat_id, text::HELP_CMD_EN)
                 .parse_mode(ParseMode::Html)
-                .reply_markup(buttons::help(chat_id.0 as i64))
+                .reply_markup(buttons::help(chat_id.0))
                 .await?;
         }
         "ru" => {
             bot.send_message(chat_id, text::HELP_CMD_RU)
                 .parse_mode(ParseMode::Html)
-                .reply_markup(buttons::help_ru(chat_id.0 as i64))
+                .reply_markup(buttons::help_ru(chat_id.0))
                 .await?;
         }
         _ => {}
@@ -80,13 +80,13 @@ pub async fn handle_menu(
     let chat_id = message.chat.id;
     let image_bytes = general_purpose::STANDARD.decode(text::KOLIBRI_LOGO)?;
     let photo = InputFile::memory(image_bytes);
-    let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+    let checking: bool = bridge::get_user_info(chat_id.0).await.unwrap();
 
     if !checking {
-        let _ = bridge::create_user(chat_id.0 as i64).await;
+        let _ = bridge::create_user(chat_id.0).await;
     }
 
-    let language = match bridge::get_user_language(chat_id.0 as i64).await {
+    let language = match bridge::get_user_language(chat_id.0).await {
         Ok(lang) => lang,
         Err(err) => {
             error!("❌ Ошибка при получении языка пользователя: {:?}", err);
@@ -99,14 +99,14 @@ pub async fn handle_menu(
             bot.send_photo(chat_id, photo)
                 .caption(text::MENU_EN)
                 .parse_mode(ParseMode::Html)
-                .reply_markup(buttons::menu(chat_id.0 as i64))
+                .reply_markup(buttons::menu(chat_id.0))
                 .await?;
         }
         "ru" => {
             bot.send_photo(chat_id, photo)
                 .caption(text::MENU_RU)
                 .parse_mode(ParseMode::Html)
-                .reply_markup(buttons::menu_ru(chat_id.0 as i64))
+                .reply_markup(buttons::menu_ru(chat_id.0))
                 .await?;
         }
         _ => {}
@@ -121,13 +121,13 @@ pub async fn handle_admin_menu(
     let chat_id = message.chat.id;
     let image_bytes = general_purpose::STANDARD.decode(text::KOLIBRI_LOGO)?;
     let photo = InputFile::memory(image_bytes);
-    let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+    let checking: bool = bridge::get_user_info(chat_id.0).await.unwrap();
 
     if !checking {
-        let _ = bridge::create_user(chat_id.0 as i64).await;
+        let _ = bridge::create_user(chat_id.0).await;
     }
 
-    let language = match bridge::get_user_language(chat_id.0 as i64).await {
+    let language = match bridge::get_user_language(chat_id.0).await {
         Ok(lang) => lang,
         Err(err) => {
             error!("❌ Ошибка при получении языка пользователя: {:?}", err);
@@ -140,14 +140,14 @@ pub async fn handle_admin_menu(
             bot.send_photo(chat_id, photo)
                 .caption(text::ADMIN_CREATE_VOUCHER)
                 .parse_mode(ParseMode::Html)
-                .reply_markup(buttons::admin(chat_id.0 as i64))
+                .reply_markup(buttons::admin(chat_id.0))
                 .await?;
         }
         "ru" => {
             bot.send_photo(chat_id, photo)
                 .caption(text::ADMIN_CREATE_VOUCHER)
                 .parse_mode(ParseMode::Html)
-                .reply_markup(buttons::admin(chat_id.0 as i64))
+                .reply_markup(buttons::admin(chat_id.0))
                 .await?;
         }
         _ => {}
@@ -208,11 +208,11 @@ pub async fn receive_voucher(
     message: Message,
 ) -> start::HandlerResult {
     let chat_id = message.chat.id;
-    let checking: bool = bridge::get_user_info(chat_id.0 as i64).await.unwrap();
+    let checking: bool = bridge::get_user_info(chat_id.0).await.unwrap();
     if !checking {
-        let _ = bridge::create_user(chat_id.0 as i64).await;
+        let _ = bridge::create_user(chat_id.0).await;
     }
-    let language = match bridge::get_user_language(chat_id.0 as i64).await {
+    let language = match bridge::get_user_language(chat_id.0).await {
         Ok(lang) => lang,
         Err(err) => {
             error!("❌ Ошибка при получении языка пользователя: {:?}", err);
@@ -228,10 +228,10 @@ pub async fn receive_voucher(
                 match bridge::check_voucher_status(text.to_string()).await {
                     Ok(Some(false)) => {
                         let _ =
-                            bridge::activate_voucher(message.chat.id.0 as i64, text.to_string())
+                            bridge::activate_voucher(message.chat.id.0, text.to_string())
                                 .await;
                         let subscription_time =
-                            match bridge::get_user_subscription_info(chat_id.0 as i64).await {
+                            match bridge::get_user_subscription_info(chat_id.0).await {
                                 Ok(info) => info,
                                 Err(err) => {
                                     error!(
@@ -255,7 +255,7 @@ pub async fn receive_voucher(
                         bot.send_photo(chat_id, photo)
                             .caption(text::HELP_CMD_EN)
                             .parse_mode(ParseMode::Html)
-                            .reply_markup(buttons::help(chat_id.0 as i64))
+                            .reply_markup(buttons::help(chat_id.0))
                             .await?;
                     }
                     Ok(Some(true)) => {
@@ -278,10 +278,10 @@ pub async fn receive_voucher(
                 match bridge::check_voucher_status(text.to_string()).await {
                     Ok(Some(false)) => {
                         let _ =
-                            bridge::activate_voucher(message.chat.id.0 as i64, text.to_string())
+                            bridge::activate_voucher(message.chat.id.0, text.to_string())
                                 .await;
                         let subscription_time =
-                            match bridge::get_user_subscription_info(chat_id.0 as i64).await {
+                            match bridge::get_user_subscription_info(chat_id.0).await {
                                 Ok(info) => info,
                                 Err(err) => {
                                     error!(
@@ -305,7 +305,7 @@ pub async fn receive_voucher(
                         bot.send_photo(chat_id, photo)
                             .caption(text::HELP_CMD_RU)
                             .parse_mode(ParseMode::Html)
-                            .reply_markup(buttons::help_ru(chat_id.0 as i64))
+                            .reply_markup(buttons::help_ru(chat_id.0))
                             .await?;
                     }
                     Ok(Some(true)) => {

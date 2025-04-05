@@ -480,8 +480,7 @@ pub fn cryptopay_ru(_tgid: i64, link: &str) -> InlineKeyboardMarkup {
 }
 
 pub fn help(_tgid: i64) -> InlineKeyboardMarkup {
-    let telegraph_links = vec![
-        (
+    let telegraph_links = [(
             "android",
             "https://telegra.ph/VPN-Configuration-Guide-for-Android-04-01",
         ),
@@ -492,8 +491,7 @@ pub fn help(_tgid: i64) -> InlineKeyboardMarkup {
         (
             "pc",
             "https://telegra.ph/Guide-to-Setting-Up-a-VPN-on-PC-04-01",
-        ),
-    ];
+        )];
 
     let btn1 = InlineKeyboardButton::url("🤖 Android", Url::parse(telegraph_links[0].1).unwrap());
     let btn2 = InlineKeyboardButton::url("🍏 iOS", Url::parse(telegraph_links[1].1).unwrap());
@@ -504,20 +502,18 @@ pub fn help(_tgid: i64) -> InlineKeyboardMarkup {
 }
 
 pub fn help_ru(_tgid: i64) -> InlineKeyboardMarkup {
-    let telegraph_links = vec![
-        (
-            "android",
-            "https://telegra.ph/Rukovodstvo-po-nastrojke-VPN-dlya-Android-04-01",
-        ),
-        (
-            "ios",
-            "https://telegra.ph/iOS-Rukovodstvo-po-nastrojke-VPN-dlya-iOS-04-01",
-        ),
-        (
-            "pc",
-            "https://telegra.ph/Rukovodstvo-po-nastrojke-VPN-dlya-PK-04-01",
-        ),
-    ];
+    let telegraph_links = [(
+        "android",
+        "https://telegra.ph/Rukovodstvo-po-nastrojke-VPN-dlya-Android-04-01",
+    ),
+    (
+        "ios",
+        "https://telegra.ph/iOS-Rukovodstvo-po-nastrojke-VPN-dlya-iOS-04-01",
+    ),
+    (
+        "pc",
+        "https://telegra.ph/Rukovodstvo-po-nastrojke-VPN-dlya-PK-04-01",
+    )];
 
     let btn1 = InlineKeyboardButton::url("🤖 Android", Url::parse(telegraph_links[0].1).unwrap());
     let btn2 = InlineKeyboardButton::url("🍏 iOS", Url::parse(telegraph_links[1].1).unwrap());

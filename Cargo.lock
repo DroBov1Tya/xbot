@@ -4351,6 +4351,7 @@ dependencies = [
  "chrono",
  "dotenv",
  "dptree",
+ "futures",
  "hex",
  "image",
  "lazy_static",

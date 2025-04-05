@@ -361,7 +361,9 @@ pub async fn create_monero_order(
     )
     .await;
 
-    let code = QrCode::new(subaddress.clone().as_bytes())?;
+    let qr_data = format!("monero:{}?tx_amount={}", subaddress, amount);
+
+    let code = QrCode::new(qr_data.clone().as_bytes())?;
     let image = code.render::<Luma<u8>>().build();
     let mut buf = Vec::new();
     image.write_to(&mut Cursor::new(&mut buf), image::ImageFormat::Png)?;
