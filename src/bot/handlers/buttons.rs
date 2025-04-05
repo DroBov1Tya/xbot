@@ -404,7 +404,7 @@ pub fn pay_with_monero_ru(
         format!(
             "monero_subscription {} {}",
             one_month_price,
-            "XMR".to_string()
+            "month".to_string()
         ),
     );
     let btn2 = InlineKeyboardButton::callback(
@@ -412,12 +412,12 @@ pub fn pay_with_monero_ru(
         format!(
             "monero_subscription {} {}",
             six_month_price,
-            "XMR".to_string()
+            "six".to_string()
         ),
     );
     let btn3 = InlineKeyboardButton::callback(
         format!("🌍 Подписка на 1 год ~{}$", config::YEAR_PRICE),
-        format!("monero_subscription {} {}", year_price, "XMR".to_string()),
+        format!("monero_subscription {} {}", year_price, "year".to_string()),
     );
     let btn4 = InlineKeyboardButton::callback("🔙 Назад", format!("top_up_balance"));
     let btn5 = InlineKeyboardButton::callback("🏠 Меню", format!("back_to_menu"));

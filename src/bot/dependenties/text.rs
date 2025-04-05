@@ -374,7 +374,7 @@ pub fn monero_order_en(address: String, amount: f64, ttl_seconds: String) -> Str
         r#"
 <b>Your payment order has been created</b>
 
-🔸 Amount to transfer: <code>{:.6}</code> ɱ XMR
+🔸 Amount to transfer: <code>{:.8}</code> ɱ XMR
 
 🔑 Transfer address: <code>{}</code>
 
@@ -390,13 +390,13 @@ pub fn monero_order_ru(address: String, amount: f64, ttl_seconds: String) -> Str
         r#"
 <b>Ваш ордер на оплату создан</b>
 
-🔸 Сумма для перевода: <code>{:.6}</code> ɱ XMR  
+🔸 Сумма для перевода: <code>{:.8}</code> ɱ XMR  
 
 🔑Адрес перевода: <code>{}</code>
 
 ⏳ Осталось времени: <i>{}</i>
     "#,
-        address, amount, ttl_seconds
+        amount, address, ttl_seconds
     );
     text
 }
@@ -406,7 +406,7 @@ pub fn monero_order_processed_en(address: String, amount: String) -> String {
         r#"
 <b>Your order has been successfully paid and processed!</b>
 
-🔸 Amount transferred: <code>{:.6}</code> ɱ XMR  
+🔸 Amount transferred: <code>{:.8}</code> ɱ XMR  
 
 🔑 Transfer address: <code>{}</code>
 
@@ -422,7 +422,7 @@ pub fn monero_order_processed_ru(address: String, amount: String) -> String {
         r#"
 <b>Ваш ордер успешно оплачен и обработан!</b>
 
-🔸 Сумма перевода: <code>{:.6}</code> ɱ XMR  
+🔸 Сумма перевода: <code>{:.8}</code> ɱ XMR  
 
 🔑 Адрес перевода: <code>{}</code>
 
