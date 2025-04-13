@@ -32,7 +32,7 @@ async fn main() {
     tokio::spawn(async {
         loop {
             let _ = checker::requests::check_monero_transactions().await;
-            time::sleep(Duration::from_secs(5)).await;
+            time::sleep(Duration::from_secs(20)).await;
         }
     });
 

@@ -5,7 +5,7 @@ use teloxide::types::{BotCommand, BotCommandScope, InputFile, ParseMode};
 use tracing::error;
 
 use crate::api::bridge;
-use crate::bot::dependenties::text;
+use crate::bot::dependencies::text;
 use crate::bot::handlers::buttons;
 use crate::bot::start::{self, HandlerResult, MyDialogue, State};
 
@@ -24,7 +24,7 @@ pub async fn handle_start(
             .await?;
     }
 
-    let image_bytes = general_purpose::STANDARD.decode(text::KOLIBRI_LOGO)?;
+    let image_bytes = general_purpose::STANDARD.decode(text::XENORAT_LOGO)?;
     let photo = InputFile::memory(image_bytes);
 
     bot.send_photo(message.chat.id, photo)
@@ -78,7 +78,7 @@ pub async fn handle_menu(
     message: Message,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let chat_id = message.chat.id;
-    let image_bytes = general_purpose::STANDARD.decode(text::KOLIBRI_LOGO)?;
+    let image_bytes = general_purpose::STANDARD.decode(text::XENORAT_LOGO)?;
     let photo = InputFile::memory(image_bytes);
     let checking: bool = bridge::get_user_info(chat_id.0).await.unwrap();
 
@@ -119,7 +119,7 @@ pub async fn handle_admin_menu(
     message: Message,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let chat_id = message.chat.id;
-    let image_bytes = general_purpose::STANDARD.decode(text::KOLIBRI_LOGO)?;
+    let image_bytes = general_purpose::STANDARD.decode(text::XENORAT_LOGO)?;
     let photo = InputFile::memory(image_bytes);
     let checking: bool = bridge::get_user_info(chat_id.0).await.unwrap();
 
@@ -219,7 +219,7 @@ pub async fn receive_voucher(
             return Ok(());
         }
     };
-    let image_bytes = general_purpose::STANDARD.decode(text::KOLIBRI_LOGO)?;
+    let image_bytes = general_purpose::STANDARD.decode(text::XENORAT_LOGO)?;
     let photo = InputFile::memory(image_bytes);
 
     match language.as_str() {
@@ -227,20 +227,16 @@ pub async fn receive_voucher(
             if let Some(text) = message.text() {
                 match bridge::check_voucher_status(text.to_string()).await {
                     Ok(Some(false)) => {
-                        let _ =
-                            bridge::activate_voucher(message.chat.id.0, text.to_string())
-                                .await;
-                        let subscription_time =
-                            match bridge::get_user_subscription_info(chat_id.0).await {
-                                Ok(info) => info,
-                                Err(err) => {
-                                    error!(
-                                        "❌ Ошибка при получении информации о подписке: {:?}",
-                                        err
-                                    );
-                                    return Ok(());
-                                }
-                            };
+                        let _ = bridge::activate_voucher(message.chat.id.0, text.to_string()).await;
+                        let subscription_time = match bridge::get_user_subscription_info(chat_id.0)
+                            .await
+                        {
+                            Ok(info) => info,
+                            Err(err) => {
+                                error!("❌ Ошибка при получении информации о подписке: {:?}", err);
+                                return Ok(());
+                            }
+                        };
                         let datetime: DateTime<Utc> =
                             DateTime::from_timestamp(subscription_time, 0)
                                 .expect("Invalid timestamp");
@@ -277,20 +273,16 @@ pub async fn receive_voucher(
             if let Some(text) = message.text() {
                 match bridge::check_voucher_status(text.to_string()).await {
                     Ok(Some(false)) => {
-                        let _ =
-                            bridge::activate_voucher(message.chat.id.0, text.to_string())
-                                .await;
-                        let subscription_time =
-                            match bridge::get_user_subscription_info(chat_id.0).await {
-                                Ok(info) => info,
-                                Err(err) => {
-                                    error!(
-                                        "❌ Ошибка при получении информации о подписке: {:?}",
-                                        err
-                                    );
-                                    return Ok(());
-                                }
-                            };
+                        let _ = bridge::activate_voucher(message.chat.id.0, text.to_string()).await;
+                        let subscription_time = match bridge::get_user_subscription_info(chat_id.0)
+                            .await
+                        {
+                            Ok(info) => info,
+                            Err(err) => {
+                                error!("❌ Ошибка при получении информации о подписке: {:?}", err);
+                                return Ok(());
+                            }
+                        };
                         let datetime: DateTime<Utc> =
                             DateTime::from_timestamp(subscription_time, 0)
                                 .expect("Invalid timestamp");

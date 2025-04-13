@@ -1,13 +1,15 @@
 use chrono::{Local, Timelike};
-use std::error::Error;
-use std::time::Duration;
-use tokio::net::TcpStream;
 use futures::future::join_all;
+use monero_rpc::RpcClientBuilder;
+use std::time::Duration;
+use std::{error::Error, sync::Arc};
+use tokio::net::TcpStream;
+use tokio::sync::Mutex;
 
 use tokio::{process::Command, time};
 use tracing::{error, info, warn};
 
-use crate::api::bridge;
+use crate::{api::bridge, config};
 
 pub async fn get_invoices() -> () {
     if let Err(e) = bridge::process_invoices().await {
@@ -97,21 +99,43 @@ pub async fn check_monero_transactions() -> Result<(), Box<dyn Error + Send + Sy
     match bridge::get_monero_orders().await {
         Ok(Some(orders_map)) => {
             let mut tasks = vec![];
+
+            let client = RpcClientBuilder::new().build("http://127.0.0.1:18089")?;
+            let filename = config::MONERO_WALLET.to_string();
+            let password = config::MONERO_PASS.to_string();
+
+            let wallet = client.wallet();
+            let _ = wallet.open_wallet(filename, Some(password)).await?;
+
+            let arc_wallet = Arc::new(Mutex::new(wallet));
+
             for (_order, inner_map) in orders_map {
                 let tgid = inner_map.get("tgid").unwrap().to_string();
-                let subaddress_indices: u32 = inner_map.get("order_subwallet_id").unwrap().parse().unwrap();
+                let subaddress_indices: u32 = inner_map
+                    .get("order_subwallet_id")
+                    .unwrap()
+                    .parse()
+                    .unwrap();
                 let amount: f64 = inner_map.get("amount").unwrap().parse().unwrap();
-                let order_subwallet_address = inner_map.get("order_subwallet_address").unwrap().to_string();
+                let order_subwallet_address = inner_map
+                    .get("order_subwallet_address")
+                    .unwrap()
+                    .to_string();
                 let order_ttl: i64 = inner_map.get("order_ttl").unwrap().parse().unwrap();
-                let order_subscription_time = inner_map.get("order_description").unwrap().to_string();
-            
+                let order_subscription_time =
+                    inner_map.get("order_description").unwrap().to_string();
+
+                let arc_wallet = arc_wallet.clone();
+
                 let task = async move {
-                    let total_received = bridge::get_transfers_for_subaddresses(subaddress_indices)
-                        .await
-                        .unwrap();
-                    let new_order_ttl = order_ttl - 10;
-            
-                    if order_ttl == 0 {
+                    let wallet = arc_wallet.lock().await;
+                    let total_received =
+                        bridge::get_transfers_for_subaddresses(subaddress_indices, &*wallet)
+                            .await
+                            .unwrap();
+                    let new_order_ttl = order_ttl - 20;
+
+                    if order_ttl <= 0 {
                         let _ = bridge::update_monero_order_status(
                             "expired".to_string(),
                             order_subwallet_address.clone(),
@@ -124,16 +148,21 @@ pub async fn check_monero_transactions() -> Result<(), Box<dyn Error + Send + Sy
                         )
                         .await;
                     }
-            
+
                     if total_received >= amount {
-                        let _ = bridge::update_monero_order(tgid, order_subscription_time.clone()).await;
-                        let _ = bridge::update_monero_order_status("paid".to_string(), order_subwallet_address).await;
+                        let _ = bridge::update_monero_order(tgid, order_subscription_time.clone())
+                            .await;
+                        let _ = bridge::update_monero_order_status(
+                            "paid".to_string(),
+                            order_subwallet_address,
+                        )
+                        .await;
                     }
                 };
-            
+
                 tasks.push(task);
             }
-            
+
             join_all(tasks).await;
         }
         Ok(None) => {
@@ -149,9 +178,9 @@ pub async fn check_monero_transactions() -> Result<(), Box<dyn Error + Send + Sy
 
 pub async fn schedule_daily_reset() {
     let now = Local::now();
-    let (hour, minute, second) = (now.hour(), now.minute(), now.second());
+    let (hour, minute) = (now.hour(), now.minute());
 
-    if let (0, 0, 0) = (hour, minute, second) {
+    if let (0, 0) = (hour, minute) {
         // Полночь (00:00:00)
         info!("🕛 Полночь! Запускаем сброс лимитов...");
         let _ = bridge::set_global_config_limit().await;

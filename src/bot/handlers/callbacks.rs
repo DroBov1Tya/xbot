@@ -9,7 +9,7 @@ use tracing::error;
 
 use crate::bot::handlers::buttons;
 use crate::config;
-use crate::{api::bridge, bot::dependenties::text};
+use crate::{api::bridge, bot::dependencies::text};
 
 pub async fn callback_menu(
     bot: Bot,
@@ -34,7 +34,7 @@ pub async fn callback_menu(
                 return Ok(());
             }
         };
-        let image_bytes = general_purpose::STANDARD.decode(text::KOLIBRI_LOGO)?;
+        let image_bytes = general_purpose::STANDARD.decode(text::XENORAT_LOGO)?;
         let photo = InputFile::memory(image_bytes);
 
         match language.as_str() {
@@ -1516,14 +1516,13 @@ pub async fn create_config(
                     .duration_since(UNIX_EPOCH)
                     .expect("Time went backwards")
                     .as_secs() as i64;
-                let subscription_time =
-                    match bridge::get_user_subscription_info(chat_id.0).await {
-                        Ok(info) => info,
-                        Err(err) => {
-                            error!("❌ Ошибка при получении информации о подписке: {:?}", err);
-                            return Ok(());
-                        }
-                    };
+                let subscription_time = match bridge::get_user_subscription_info(chat_id.0).await {
+                    Ok(info) => info,
+                    Err(err) => {
+                        error!("❌ Ошибка при получении информации о подписке: {:?}", err);
+                        return Ok(());
+                    }
+                };
                 let config_ttl = subscription_time * 1000;
                 let language = match bridge::get_user_language(chat_id.0).await {
                     Ok(lang) => lang,

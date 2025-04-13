@@ -1,5 +1,6 @@
 use base64::{engine::general_purpose, Engine};
 use image::Luma;
+use monero_rpc::WalletClient;
 use qrcode::QrCode;
 use std::{
     collections::HashMap,
@@ -375,30 +376,23 @@ pub async fn create_monero_order(
 
 pub async fn get_transfers_for_subaddresses(
     subaddress_indices: u32,
+    wallet: &WalletClient,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    let filename = config::MONERO_WALLET.to_string();
-    let password = config::MONERO_PASS.to_string();
-
-    let total_recieved = match monero::get_transfers_for_subaddresses(
-        subaddress_indices,
-        filename,
-        password,
-    )
-    .await
-    {
-        Ok(Some(amount_received)) => {
-            info!("🔹 Получено: {:.12} XMR", amount_received);
-            amount_received
-        }
-        Ok(None) => {
-            warn!("⚠️ Нет входящих транзакций.");
-            0.0
-        }
-        Err(e) => {
-            error!("❌ Ошибка при получении транзакций: {}", e);
-            0.0
-        }
-    };
+    let total_recieved =
+        match monero::get_transfers_for_subaddresses(subaddress_indices, wallet.clone()).await {
+            Ok(Some(amount_received)) => {
+                info!("🔹 Получено: {:.12} XMR", amount_received);
+                amount_received
+            }
+            Ok(None) => {
+                warn!("⚠️ Нет входящих транзакций.");
+                0.0
+            }
+            Err(e) => {
+                error!("❌ Ошибка при получении транзакций: {}", e);
+                0.0
+            }
+        };
 
     Ok(total_recieved)
 }

@@ -785,6 +785,100 @@ pub async fn get_subscription_time(
     Ok(subscription_time)
 }
 
+pub async fn reduce_config_limit(tgid: String, pg_conn: &PgPool) -> Result<bool, Box<dyn Error>> {
+    let current_limit: Option<i32> =
+        sqlx::query_scalar("SELECT config_limit FROM users WHERE tgid = $1")
+            .bind(&tgid)
+            .fetch_optional(pg_conn)
+            .await?;
+
+    if let Some(0) = current_limit {
+        error!("❌ Лимит уже исчерпан для пользователя: {}", tgid);
+        return Ok(false);
+    }
+
+    let sql = r#"
+    UPDATE users
+    SET config_limit = config_limit - 1
+    WHERE tgid = $1 AND config_limit > 0;
+    "#;
+
+    let result = sqlx::query(sql).bind(&tgid).execute(pg_conn).await?;
+
+    if result.rows_affected() > 0 {
+        info!(
+            "✅ Действие: Уменьшение лимита конфигов, Результат: Успешно, пользователь: {}",
+            tgid
+        );
+        Ok(true)
+    } else {
+        error!(
+            "❌ Действие: Уменьшение лимита конфигов, Результат: Ошибка, пользователь: {}",
+            tgid
+        );
+        Ok(false)
+    }
+}
+
+pub async fn set_global_config_limit(pg_conn: &PgPool) -> Result<(), Box<dyn Error>> {
+    let sql = r#"
+    UPDATE users
+    SET config_limit = 15;
+    "#;
+
+    let result = sqlx::query(sql).execute(pg_conn).await?;
+
+    if result.rows_affected() > 0 {
+        info!(
+            "✅ Успешно обновлен лимит конфигов для всех пользователей. Изменено записей: {}",
+            result.rows_affected()
+        );
+    } else {
+        error!("❌ Ошибка обновления лимита конфигов. Возможно, таблица пуста.");
+    }
+
+    Ok(())
+}
+
+pub async fn create_monero_order(
+    tgid: String,
+    amount: f64,
+    subaddress_index: i32,
+    subaddress: String,
+    order_description: String,
+    pg_conn: &PgPool,
+) -> Result<(), Box<dyn Error>> {
+    let sql = r#"
+    INSERT INTO monero_invoices 
+    (tgid, amount, order_subwallet_id, order_subwallet_address, order_description, order_status, order_ttl) 
+    VALUES ($1, $2, $3, $4, $5, $6, $7);
+    "#;
+
+    match sqlx::query(sql)
+        .bind(&tgid)
+        .bind(amount)
+        .bind(&subaddress_index)
+        .bind(subaddress)
+        .bind(order_description)
+        .bind("active")
+        .bind(43200)
+        .execute(pg_conn)
+        .await
+    {
+        Ok(_) => {
+            info!("✅ Действие: Создание ордера на оплату Monero, Результат: Успешно, пользователь: {}, Индекс ордера: {}", tgid, subaddress_index);
+            Ok(())
+        }
+        Err(e) => {
+            eprintln!(
+                "❌ Действие: Создание ордера на оплату Monero, Результат: Провал. Ошибка: {}",
+                e
+            );
+            Ok(())
+        }
+    }
+}
+
 pub async fn update_subscription_monero(
     tgid: String,
     subscription_time: i64,
@@ -1020,100 +1114,6 @@ pub async fn get_monero_order_subwallet(
                 e
             );
             Ok(None)
-        }
-    }
-}
-
-pub async fn reduce_config_limit(tgid: String, pg_conn: &PgPool) -> Result<bool, Box<dyn Error>> {
-    let current_limit: Option<i32> =
-        sqlx::query_scalar("SELECT config_limit FROM users WHERE tgid = $1")
-            .bind(&tgid)
-            .fetch_optional(pg_conn)
-            .await?;
-
-    if let Some(0) = current_limit {
-        error!("❌ Лимит уже исчерпан для пользователя: {}", tgid);
-        return Ok(false);
-    }
-
-    let sql = r#"
-    UPDATE users
-    SET config_limit = config_limit - 1
-    WHERE tgid = $1 AND config_limit > 0;
-    "#;
-
-    let result = sqlx::query(sql).bind(&tgid).execute(pg_conn).await?;
-
-    if result.rows_affected() > 0 {
-        info!(
-            "✅ Действие: Уменьшение лимита конфигов, Результат: Успешно, пользователь: {}",
-            tgid
-        );
-        Ok(true)
-    } else {
-        error!(
-            "❌ Действие: Уменьшение лимита конфигов, Результат: Ошибка, пользователь: {}",
-            tgid
-        );
-        Ok(false)
-    }
-}
-
-pub async fn set_global_config_limit(pg_conn: &PgPool) -> Result<(), Box<dyn Error>> {
-    let sql = r#"
-    UPDATE users
-    SET config_limit = 15;
-    "#;
-
-    let result = sqlx::query(sql).execute(pg_conn).await?;
-
-    if result.rows_affected() > 0 {
-        info!(
-            "✅ Успешно обновлен лимит конфигов для всех пользователей. Изменено записей: {}",
-            result.rows_affected()
-        );
-    } else {
-        error!("❌ Ошибка обновления лимита конфигов. Возможно, таблица пуста.");
-    }
-
-    Ok(())
-}
-
-pub async fn create_monero_order(
-    tgid: String,
-    amount: f64,
-    subaddress_index: i32,
-    subaddress: String,
-    order_description: String,
-    pg_conn: &PgPool,
-) -> Result<(), Box<dyn Error>> {
-    let sql = r#"
-    INSERT INTO monero_invoices 
-    (tgid, amount, order_subwallet_id, order_subwallet_address, order_description, order_status, order_ttl) 
-    VALUES ($1, $2, $3, $4, $5, $6, $7);
-    "#;
-
-    match sqlx::query(sql)
-        .bind(&tgid)
-        .bind(amount)
-        .bind(&subaddress_index)
-        .bind(subaddress)
-        .bind(order_description)
-        .bind("active")
-        .bind(43200)
-        .execute(pg_conn)
-        .await
-    {
-        Ok(_) => {
-            info!("✅ Действие: Создание ордера на оплату Monero, Результат: Успешно, пользователь: {}, Индекс ордера: {}", tgid, subaddress_index);
-            Ok(())
-        }
-        Err(e) => {
-            eprintln!(
-                "❌ Действие: Создание ордера на оплату Monero, Результат: Провал. Ошибка: {}",
-                e
-            );
-            Ok(())
         }
     }
 }

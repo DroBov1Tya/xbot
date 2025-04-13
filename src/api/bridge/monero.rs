@@ -1,4 +1,4 @@
-use monero_rpc::{GetTransfersCategory, GetTransfersSelector, RpcClientBuilder};
+use monero_rpc::{GetTransfersCategory, GetTransfersSelector, RpcClientBuilder, WalletClient};
 use std::collections::HashMap;
 use std::error::Error;
 use tracing::info;
@@ -30,13 +30,8 @@ pub async fn create_monero_order(
 
 pub async fn get_transfers_for_subaddresses(
     subaddress_indices: u32,
-    filename: String,
-    password: String,
+    wallet: WalletClient,
 ) -> Result<Option<f64>, Box<dyn std::error::Error>> {
-    let client = RpcClientBuilder::new().build("http://127.0.0.1:18089")?;
-
-    let wallet = client.wallet();
-    let _ = wallet.open_wallet(filename, Some(password)).await?;
     let account_index = 0;
 
     let mut category_selector = HashMap::new();
