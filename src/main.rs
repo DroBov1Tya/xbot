@@ -19,13 +19,20 @@ async fn main() {
 
     tokio::spawn(async {
         loop {
-            let (_a, _b, _c) = join!(
+            let (_a, _b) = join!(
                 checker::requests::get_invoices(),
-                checker::requests::check_host(),
                 checker::requests::schedule_daily_reset(),
             );
 
             time::sleep(Duration::from_secs(10)).await;
+        }
+    });
+
+    tokio::spawn(async {
+        loop {
+            let _ = join!(checker::requests::check_host(),);
+
+            time::sleep(Duration::from_secs(10000)).await;
         }
     });
 

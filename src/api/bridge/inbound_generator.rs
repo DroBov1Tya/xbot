@@ -42,7 +42,22 @@ async fn xray_login(
         "password": password
     });
 
-    let response = client.post(webpath).json(&auth_data).send().await?;
+    let response = match client
+        .post(webpath)
+        .json(&auth_data)
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+    {
+        Ok(resp) => resp,
+        Err(e) => {
+            return Err(format!("🔴 Ошибка при отправке запроса: {}", e).into());
+        }
+    };
+
+    if !response.status().is_success() {
+        return Err(format!("🔴 Сервер вернул статус: {}", response.status()).into());
+    }
 
     let headers = response.headers();
     let mut header_map = HeaderMap::new();
@@ -71,7 +86,7 @@ async fn fetch_keys(
     let keygen_response = match keygen_response {
         Ok(response) => response,
         Err(e) => {
-            return Err(format!("Request failed: {}", e).into());
+            return Err(format!("🔴 Ошибка при отправке запроса: {}", e).into());
         }
     };
 
@@ -98,7 +113,13 @@ pub async fn create_config(
     username: String,
     password: String,
 ) -> Result<(String, String), Box<dyn Error + Send + Sync>> {
-    let client = Arc::new(Client::new());
+    let client = match Client::builder().build() {
+        Ok(c) => Arc::new(c),
+        Err(e) => {
+            eprintln!("❌ Не удалось создать HTTP-клиент: {}", e);
+            return Err(Box::new(e));
+        }
+    };
 
     let auth_headers = xray_login(
         client.clone(),
@@ -129,26 +150,22 @@ pub async fn create_config(
     let security = "reality".to_string();
     let pbk = keys["publicKey"].clone();
     let fp = "random".to_string();
-    let sni = "yahoo.com".to_string();
+    let sni = "web.telegram.org".to_string();
     let sid = short_ids.choose(&mut *rng.lock().await).unwrap();
     let client = format!("{}_{}", email.clone(), country.clone());
 
-    // Формирование конфигурации
     let config = format!(
         "vless://{}@{}:{}/?type={}&security={}&pbk={}&fp={}&sni={}&sid={}#{}-{}",
         client_id, hostname, port, network, security, pbk, fp, sni, sid, remark, client
     );
 
-    // Генерация QR-кода
     let code = QrCode::new(config.as_bytes())?;
     let image = code.render::<Luma<u8>>().build();
     let mut buf = Vec::new();
     image.write_to(&mut Cursor::new(&mut buf), image::ImageFormat::Png)?;
 
-    // Кодируем изображение в base64
     let qr_data = general_purpose::STANDARD.encode(&buf);
 
-    // Формируем и отправляем данные на сервер
     let settings = serde_json::to_string(&json!({
         "clients": [
             {
@@ -171,8 +188,8 @@ pub async fn create_config(
         "network": network,
         "security": security,
         "realitySettings": {
-            "dest": "yahoo.com:443",
-            "serverNames": ["yahoo.com", "www.yahoo.com"],
+            "dest": "web.telegram.org:443",
+            "serverNames": ["web.telegram.org"],
             "privateKey": keys["privateKey"],
             "shortIds": short_ids,
             "settings": {
@@ -226,7 +243,7 @@ async fn random_short_ids(rng: Arc<Mutex<StdRng>>) -> Vec<String> {
         .into_iter()
         .map(|len| {
             (0..len)
-                .map(|_| seq.chars().choose(&mut *rng).unwrap()) // Здесь `&mut *rng` исправляет ошибку
+                .map(|_| seq.chars().choose(&mut *rng).unwrap())
                 .collect()
         })
         .collect();
