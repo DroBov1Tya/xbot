@@ -1,0 +1,28 @@
+[package]
+name = "xbot"
+version = "1.0.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.97"
+base64 = "0.22.1"
+chrono = "0.4.40"
+dotenv = "0.15.0"
+dptree = "0.3.0"
+futures = "0.3.31"
+hex = "0.4.3"
+image = "0.25.5"
+lazy_static = "1.5.0"
+obfstr = "0.4.4"
+oorandom = "11.1.5"
+qrcode = "0.14.1"
+rand = "0.9.0"
+reqwest = { version = "0.12.14", features = ["cookies", "json"] }
+serde_json = "1.0.140"
+sqlx = { version = "0.8.3", features = ["postgres", "runtime-tokio-native-tls"] }
+teloxide = { version = "0.13.0", features = ["macros"] }
+tokio = { version = "1.44.1", features = ["full"] }
+tracing = "0.1.41"
+tracing-subscriber = "0.3.19"
+url = "2.5.4"
+uuid = "1.16.0"

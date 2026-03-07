@@ -1,61 +1,77 @@
-/*============================[Xui bớt DATABASE MODEL]============================| */
+-- Тарифные планы (то что ты показываешь юзеру в магазине)
+CREATE TABLE plans (
+    id              SERIAL PRIMARY KEY,
+    name            TEXT NOT NULL,           -- "1 месяц / 100GB"
+    duration_days   INT NOT NULL,            -- 30
+    traffic_bytes   BIGINT,                  -- NULL = безлимит
+    price           DECIMAL(10,2) NOT NULL,  -- 150.00
+    is_active       BOOLEAN NOT NULL DEFAULT true,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
+-- Пользователи (только то что касается бота, не панели)
 CREATE TABLE users (
-    id              serial PRIMARY KEY,
-    tgid            TEXT,
-    is_banned       boolean NOT NULL DEFAULT false,
-    is_admin        boolean NOT NULL DEFAULT false,
-    subscription    BIGINT,
-    lang            TEXT NOT NULL DEFAULT 'en',
-    config_limit    INT NOT NULL DEFAULT 10
+    id              BIGSERIAL PRIMARY KEY,
+    tg_id           BIGINT NOT NULL UNIQUE,
+    username        TEXT,
+    balance         DECIMAL(10,2) NOT NULL DEFAULT 0,
+    lang            TEXT NOT NULL DEFAULT 'ru',
+    is_banned       BOOLEAN NOT NULL DEFAULT false,
+    is_admin        BOOLEAN NOT NULL DEFAULT false,
+    referrer_id     BIGINT REFERENCES users(id),   -- реферальная система
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE servers (
-    id          serial PRIMARY KEY,
-    hostname    TEXT,
-    port        TEXT,
-    username    TEXT,
-    passwd      TEXT,
-    country     TEXT,
-    web_user    TEXT,
-    web_pass    TEXT,
-    web_path    TEXT,
-    is_alive    boolean,
-    created_at  TIMESTAMP NOT NULL DEFAULT NOW()
+-- Подписки (связка юзер <-> панель Remnawave)
+CREATE TABLE subscriptions (
+    id                  BIGSERIAL PRIMARY KEY,
+    user_id             BIGINT NOT NULL REFERENCES users(id),
+    plan_id             INT REFERENCES plans(id),
+    rw_username         TEXT NOT NULL UNIQUE, -- логин в Remnawave (tg_12345_abc)
+    rw_uuid             UUID,                 -- UUID клиента в панели
+    status              TEXT NOT NULL DEFAULT 'active', -- active/expired/frozen
+    expires_at          TIMESTAMPTZ,
+    notified_expiry     BOOLEAN NOT NULL DEFAULT false, -- отправили ли уже уведомление
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Инвойсы (универсальные, под любую платёжку)
+CREATE TABLE invoices (
+    id                  BIGSERIAL PRIMARY KEY,
+    user_id             BIGINT NOT NULL REFERENCES users(id),
+    plan_id             INT REFERENCES plans(id),
+    provider            TEXT NOT NULL,           -- 'cryptobot' | 'stars' | 'yoomoney'
+    provider_invoice_id TEXT NOT NULL,           -- ID счета в самой платёжке
+    amount              DECIMAL(10,2) NOT NULL,
+    currency            TEXT NOT NULL DEFAULT 'RUB',
+    status              TEXT NOT NULL DEFAULT 'pending', -- pending/paid/expired/failed
+    expires_at          TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Ваучеры (почти то же самое, чуть почищено)
 CREATE TABLE vouchers (
     id              SERIAL PRIMARY KEY,
-    code            VARCHAR(50) NOT NULL UNIQUE, -- Уникальный код ваучера
-    discount_type   VARCHAR(20) NOT NULL, -- Например, 'subscription' для подписки
-    duration        BIGINT NOT NULL, -- Количество месяцев для подписки
-    is_used         BOOLEAN NOT NULL, -- Флаг, указывающий, использован ли ваучер
-    created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
-    expires_at      BIGINT -- Дата окончания действия ваучера
+    code            TEXT NOT NULL UNIQUE,
+    discount_type   TEXT NOT NULL,              -- 'days' | 'percent' | 'balance'
+    value           DECIMAL(10,2) NOT NULL,     -- кол-во дней или % скидки
+    max_uses        INT NOT NULL DEFAULT 1,
+    used_count      INT NOT NULL DEFAULT 0,
+    expires_at      TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE cryptobot_invoices (
-    id                      SERIAL PRIMARY KEY,
-    tgid                    TEXT,
-    invoice_id              TEXT,
-    invoice_hash            TEXT,
-    currency_type           TEXT,
-    asset                   TEXT,
-    amount                  TEXT,
-    invoice_description     TEXT,
-    invoice_status          TEXT,
-    created_at              TEXT,
-    expiration_date         TEXT
+-- История использования ваучеров
+CREATE TABLE voucher_uses (
+    id          BIGSERIAL PRIMARY KEY,
+    voucher_id  INT NOT NULL REFERENCES vouchers(id),
+    user_id     BIGINT NOT NULL REFERENCES users(id),
+    used_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(voucher_id, user_id)    -- один юзер не может юзать один ваучер дважды
 );
 
-CREATE TABLE monero_invoices (
-    id                      SERIAL PRIMARY KEY,
-    tgid                    TEXT,
-    amount                  DECIMAL(12,8) NOT NULL,
-    order_subwallet_id      INT UNIQUE NOT NULL,
-    order_subwallet_address TEXT,
-    order_description       TEXT,
-    order_status            TEXT,
-    order_ttl               BIGINT,
-    created_at              TIMESTAMP NOT NULL DEFAULT NOW()
-);
+-- Индексы для быстрого поиска
+CREATE INDEX idx_users_tg_id ON users(tg_id);
+CREATE INDEX idx_subscriptions_user_id ON subscriptions(user_id);
+CREATE INDEX idx_subscriptions_expires_at ON subscriptions(expires_at);
+CREATE INDEX idx_invoices_provider ON invoices(provider, provider_invoice_id);
