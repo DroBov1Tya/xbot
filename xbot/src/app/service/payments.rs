@@ -1,107 +1,149 @@
-use std::{
-    collections::HashMap,
-    error::Error,
-};
-use tracing::{error, info, warn};
+use anyhow::{Context, Result};
+use sqlx::PgPool;
+use std::sync::Arc;
+use tracing::{error, info};
 
-use crate::constants;
+use crate::app::database::{invoices, rates};
 use crate::app::gateway::cryptobot;
-use crate::app::database::{invoices};
+use crate::constants;
 
-pub async fn process_subscription_prices(crypto_type: &str) -> HashMap<String, f64> {
-    let one_month_usd: f64 = constants::ONE_MONTH_PRICE;
-    let six_month_usd: f64 = constants::SIX_MONTH_PRICE;
-    let twelve_month_usd: f64 = constants::YEAR_PRICE;
+// ─── Types ───────────────────────────────────────────────────────────────────
 
-    let mut prices = HashMap::new();
-
-    match cryptobot::get_crypto_price(crypto_type).await {
-        Ok(_crypto_price) => {
-            match cryptobot::calculate_subscription_prices(
-                crypto_type,
-                one_month_usd,
-                six_month_usd,
-                twelve_month_usd,
-            )
-            .await
-            {
-                Ok(result) => {
-                    prices.extend(result);
-                }
-                Err(e) => {
-                    error!("❌ Ошибка при расчёте цен: {}", e);
-                }
-            }
-        }
-        Err(e) => {
-            error!("❌ Ошибка при получении курса {}: {}", crypto_type, e);
-        }
-    }
-
-    prices
+#[derive(Debug, Clone)]
+pub struct InvoiceInfo {
+    pub pay_url: String,
+    pub invoice_id: String,
+    pub status: String,
 }
 
-pub async fn create_invoice_directly(
+#[derive(Debug, Clone)]
+pub struct SubscriptionPrices {
+    pub month: f64,
+    pub six: f64,
+    pub year: f64,
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+fn round(value: f64, precision: usize) -> f64 {
+    let factor = 10f64.powi(precision as i32);
+    (value * factor).round() / factor
+}
+
+// ─── Pricing ─────────────────────────────────────────────────────────────────
+
+pub async fn get_subscription_prices(ticker: &str, pool: &PgPool) -> Result<SubscriptionPrices> {
+    if ticker == "USDT" {
+        return Ok(SubscriptionPrices {
+            month: constants::ONE_MONTH_PRICE,
+            six: constants::SIX_MONTH_PRICE,
+            year: constants::YEAR_PRICE,
+        });
+    }
+
+    let usd_price = rates::get_rate(ticker, pool)
+        .await
+        .with_context(|| format!("❌ Действие: Получение курса для {}", ticker))?;
+
+    if usd_price <= 0.0 {
+        anyhow::bail!("❌ Некорректный курс для {}: {}", ticker, usd_price);
+    }
+
+    Ok(SubscriptionPrices {
+        month: round(constants::ONE_MONTH_PRICE / usd_price, 5),
+        six: round(constants::SIX_MONTH_PRICE / usd_price, 5),
+        year: round(constants::YEAR_PRICE / usd_price, 5),
+    })
+}
+
+// ─── Invoices ────────────────────────────────────────────────────────────────
+
+pub async fn create_cryptobot_invoice(
     tgid: i64,
-    crypto_type: String,
+    asset: String,
     amount: String,
     description: String,
-) -> Option<HashMap<String, String>> {
-    match cryptobot::cryptobot_create_invoice(crypto_type, amount, description).await {
-        Some(invoice_result) => {
-            let _ = invoices::cryptobot_create_invoice(
-                tgid,
-                invoice_result.clone(),
-                pg_conn.get_conn(),
-            )
-            .await;
-            info!("✅ Счёт успешно создан");
-            Some(invoice_result)
-        }
-        None => {
-            error!("⚠️ Не удалось создать счёт.");
-            None
-        }
-    }
-}
-
-pub async fn get_cryptobot_invoices(invoice_id: String) -> Option<HashMap<String, String>> {
-    match network::get_invoices(invoice_id).await {
-        Some(invoices) => {
-            info!("✅ Успешно получены счета: {:?}", invoices);
-            Some(invoices)
-        }
-        None => {
-            error!("❌ Ошибка при получении счетов: Нет данных");
-            None
-        }
-    }
-}
-
-pub async fn process_invoices() -> Result<HashMap<String, Vec<String>>, Box<dyn Error + Send + Sync>>
-{
-    let pg_conn = database::DatabaseConnector::new().await.unwrap();
-    let invoices = database::get_cryptobot_invoices(pg_conn.get_conn())
+    pool: &PgPool,
+) -> Result<InvoiceInfo> {
+    let invoice = cryptobot::create_invoice(asset.clone(), amount, description)
         .await
-        .unwrap();
-    // info!("{:?}", invoices);
+        .with_context(|| {
+            format!(
+                "❌ Действие: Создание инвойса CryptoBot, Актив: {}, TGID: {}",
+                asset, tgid
+            )
+        })?;
 
-    for item in invoices["expired"].clone() {
-        match database::expired_cryptobot_invoices(pg_conn.get_conn(), &item).await {
-            Ok(_result) => info!("Инвойс {} обновлен как expired", item),
-            Err(e) => error!("Ошибка при обновлении инвойса {}: {}", item, e),
-        }
+    if let Err(e) = invoices::create(tgid, &invoice, pool).await {
+        error!(
+            "❌ Действие: Сохранение инвойса в БД, ID: {}, TGID: {}, Ошибка: {}",
+            invoice.invoice_id, tgid, e
+        );
     }
 
-    for item in invoices["paid"].clone() {
-        match database::paid_cryptobot_invoices(pg_conn.get_conn(), &item).await {
-            Ok(_result) => {
-                info!("Инвойс {} обновлен как paid", item);
-                let _ = database::update_subscription(pg_conn.get_conn(), &item).await;
+    info!(
+        "✅ Действие: Создание инвойса CryptoBot, Результат: Успешно, TGID: {}, ID: {}",
+        tgid, invoice.invoice_id
+    );
+
+    Ok(InvoiceInfo {
+        pay_url: invoice.pay_url,
+        invoice_id: invoice.invoice_id,
+        status: invoice.status,
+    })
+}
+
+pub async fn get_invoice_status(invoice_id: &str) -> Result<String> {
+    cryptobot::get_invoice_status(invoice_id)
+        .await
+        .with_context(|| format!("❌ Действие: Получение статуса инвойса, ID: {}", invoice_id))
+}
+
+// ─── Worker ──────────────────────────────────────────────────────────────────
+
+pub async fn process_pending_invoices(pool: &PgPool) {
+    let pending = match invoices::get_pending(pool).await {
+        Ok(list) => list,
+        Err(e) => {
+            error!("❌ Действие: Получение pending инвойсов, Ошибка: {}", e);
+            return;
+        }
+    };
+
+    info!(
+        "🔄 Действие: Обработка pending инвойсов, Количество: {}",
+        pending.len()
+    );
+
+    for invoice_id in &pending {
+        let status = match get_invoice_status(invoice_id).await {
+            Ok(s) => s,
+            Err(e) => {
+                error!("❌ Статус инвойса {}, Ошибка: {}", invoice_id, e);
+                continue;
             }
-            Err(e) => error!("Ошибка при обновлении инвойса {}: {}", item, e),
+        };
+
+        let new_status = match status.as_str() {
+            "paid" => "paid",
+            "expired" => "expired",
+            _ => continue,
+        };
+
+        if let Err(e) = invoices::set_status(invoice_id, new_status, pool).await {
+            error!(
+                "❌ Обновление статуса инвойса {}, Статус: {}, Ошибка: {}",
+                invoice_id, new_status, e
+            );
+            continue;
+        }
+
+        if new_status == "paid" {
+            // TODO: subscription::activate(tgid, duration, pool).await
+            info!(
+                "✅ Инвойс {} оплачен — активация подписки на очереди",
+                invoice_id
+            );
         }
     }
-
-    Ok(invoices)
 }

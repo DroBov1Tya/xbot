@@ -1,69 +1,77 @@
-use std::{
-    time::{SystemTime, UNIX_EPOCH},
-};
-use anyhow::{Error, Result};
-use tracing::{error, info, warn};
+use anyhow::{Context, Result};
+use sqlx::PgPool;
+use std::time::{SystemTime, UNIX_EPOCH};
+use tracing::{error, info};
 
-use crate::constants;
+use crate::app::bot::utils::register::TelegramUser;
+use crate::app::database::user;
 
-pub async fn create_user(tgid: i64) -> Result<(), Error> {
+// ─── User Service ─────────────────────────────────────────────────────────────
+
+pub async fn user_create(user: &TelegramUser, pool: &PgPool) -> Result<()> {
     let current_time = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .expect("Time went backwards")
+        .context("❌ Системное время раньше UNIX_EPOCH")?
         .as_secs() as i64
         + 86_400;
 
-    let _ = database::user_create(crypt_id, current_time, pg_conn.get_conn()).await?;
+    user::user_create(
+        user.tgid,
+        user.username.as_deref(),
+        &user.full_name,
+        current_time,
+        pool,
+    )
+    .await
+    .with_context(|| format!("❌ Действие: Создание пользователя, TGID: {}", user.tgid))?;
 
+    info!(
+        "✅ Действие: Создание пользователя, Результат: Успешно, TGID: {}",
+        user.tgid
+    );
     Ok(())
 }
 
-pub async fn get_user_info(tgid: i64) -> Result<bool, Error> {
-    let pg_conn = database::DatabaseConnector::new().await?;
-    let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
-
-    let result = database::get_user_info(crypt_id, pg_conn.get_conn()).await?;
-
-    Ok(result)
+pub async fn get_user_info(tgid: i64, pool: &PgPool) -> Result<bool> {
+    user::get_user_info(tgid, pool).await.with_context(|| {
+        format!(
+            "❌ Действие: Получение информации о пользователе, TGID: {}",
+            tgid
+        )
+    })
 }
 
-pub async fn choose_language(
-    tgid: i64,
-    language: String,
-) -> Result<(), Error> {
-    let pg_conn = database::DatabaseConnector::new().await?;
-    let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
-
-    let _ = database::choose_language(crypt_id, language, pg_conn.get_conn()).await?;
-
-    Ok(())
-}
-
-pub async fn get_user_language(tgid: i64) -> Result<String, Box<dyn Error>> {
-    let pg_conn = database::DatabaseConnector::new().await?;
-    let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
-
-    let language = database::get_user_language(crypt_id, pg_conn.get_conn()).await?;
-
-    Ok(language)
-}
-
-pub async fn get_user_subscription_info(tgid: i64) -> Result<i64, Error> {
-    let pg_conn = database::DatabaseConnector::new().await?;
-    let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
-
-    let result = database::get_user_subscription(crypt_id, pg_conn.get_conn()).await?;
-
-    Ok(result)
-}
-
-pub async fn is_admin(tgid: i64) -> Result<bool, Box<dyn Error + Send + Sync>> {
-    let pg_conn = database::DatabaseConnector::new().await?;
-    let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
-
-    let result = database::is_admin(crypt_id, pg_conn.get_conn())
+pub async fn set_language(tgid: i64, language: String, pool: &PgPool) -> Result<()> {
+    user::set_language(tgid, language.clone(), pool)
         .await
-        .unwrap_or(false);
+        .with_context(|| {
+            format!(
+                "❌ Действие: Смена языка пользователя, TGID: {}, Язык: {}",
+                tgid, language
+            )
+        })?;
 
-    Ok(result)
+    info!(
+        "✅ Действие: Смена языка пользователя, Результат: Успешно, TGID: {}",
+        tgid
+    );
+    Ok(())
+}
+
+pub async fn get_user_language(tgid: i64, pool: &PgPool) -> Result<String> {
+    user::get_user_language(tgid, pool)
+        .await
+        .with_context(|| format!("❌ Действие: Получение языка пользователя, TGID: {}", tgid))
+}
+
+pub async fn get_user_subscription_info(tgid: i64, pool: &PgPool) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
+    user::get_user_subscription_info(tgid, pool)
+        .await
+        .with_context(|| format!("❌ Действие: Получение времени подписки, TGID: {}", tgid))
+}
+
+pub async fn is_admin(tgid: i64, pool: &PgPool) -> Result<bool> {
+    user::is_admin(tgid, pool)
+        .await
+        .with_context(|| format!("❌ Действие: Проверка прав администратора, TGID: {}", tgid))
 }

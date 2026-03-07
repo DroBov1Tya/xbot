@@ -4,21 +4,20 @@ CREATE TABLE plans (
     name            TEXT NOT NULL,           -- "1 месяц / 100GB"
     duration_days   INT NOT NULL,            -- 30
     traffic_bytes   BIGINT,                  -- NULL = безлимит
-    price           DECIMAL(10,2) NOT NULL,  -- 150.00
+    price           FLOAT,  -- 150.00
     is_active       BOOLEAN NOT NULL DEFAULT true,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Пользователи (только то что касается бота, не панели)
 CREATE TABLE users (
     id              BIGSERIAL PRIMARY KEY,
     tg_id           BIGINT NOT NULL UNIQUE,
     username        TEXT,
-    balance         DECIMAL(10,2) NOT NULL DEFAULT 0,
+    full_name       TEXT,
     lang            TEXT NOT NULL DEFAULT 'ru',
     is_banned       BOOLEAN NOT NULL DEFAULT false,
     is_admin        BOOLEAN NOT NULL DEFAULT false,
-    referrer_id     BIGINT REFERENCES users(id),   -- реферальная система
+    referrer_id     BIGINT REFERENCES users(id),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -70,8 +69,16 @@ CREATE TABLE voucher_uses (
     UNIQUE(voucher_id, user_id)    -- один юзер не может юзать один ваучер дважды
 );
 
+CREATE TABLE crypto_rates (
+    id         SERIAL PRIMARY KEY,
+    ticker     TEXT NOT NULL UNIQUE,  -- "BTC", "LTC", "TON"
+    usd_price  FLOAT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Индексы для быстрого поиска
 CREATE INDEX idx_users_tg_id ON users(tg_id);
 CREATE INDEX idx_subscriptions_user_id ON subscriptions(user_id);
 CREATE INDEX idx_subscriptions_expires_at ON subscriptions(expires_at);
 CREATE INDEX idx_invoices_provider ON invoices(provider, provider_invoice_id);
+CREATE INDEX idx_crypto_rates_ticker ON crypto_rates(ticker);

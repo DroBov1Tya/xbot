@@ -1,166 +1,27 @@
-use base64::{engine::general_purpose, Engine};
-use chrono::{DateTime, Utc};
-use teloxide::prelude::*;
-use teloxide::types::{BotCommand, BotCommandScope, InputFile, ParseMode};
-use tracing::error;
-use anyhow::Error;
 use std::sync::Arc;
 
-use crate::app::bot::runner::AppState;
-use crate::app::bot::dependencies::text;
-use crate::app::bot::runner::{self, HandlerResult, MyDialogue, State};
+use anyhow::Error;
+use base64::{Engine, engine::general_purpose};
+use chrono::{DateTime, Utc};
+use teloxide::{
+    prelude::*,
+    types::{BotCommand, BotCommandScope, InputFile, ParseMode},
+};
+use tracing::error;
+
+use crate::app::bot::handlers::buttons::{admin, menu};
+use crate::app::bot::runner::{AppState, HandlerResult, MyDialogue, State};
+use crate::app::bot::utils::register::resolve_message;
+use crate::app::bot::utils::text;
 use crate::app::service::{user, voucher};
-use super::buttons::{admin, menu, payment};
 
-pub async fn handle_start(
-    bot: Bot,
-    message: Message,
-    pool: Arc<AppState>,
-) -> Result<(), Error> {
-    let tgid = message.chat.id.0;
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
-    let checking: bool = user::get_user_info(tgid).await.unwrap();
-
-    if !checking {
-        let _ = user::create_user(tgid).await;
-        bot.send_message(message.chat.id, text::FIRST_DAY_SUB)
-            .parse_mode(ParseMode::Html)
-            .await?;
-    }
-
-    let image_bytes = general_purpose::STANDARD.decode(text::XENORAT_LOGO)?;
-    let photo = InputFile::memory(image_bytes);
-
-    bot.send_photo(message.chat.id, photo)
-        .caption(text::LANGUAGE)
-        .parse_mode(ParseMode::Html)
-        .reply_markup(menu::choose_language(tgid))
-        .await?;
-
-    Ok(())
+fn decode_logo() -> anyhow::Result<Vec<u8>> {
+    Ok(general_purpose::STANDARD.decode(text::XENORAT_LOGO)?)
 }
 
-pub async fn handle_help(
-    bot: Bot,
-    message: Message,
-    pool: Arc<AppState>,
-) -> Result<(), Error> {
-    let chat_id = message.chat.id;
-    let checking: bool = user::get_user_info(chat_id.0).await.unwrap();
-
-    if !checking {
-        let _ = user::create_user(chat_id.0).await;
-    }
-
-    let language = match user::get_user_language(chat_id.0).await {
-        Ok(lang) => lang,
-        Err(err) => {
-            error!("❌ Ошибка при получении языка пользователя: {:?}", err);
-            return Ok(());
-        }
-    };
-
-    match language.as_str() {
-        "en" => {
-            bot.send_message(chat_id, text::HELP_CMD_EN)
-                .parse_mode(ParseMode::Html)
-                .reply_markup(menu::help(chat_id.0))
-                .await?;
-        }
-        "ru" => {
-            bot.send_message(chat_id, text::HELP_CMD_RU)
-                .parse_mode(ParseMode::Html)
-                .reply_markup(menu::help_ru(chat_id.0))
-                .await?;
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
-pub async fn handle_menu(
-    bot: Bot,
-    message: Message,
-    pool: Arc<AppState>,
-) -> Result<(), Error> {
-    let chat_id = message.chat.id;
-    let image_bytes = general_purpose::STANDARD.decode(text::XENORAT_LOGO)?;
-    let photo = InputFile::memory(image_bytes);
-    let checking: bool = user::get_user_info(chat_id.0).await.unwrap();
-
-    if !checking {
-        let _ = user::create_user(chat_id.0).await;
-    }
-
-    let language = match user::get_user_language(chat_id.0).await {
-        Ok(lang) => lang,
-        Err(err) => {
-            error!("❌ Ошибка при получении языка пользователя: {:?}", err);
-            return Ok(());
-        }
-    };
-
-    match language.as_str() {
-        "en" => {
-            bot.send_photo(chat_id, photo)
-                .caption(text::MENU_EN)
-                .parse_mode(ParseMode::Html)
-                .reply_markup(menu::menu(chat_id.0))
-                .await?;
-        }
-        "ru" => {
-            bot.send_photo(chat_id, photo)
-                .caption(text::MENU_RU)
-                .parse_mode(ParseMode::Html)
-                .reply_markup(menu::menu_ru(chat_id.0))
-                .await?;
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
-pub async fn handle_admin(
-    bot: Bot,
-    message: Message,
-    pool: Arc<AppState>,
-) -> Result<(), Error> {
-    let chat_id = message.chat.id;
-    let image_bytes = general_purpose::STANDARD.decode(text::XENORAT_LOGO)?;
-    let photo = InputFile::memory(image_bytes);
-    let checking: bool = user::get_user_info(chat_id.0).await.unwrap();
-
-    if !checking {
-        let _ = user::create_user(chat_id.0).await;
-    }
-
-    let language = match user::get_user_language(chat_id.0).await {
-        Ok(lang) => lang,
-        Err(err) => {
-            error!("❌ Ошибка при получении языка пользователя: {:?}", err);
-            return Ok(());
-        }
-    };
-
-    match language.as_str() {
-        "en" => {
-            bot.send_photo(chat_id, photo)
-                .caption(text::ADMIN_CREATE_VOUCHER)
-                .parse_mode(ParseMode::Html)
-                .reply_markup(admin::admin(chat_id.0))
-                .await?;
-        }
-        "ru" => {
-            bot.send_photo(chat_id, photo)
-                .caption(text::ADMIN_CREATE_VOUCHER)
-                .parse_mode(ParseMode::Html)
-                .reply_markup(admin::admin(chat_id.0))
-                .await?;
-        }
-        _ => {}
-    }
-    Ok(())
-}
+// ─── Commands ─────────────────────────────────────────────────────────────────
 
 pub async fn set_commands(bot: &Bot) -> anyhow::Result<()> {
     let commands = vec![
@@ -177,33 +38,104 @@ pub async fn set_commands(bot: &Bot) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub async fn handle_voucher(bot: Bot, pool: Arc<AppState>, dialogue: MyDialogue, msg: Message) -> HandlerResult {
-    let chat_id = msg.chat.id.0 as i64;
-    let checking: bool = user::get_user_info(chat_id).await.unwrap();
-    if !checking {
-        let _ = user::create_user(chat_id).await;
-    }
-    let language = match user::get_user_language(chat_id).await {
-        Ok(lang) => lang,
-        Err(err) => {
-            error!("❌ Ошибка при получении языка пользователя: {:?}", err);
-            return Ok(());
-        }
+pub async fn handle_start(bot: Bot, msg: Message, state: Arc<AppState>) -> Result<(), Error> {
+    let Some(user) = resolve_message(&msg, &state).await else {
+        return Ok(());
     };
 
-    match language.as_str() {
-        "en" => {
-            bot.send_message(msg.chat.id, "<b>Enter voucher code to continue: 🚀</b>")
-                .parse_mode(ParseMode::Html)
-                .await?;
+    let photo = InputFile::memory(decode_logo()?);
+
+    bot.send_photo(user.chat_id, photo)
+        .caption(text::LANGUAGE)
+        .parse_mode(ParseMode::Html)
+        .reply_markup(menu::choose_language(user.tgid))
+        .await?;
+
+    Ok(())
+}
+
+pub async fn handle_help(bot: Bot, msg: Message, state: Arc<AppState>) -> Result<(), Error> {
+    let Some(user) = resolve_message(&msg, &state).await else {
+        return Ok(());
+    };
+
+    let (caption, markup) = match user.language.as_str() {
+        "ru" => (text::HELP_CMD_RU, menu::help_ru(user.tgid)),
+        _ => (text::HELP_CMD_EN, menu::help(user.tgid)),
+    };
+
+    bot.send_message(user.chat_id, caption)
+        .parse_mode(ParseMode::Html)
+        .reply_markup(markup)
+        .await?;
+
+    Ok(())
+}
+
+pub async fn handle_menu(bot: Bot, msg: Message, state: Arc<AppState>) -> Result<(), Error> {
+    let Some(user) = resolve_message(&msg, &state).await else {
+        return Ok(());
+    };
+
+    let photo = InputFile::memory(decode_logo()?);
+
+    let (caption, markup) = match user.language.as_str() {
+        "ru" => (text::MENU_RU, menu::menu_ru(user.tgid)),
+        _ => (text::MENU_EN, menu::menu(user.tgid)),
+    };
+
+    bot.send_photo(user.chat_id, photo)
+        .caption(caption)
+        .parse_mode(ParseMode::Html)
+        .reply_markup(markup)
+        .await?;
+
+    Ok(())
+}
+
+pub async fn handle_admin(bot: Bot, msg: Message, state: Arc<AppState>) -> Result<(), Error> {
+    let Some(user) = resolve_message(&msg, &state).await else {
+        return Ok(());
+    };
+
+    match user::is_admin(user.tgid, &state.pool).await {
+        Ok(true) => {}
+        Ok(false) => return Ok(()),
+        Err(e) => {
+            error!("❌ Проверка прав, TGID: {}, Ошибка: {}", user.tgid, e);
+            return Ok(());
         }
-        "ru" => {
-            bot.send_message(msg.chat.id, "<b>Введите ваучер для продолжения: 🚀</b>")
-                .parse_mode(ParseMode::Html)
-                .await?;
-        }
-        _ => {}
     }
+
+    let photo = InputFile::memory(decode_logo()?);
+
+    bot.send_photo(user.chat_id, photo)
+        .caption(text::ADMIN_CREATE_VOUCHER)
+        .parse_mode(ParseMode::Html)
+        .reply_markup(admin::admin(user.tgid))
+        .await?;
+
+    Ok(())
+}
+
+pub async fn handle_voucher(
+    bot: Bot,
+    msg: Message,
+    state: Arc<AppState>,
+    dialogue: MyDialogue,
+) -> HandlerResult {
+    let Some(user) = resolve_message(&msg, &state).await else {
+        return Ok(());
+    };
+
+    let prompt = match user.language.as_str() {
+        "ru" => "<b>Введите ваучер для продолжения: 🚀</b>",
+        _ => "<b>Enter voucher code to continue: 🚀</b>",
+    };
+
+    bot.send_message(user.chat_id, prompt)
+        .parse_mode(ParseMode::Html)
+        .await?;
 
     dialogue.update(State::WaitingForVoucher).await?;
     Ok(())
@@ -211,121 +143,83 @@ pub async fn handle_voucher(bot: Bot, pool: Arc<AppState>, dialogue: MyDialogue,
 
 pub async fn receive_voucher(
     bot: Bot,
-    pool: Arc<AppState>,
-    dialogue: runner::MyDialogue,
-    message: Message,
-) -> runner::HandlerResult {
-    let chat_id = message.chat.id;
-    let checking: bool = user::get_user_info(chat_id.0).await.unwrap();
-    if !checking {
-        let _ = user::create_user(chat_id.0).await;
-    }
-    let language = match user::get_user_language(chat_id.0).await {
-        Ok(lang) => lang,
-        Err(err) => {
-            error!("❌ Ошибка при получении языка пользователя: {:?}", err);
+    msg: Message,
+    state: Arc<AppState>,
+    dialogue: MyDialogue,
+) -> HandlerResult {
+    let Some(user) = resolve_message(&msg, &state).await else {
+        dialogue.update(State::Idle).await?;
+        return Ok(());
+    };
+
+    let voucher_code = match msg.text() {
+        Some(t) => t.to_string(),
+        None => {
+            let text = match user.language.as_str() {
+                "ru" => text::INVALID_VOUCHER_RU,
+                _ => text::INVALID_VOUCHER,
+            };
+            bot.send_message(user.chat_id, text).await?;
+            dialogue.update(State::Idle).await?;
             return Ok(());
         }
     };
-    let image_bytes = general_purpose::STANDARD.decode(text::XENORAT_LOGO)?;
-    let photo = InputFile::memory(image_bytes);
 
-    match language.as_str() {
-        "en" => {
-            if let Some(text) = message.text() {
-                match voucher::check_voucher_status(text.to_string()).await {
-                    Ok(Some(false)) => {
-                        let _ = voucher::activate_voucher(message.chat.id.0, text.to_string()).await;
-                        let subscription_time = match user::get_user_subscription_info(chat_id.0)
-                            .await
-                        {
-                            Ok(info) => info,
-                            Err(err) => {
-                                error!("❌ Ошибка при получении информации о подписке: {:?}", err);
-                                return Ok(());
-                            }
-                        };
-                        let datetime: DateTime<Utc> =
-                            DateTime::from_timestamp(subscription_time, 0)
-                                .expect("Invalid timestamp");
-
-                        let formatted_date = datetime.format("%d.%m.%Y").to_string();
-
-                        bot.send_message(
-                            message.chat.id,
-                            text::activate_voucher_en(formatted_date),
-                        )
-                        .await?;
-                        bot.send_photo(chat_id, photo)
-                            .caption(text::HELP_CMD_EN)
-                            .parse_mode(ParseMode::Html)
-                            .reply_markup(menu::help(chat_id.0))
-                            .await?;
-                    }
-                    Ok(Some(true)) => {
-                        bot.send_message(message.chat.id, text::EXPIRED_VOUCHER)
-                            .await?;
-                    }
-                    Ok(None) => {
-                        bot.send_message(message.chat.id, text::INVALID_VOUCHER)
-                            .await?;
-                    }
-                    _ => {}
+    match voucher::check_voucher_status(voucher_code.clone(), &state.pool).await {
+        Ok(Some(false)) => {
+            voucher::activate_voucher(user.tgid, voucher_code.clone(), &state.pool).await?;
+        
+            let formatted_date = match user::get_user_subscription_info(user.tgid, &state.pool).await {
+                Ok(Some(dt)) => dt.format("%d.%m.%Y").to_string(),
+                Ok(None)     => "—".to_string(),
+                Err(e) => {
+                    error!("❌ Получение времени подписки, TGID: {}, Ошибка: {}", user.tgid, e);
+                    dialogue.update(State::Idle).await?;
+                    return Ok(());
                 }
-            } else {
-                bot.send_message(message.chat.id, text::INVALID_VOUCHER)
-                    .await?;
-            }
+            };
+        
+            let photo = InputFile::memory(decode_logo()?);
+        
+            let (success_text, help_caption, help_markup) = match user.language.as_str() {
+                "ru" => (
+                    text::activate_voucher_ru(formatted_date),
+                    text::HELP_CMD_RU,
+                    menu::help_ru(user.tgid),
+                ),
+                _ => (
+                    text::activate_voucher_en(formatted_date),
+                    text::HELP_CMD_EN,
+                    menu::help(user.tgid),
+                ),
+            };
+        
+            bot.send_message(user.chat_id, success_text).await?;
+            bot.send_photo(user.chat_id, photo)
+                .caption(help_caption)
+                .parse_mode(ParseMode::Html)
+                .reply_markup(help_markup)
+                .await?;
         }
-        "ru" => {
-            if let Some(text) = message.text() {
-                match voucher::check_voucher_status(text.to_string()).await {
-                    Ok(Some(false)) => {
-                        let _ = voucher::activate_voucher(message.chat.id.0, text.to_string()).await;
-                        let subscription_time = match user::get_user_subscription_info(chat_id.0)
-                            .await
-                        {
-                            Ok(info) => info,
-                            Err(err) => {
-                                error!("❌ Ошибка при получении информации о подписке: {:?}", err);
-                                return Ok(());
-                            }
-                        };
-                        let datetime: DateTime<Utc> =
-                            DateTime::from_timestamp(subscription_time, 0)
-                                .expect("Invalid timestamp");
-
-                        let formatted_date = datetime.format("%d.%m.%Y").to_string();
-
-                        bot.send_message(
-                            message.chat.id,
-                            text::activate_voucher_ru(formatted_date),
-                        )
-                        .await?;
-                        bot.send_photo(chat_id, photo)
-                            .caption(text::HELP_CMD_RU)
-                            .parse_mode(ParseMode::Html)
-                            .reply_markup(menu::help_ru(chat_id.0))
-                            .await?;
-                    }
-                    Ok(Some(true)) => {
-                        bot.send_message(message.chat.id, text::EXPIRED_VOUCHER_RU)
-                            .await?;
-                    }
-                    Ok(None) => {
-                        bot.send_message(message.chat.id, text::INVALID_VOUCHER_RU)
-                            .await?;
-                    }
-                    _ => {}
-                }
-            } else {
-                bot.send_message(message.chat.id, text::INVALID_VOUCHER_RU)
-                    .await?;
-            }
+        Ok(Some(true)) => {
+            let text = match user.language.as_str() {
+                "ru" => text::EXPIRED_VOUCHER_RU,
+                _ => text::EXPIRED_VOUCHER,
+            };
+            bot.send_message(user.chat_id, text).await?;
         }
-        _ => {}
+        Ok(None) => {
+            let text = match user.language.as_str() {
+                "ru" => text::INVALID_VOUCHER_RU,
+                _ => text::INVALID_VOUCHER,
+            };
+            bot.send_message(user.chat_id, text).await?;
+        }
+        Err(e) => {
+            error!("❌ Проверка ваучера, Код: {}, Ошибка: {}", voucher_code, e);
+        }
     }
 
-    dialogue.update(runner::State::Start).await?;
+    dialogue.update(State::Idle).await?;
     Ok(())
 }

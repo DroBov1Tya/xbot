@@ -305,7 +305,6 @@ pub fn pay_with_ton_ru(
     InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3], vec![btn4, btn5]])
 }
 
-
 pub fn cryptopay_en(_tgid: i64, link: &str) -> InlineKeyboardMarkup {
     let btn1 = InlineKeyboardButton::url("💸 Pay", Url::parse(link).unwrap());
     let btn2 = InlineKeyboardButton::callback("🔙 Back", format!("pay_with_crypto"));

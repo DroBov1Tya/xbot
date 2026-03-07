@@ -1,11 +1,11 @@
 use anyhow::Error;
 
+mod app;
 mod config;
 mod constants;
-mod app;
 
 #[tokio::main]
-async fn main() -> Result<(), Error>{
+async fn main() -> Result<(), Error> {
     config::init_logger();
 
     // tokio::spawn(async {
@@ -20,6 +20,6 @@ async fn main() -> Result<(), Error>{
 
     let application = app::Application::build().await?;
     let _start_app = application.run().await?;
-    
+
     Ok(())
 }

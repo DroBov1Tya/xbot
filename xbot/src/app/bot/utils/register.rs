@@ -1,0 +1,97 @@
+use anyhow::Result;
+use std::sync::Arc;
+use teloxide::prelude::*;
+use teloxide::types::{CallbackQuery, ChatId, Message, MessageId};
+use tracing::error;
+
+use crate::app::bot::runner::AppState;
+use crate::app::service::user;
+
+#[derive(Debug, Clone)]
+pub struct TelegramUser {
+    pub tgid: i64,
+    pub chat_id: ChatId,
+    pub username: Option<String>,
+    pub full_name: String,
+    pub language: String,
+}
+
+pub struct CallbackContext {
+    pub user: TelegramUser,
+    pub message_id: MessageId,
+}
+
+pub async fn resolve_callback(
+    query: &CallbackQuery,
+    state: &Arc<AppState>,
+) -> Option<CallbackContext> {
+    let msg = query.message.as_ref()?;
+    let chat_id = msg.chat().id;
+    let message_id = msg.id();
+
+    let tgid = chat_id.0;
+
+    let from = &query.from;
+    let username = from.username.clone();
+    let full_name = format!(
+        "{} {}",
+        from.first_name,
+        from.last_name.as_deref().unwrap_or("")
+    )
+    .trim()
+    .to_string();
+
+    let user = ensure_and_load(tgid, username, full_name, state).await?;
+
+    Some(CallbackContext { user, message_id })
+}
+
+pub async fn resolve_message(msg: &Message, state: &Arc<AppState>) -> Option<TelegramUser> {
+    let from = msg.from.as_ref()?;
+
+    let tgid = from.id.0 as i64;
+    let username = from.username.clone();
+    let full_name = format!(
+        "{} {}",
+        from.first_name,
+        from.last_name.as_deref().unwrap_or("")
+    )
+    .trim()
+    .to_string();
+
+    ensure_and_load(tgid, username, full_name, state).await
+}
+
+async fn ensure_and_load(
+    tgid: i64,
+    username: Option<String>,
+    full_name: String,
+    state: &Arc<AppState>,
+) -> Option<TelegramUser> {
+    let mut user = TelegramUser {
+        tgid,
+        chat_id: ChatId(tgid),
+        username,
+        full_name,
+        language: "en".to_string(),
+    };
+
+    match user::get_user_info(tgid, &state.pool).await {
+        Ok(false) | Err(_) => {
+            if let Err(e) = user::user_create(&user, &state.pool).await {
+                error!("❌ Создание пользователя, TGID: {}, Ошибка: {}", tgid, e);
+            }
+        }
+        Ok(true) => {}
+    }
+
+    user.language = match user::get_user_language(tgid, &state.pool).await {
+        Ok(lang) => lang,
+        Err(e) => {
+            error!("❌ Получение языка, TGID: {}, Ошибка: {}", tgid, e);
+            return None;
+        }
+    };
+
+    Some(user)
+}

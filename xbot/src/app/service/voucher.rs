@@ -1,76 +1,88 @@
-use base64::{engine::general_purpose, Engine};
-use image::Luma;
-use monero_rpc::WalletClient;
-use qrcode::QrCode;
-use std::{
-    collections::HashMap,
-    error::Error,
-    io::Cursor,
-    time::{SystemTime, UNIX_EPOCH},
-};
-use tracing::{error, info, warn};
+// service/voucher.rs
 
-use crate::constants;
+use std::sync::Arc;
 
+use anyhow::{Context, Result, anyhow};
+use rand::SeedableRng;
+use rand::rngs::StdRng;
+use rand::seq::IndexedRandom;
+use sqlx::PgPool;
+use tokio::sync::Mutex;
+use tracing::info;
 
-pub async fn create_voucher(duration: String) -> Result<String, Box<dyn Error + Send + Sync>> {
-    let pg_conn = database::DatabaseConnector::new().await?;
-    let voucher_code = inbound_generator::voucher_generator()
-        .await
-        .unwrap_or_else(|_| "error_code".to_string());
+use crate::app::database::voucher;
 
-    let time = match duration.as_str() {
-        "oneday" => 86_400,
-        "week" => 604_800,
-        "month" => 2_592_000,
-        "six" => 15_552_000,
-        "year" => 31_536_000,
-        _ => {
-            return Err("❌ Invalid duration passed".into());
-        }
+// ─── Generators ───────────────────────────────────────────────────────────────
+
+async fn string_generator(type_: &str, length: usize, rng: Arc<Mutex<StdRng>>) -> Option<String> {
+    if length == 0 { return None; }
+
+    let charset = match type_ {
+        "letter"    => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        "letdigest" => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+        _           => return None,
     };
 
-    let _ = database::create_voucher(voucher_code.clone(), time, pg_conn.get_conn()).await;
-    Ok(voucher_code)
+    let mut rng    = rng.lock().await;
+    let charset: Vec<char> = charset.chars().collect();
+    let result: String     = (0..length)
+        .map(|_| *charset.choose(&mut *rng).unwrap())
+        .collect();
+
+    Some(result)
 }
 
-pub async fn check_voucher_status(
-    voucher_code: String,
-) -> Result<Option<bool>, Box<dyn Error + Send + Sync>> {
-    let pg_conn = database::DatabaseConnector::new().await?;
+async fn voucher_generator() -> Result<String> {
+    let rng = Arc::new(Mutex::new(StdRng::from_rng(&mut rand::rng())));
 
-    let result = database::check_voucher_status(voucher_code, pg_conn.get_conn())
+    string_generator("letdigest", 10, rng)
         .await
-        .unwrap();
-    Ok(result)
+        .ok_or_else(|| anyhow!("❌ Генерация кода ваучера провалилась"))
 }
 
-pub async fn activate_voucher(
-    tgid: i64,
-    voucher_code: String,
-) -> Result<(), Box<dyn Error + Send + Sync>> {
-    let pg_conn = database::DatabaseConnector::new().await?;
-    let crypt_id = security::encrypt_tgid(tgid).expect("take crypt id error");
-    let current_time = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("Time went backwards")
-        .as_secs() as i64;
-    let current_sub_time = database::get_user_subscription(crypt_id.clone(), pg_conn.get_conn())
-        .await
-        .unwrap_or(current_time);
-    let voucher_time = database::get_voucher_duration(voucher_code.clone(), pg_conn.get_conn())
-        .await
-        .unwrap_or(0);
+// ─── Voucher Service ──────────────────────────────────────────────────────────
 
-    if current_sub_time < current_time {
-        let duration = current_time + voucher_time;
-        let _ = database::activate_voucher(crypt_id, duration, pg_conn.get_conn()).await;
-        let _ = database::deactivate_voucher(voucher_code.clone(), pg_conn.get_conn()).await;
-    } else if current_sub_time > current_time {
-        let duration = current_sub_time + voucher_time;
-        let _ = database::activate_voucher(crypt_id, duration, pg_conn.get_conn()).await;
-        let _ = database::deactivate_voucher(voucher_code.clone(), pg_conn.get_conn()).await;
-    }
+pub async fn create_voucher(duration: String, pool: &PgPool) -> Result<String> {
+    let code = voucher_generator()
+        .await
+        .context("❌ Действие: Генерация кода ваучера")?;
 
+    // ↓ дни вместо секунд — новая схема хранит value в днях
+    let days: i32 = match duration.as_str() {
+        "oneday" => 1,
+        "week"   => 7,
+        "month"  => 30,
+        "six"    => 180,
+        "year"   => 365,
+        other    => return Err(anyhow!(
+            "❌ Неизвестная длительность ваучера: {}",
+            other
+        )),
+    };
+
+    voucher::create_voucher(code.clone(), days, pool)
+        .await
+        .with_context(|| format!("❌ Сохранение ваучера в БД, Код: {}", code))?;
+
+    info!("✅ Ваучер создан, Код: {}, Дней: {}", code, days);
+    Ok(code)
+}
+
+pub async fn check_voucher_status(voucher_code: String, pool: &PgPool) -> Result<Option<bool>> {
+    voucher::check_voucher_status(voucher_code.clone(), pool)
+        .await
+        .with_context(|| format!("❌ Проверка статуса ваучера, Код: {}", voucher_code))
+}
+
+pub async fn activate_voucher(tg_id: i64, voucher_code: String, pool: &PgPool) -> Result<()> {
+    // ↓ вся логика продления подписки и инкремент used_count — внутри database::voucher
+    voucher::activate_voucher(tg_id, &voucher_code, pool)
+        .await
+        .with_context(|| format!(
+            "❌ Активация ваучера, TGID: {}, Код: {}",
+            tg_id, voucher_code
+        ))?;
+
+    info!("✅ Ваучер активирован, TGID: {}, Код: {}", tg_id, voucher_code);
     Ok(())
 }

@@ -1,4 +1,4 @@
-use anyhow::{Result, Context};
+use anyhow::{Context, Result};
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use tracing::info;
 

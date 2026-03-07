@@ -1,17 +1,18 @@
+use anyhow::{Context, Error, Result};
 use database::postgtes::init_new;
-use std::sync::Arc;
-use tracing::info;
-use tokio::sync::broadcast;
 use sqlx::postgres::PgPool;
-use anyhow::{Result, Context, Error};
+use std::sync::Arc;
+use tokio::sync::broadcast;
+use tracing::info;
 
-pub mod service;
 pub mod bot;
-pub mod checker;
 pub mod database;
 pub mod gateway;
+pub mod service;
+pub mod workers;
 
 use super::constants;
+use workers::crypto_rates;
 
 pub enum ShutdownMessage {
     Countdown { seconds_left: u32 },
@@ -20,7 +21,7 @@ pub enum ShutdownMessage {
 
 pub struct Application {
     shutdown_tx: broadcast::Sender<()>,
-    pg_conn: Arc<PgPool>
+    pg_conn: Arc<PgPool>,
 }
 
 impl Application {
@@ -30,14 +31,21 @@ impl Application {
 
         let (shutdown_tx, _) = broadcast::channel(1);
 
-        Ok(Self { shutdown_tx, pg_conn })
+        Ok(Self {
+            shutdown_tx,
+            pg_conn,
+        })
     }
 
     pub async fn run(self) -> Result<(), Error> {
-        info!("🚀 Starting bot...");
-        
-        bot::runner::start_bot(constants::BOT_TOKEN.to_string(), self.pg_conn).await;
-        
+        info!("🚀 Starting bots...");
+
+        // Workers
+        tokio::spawn(crypto_rates::run(self.pg_conn.clone()));
+
+        // Bots
+        bot::runner::start_bot(constants::BOT_TOKEN.to_string(), self.pg_conn.clone()).await;
+
         Ok(())
     }
 }
