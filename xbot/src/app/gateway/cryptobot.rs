@@ -22,27 +22,47 @@ pub struct Invoice {
 
 pub async fn create_invoice(asset: String, amount: String, description: String) -> Result<Invoice> {
     let client = Client::new();
-    let url = format!("{}/api/createInvoice", constants::CRYPTOBOT_URL).to_string();
+    let url = format!("{}/api/createInvoice", constants::CRYPTOBOT_URL);
 
-    let mut params = HashMap::new();
-    params.insert("asset", asset);
-    params.insert("amount", amount);
-    params.insert("description", description);
-    params.insert("expires_in", "300".to_string());
+    let payload = serde_json::json!({
+        "asset":       asset,
+        "amount":      amount,
+        "description": description,
+        "expires_in":  300,
+    });
 
-    let json: Value = client
-        .post(url)
-        .header("Content-Type", "application/json")
+    let resp = client
+        .post(&url)
         .header("Crypto-Pay-API-Token", constants::CRYPTOBOT_TOKEN)
-        .query(&params)
+        .json(&payload)
         .send()
-        .await?
-        .json()
         .await?;
+
+    let status = resp.status();
+    let body = resp.text().await?;
+
+    tracing::debug!("CryptoBot response: status={}, body={}", status, body);
+
+    let json: Value = serde_json::from_str(&body)
+        .map_err(|e| anyhow!("Failed to parse CryptoBot response: {}\nBody: {}", e, body))?;
+
+    let ok = json.get("ok").and_then(Value::as_bool).unwrap_or(false);
+    if !ok {
+        let error_msg = json
+            .get("error")
+            .and_then(|e| e.get("name"))
+            .and_then(Value::as_str)
+            .unwrap_or("unknown error");
+        return Err(anyhow!(
+            "CryptoBot API error (HTTP {}): {}",
+            status,
+            error_msg
+        ));
+    }
 
     let result = json
         .get("result")
-        .ok_or_else(|| anyhow!("Missing 'result' in CryptoBot response: {:?}", json))?;
+        .ok_or_else(|| anyhow!("Missing 'result' in CryptoBot response: {}", body))?;
 
     Ok(Invoice {
         invoice_id: extract_str(result, "invoice_id"),
@@ -60,7 +80,7 @@ pub async fn create_invoice(asset: String, amount: String, description: String) 
 
 pub async fn get_invoice_status(invoice_id: &str) -> Result<String> {
     let client = Client::new();
-    let url = "https://pay.crypt.bot/api/getInvoices";
+    let url = format!("{}/api/getInvoices", constants::CRYPTOBOT_URL);
 
     let json: Value = client
         .get(url)
@@ -81,9 +101,10 @@ pub async fn get_invoice_status(invoice_id: &str) -> Result<String> {
 }
 
 fn extract_str(value: &Value, key: &str) -> String {
-    value
-        .get(key)
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string()
+    match value.get(key) {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Number(n)) => n.to_string(),
+        Some(v)                => v.to_string().trim_matches('"').to_string(),
+        None                   => String::new(),
+    }
 }

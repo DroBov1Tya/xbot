@@ -9,21 +9,21 @@ use tracing::error;
 
 use crate::app::bot::handlers::buttons::admin;
 use crate::app::bot::runner::AppState;
-use crate::app::bot::utils::register::resolve_callback;
-use crate::app::bot::utils::text;
+use crate::app::bot::utils::{register::resolve_callback, text};
 use crate::app::service::{user, voucher};
 
 // ─── Admin Guard ──────────────────────────────────────────────────────────────
 
 macro_rules! admin_ctx {
     ($query:expr, $state:expr) => {{
-        let Some(ctx) = resolve_callback($query, $state).await else { return Ok(()); };
-
+        let Some(ctx) = resolve_callback($query, $state).await else {
+            return Ok(());
+        };
         match user::is_admin(ctx.user.tgid, &$state.pool).await {
-            Ok(true)  => ctx,
+            Ok(true) => ctx,
             Ok(false) => return Ok(()),
             Err(e) => {
-                error!("❌ Проверка прав, TGID: {}, Ошибка: {}", ctx.user.tgid, e);
+                error!("admin_guard tg_id={} err={}", ctx.user.tgid, e);
                 return Ok(());
             }
         }
@@ -32,7 +32,20 @@ macro_rules! admin_ctx {
 
 // ─── Handlers ─────────────────────────────────────────────────────────────────
 
-pub async fn voucher_menu(
+pub async fn menu(bot: Bot, query: CallbackQuery, state: Arc<AppState>) -> Result<(), Error> {
+    let ctx = admin_ctx!(&query, &state);
+
+    bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
+        .caption(text::admin_menu())
+        .parse_mode(ParseMode::Html)
+        .reply_markup(admin::admin_menu())
+        .await?;
+
+    bot.answer_callback_query(query.id).await?;
+    Ok(())
+}
+
+pub async fn voucher_duration(
     bot: Bot,
     query: CallbackQuery,
     state: Arc<AppState>,
@@ -40,9 +53,9 @@ pub async fn voucher_menu(
     let ctx = admin_ctx!(&query, &state);
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
-        .caption(text::ADMIN_CREATE_VOUCHER)
+        .caption(text::admin_create_voucher())
         .parse_mode(ParseMode::Html)
-        .reply_markup(admin::admin_create_voucher(ctx.user.tgid))
+        .reply_markup(admin::admin_voucher_duration())
         .await?;
 
     bot.answer_callback_query(query.id).await?;
@@ -53,32 +66,28 @@ pub async fn create_voucher(
     bot: Bot,
     query: CallbackQuery,
     state: Arc<AppState>,
-    duration: String,
+    days: &str, // "1" | "7" | "30" | "180" | "365"
 ) -> Result<(), Error> {
     let ctx = admin_ctx!(&query, &state);
 
-    let label = match duration.as_str() {
-        "oneday" => "1 Day",
-        "week" => "1 Week",
-        "month" => "1 Month",
-        "six" => "6 Months",
-        "year" => "1 Year",
-        other => return Err(anyhow::anyhow!("❌ Неизвестная длительность: {}", other)),
+    let duration_days: i32 = match days.parse() {
+        Ok(d) => d,
+        Err(_) => {
+            error!("create_voucher invalid days={}", days);
+            return Ok(());
+        }
     };
 
-    let voucher_code = voucher::create_voucher(duration, &state.pool)
+    let code = voucher::create_voucher(duration_days, &state.pool)
         .await
         .map_err(|e| {
-            error!(
-                "❌ Создание ваучера, TGID: {}, Ошибка: {}",
-                ctx.user.tgid, e
-            );
+            error!("create_voucher tg_id={} err={}", ctx.user.tgid, e);
             e
         })?;
 
     bot.send_message(
         ctx.user.chat_id,
-        text::voucher_text(label.to_string(), voucher_code),
+        text::voucher_created(&code, duration_days),
     )
     .parse_mode(ParseMode::Html)
     .await?;

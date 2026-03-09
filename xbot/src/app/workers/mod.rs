@@ -1,2 +1,2 @@
 pub mod crypto_rates;
-pub mod requests;
+pub mod cryptobot_invoices;

@@ -1,4 +1,3 @@
--- Тарифные планы (то что ты показываешь юзеру в магазине)
 CREATE TABLE plans (
     id              SERIAL PRIMARY KEY,
     name            TEXT NOT NULL,           -- "1 месяц / 100GB"
@@ -14,9 +13,10 @@ CREATE TABLE users (
     tg_id           BIGINT NOT NULL UNIQUE,
     username        TEXT,
     full_name       TEXT,
-    lang            TEXT NOT NULL DEFAULT 'ru',
+    lang            TEXT NOT NULL DEFAULT 'en',
     is_banned       BOOLEAN NOT NULL DEFAULT false,
     is_admin        BOOLEAN NOT NULL DEFAULT false,
+    trial_used      BOOLEAN NOT NULL DEFAULT false,
     referrer_id     BIGINT REFERENCES users(id),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -24,7 +24,7 @@ CREATE TABLE users (
 -- Подписки (связка юзер <-> панель Remnawave)
 CREATE TABLE subscriptions (
     id                  BIGSERIAL PRIMARY KEY,
-    user_id             BIGINT NOT NULL REFERENCES users(id),
+    user_id          BIGINT NOT NULL  UNIQUE REFERENCES users(id),
     plan_id             INT REFERENCES plans(id),
     rw_username         TEXT NOT NULL UNIQUE, -- логин в Remnawave (tg_12345_abc)
     rw_uuid             UUID,                 -- UUID клиента в панели
@@ -53,7 +53,7 @@ CREATE TABLE vouchers (
     id              SERIAL PRIMARY KEY,
     code            TEXT NOT NULL UNIQUE,
     discount_type   TEXT NOT NULL,              -- 'days' | 'percent' | 'balance'
-    value           DECIMAL(10,2) NOT NULL,     -- кол-во дней или % скидки
+    value           INT NOT NULL,     -- кол-во дней или % скидки
     max_uses        INT NOT NULL DEFAULT 1,
     used_count      INT NOT NULL DEFAULT 0,
     expires_at      TIMESTAMPTZ,
@@ -66,7 +66,7 @@ CREATE TABLE voucher_uses (
     voucher_id  INT NOT NULL REFERENCES vouchers(id),
     user_id     BIGINT NOT NULL REFERENCES users(id),
     used_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE(voucher_id, user_id)    -- один юзер не может юзать один ваучер дважды
+    UNIQUE(voucher_id, user_id) 
 );
 
 CREATE TABLE crypto_rates (
@@ -75,6 +75,22 @@ CREATE TABLE crypto_rates (
     usd_price  FLOAT NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE tg_bots (
+    id         SERIAL PRIMARY KEY,
+    bot_name    TEXT,
+    bot_token   TEXT,
+    is_banned   BOOLEAN
+);
+
+INSERT INTO plans (name, duration_days, traffic_bytes, price, is_active)
+VALUES
+    ('1 месяц / 100GB',   30,  100::BIGINT  * 1024 * 1024 * 1024,  5.00, true),
+    ('3 месяца / 300GB',  90,  300::BIGINT  * 1024 * 1024 * 1024, 13.50, true),
+    ('6 месяцев / 600GB', 180, 600::BIGINT  * 1024 * 1024 * 1024, 24.00, true),
+    ('12 месяцев / 1TB',  365, 1024::BIGINT * 1024 * 1024 * 1024, 42.00, true);
+
+
 
 -- Индексы для быстрого поиска
 CREATE INDEX idx_users_tg_id ON users(tg_id);

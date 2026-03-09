@@ -18,7 +18,10 @@ pub async fn run(pool: Arc<PgPool>) {
         match binance::fetch_all_prices().await {
             Ok(prices) => {
                 rates::upsert_rates(&prices, &pool).await;
-                info!("✅ Синхронизация цен криптовалют с Binance успешно завершена ({} активов)", prices.len());
+                info!(
+                    "✅ Синхронизация цен криптовалют с Binance успешно завершена ({} активов)",
+                    prices.len()
+                );
             }
             Err(e) => error!("❌ Failed to fetch rates from Binance: {}", e),
         }

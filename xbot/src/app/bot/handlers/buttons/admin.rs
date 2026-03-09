@@ -1,23 +1,27 @@
-use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup};
+use teloxide::types::{InlineKeyboardButton as Btn, InlineKeyboardMarkup};
 
-pub fn admin(_tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("🎫 Создать ваучер", format!("admin_voucher_menu"));
-    let btn2 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
-    let btn3 = InlineKeyboardButton::callback("❌ Delete", format!("delete"));
-    InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3]])
+pub fn admin_menu() -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![
+        vec![Btn::callback("🎫 Создать ваучер", "admin_voucher_create")],
+        vec![Btn::callback("📊 Статистика", "admin_stats")],
+        vec![
+            Btn::callback("🏠 Меню", "back_to_menu"),
+            Btn::callback("❌ Удалить", "delete"),
+        ],
+    ])
 }
 
-pub fn admin_create_voucher(_tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("🧖 1 Day", format!("admin_create_voucher oneday"));
-    let btn2 = InlineKeyboardButton::callback("📅 1 Week", format!("admin_create_voucher week"));
-    let btn3 = InlineKeyboardButton::callback("⏳ 1 Month", format!("admin_create_voucher month"));
-    let btn4 = InlineKeyboardButton::callback("🕰️ 6 Months", format!("admin_create_voucher six"));
-    let btn5 = InlineKeyboardButton::callback("🌍 1 Year", format!("admin_create_voucher year"));
-    let btn6 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
+pub fn admin_voucher_duration() -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
-        vec![btn1, btn2],
-        vec![btn3, btn4],
-        vec![btn5],
-        vec![btn6],
+        vec![
+            Btn::callback("🧖 1 день", "admin_voucher_new 1"),
+            Btn::callback("📅 1 неделя", "admin_voucher_new 7"),
+        ],
+        vec![
+            Btn::callback("⏳ 1 месяц", "admin_voucher_new 30"),
+            Btn::callback("🕰 6 месяцев", "admin_voucher_new 180"),
+        ],
+        vec![Btn::callback("🌍 1 год", "admin_voucher_new 365")],
+        vec![Btn::callback("🔙 Назад", "admin_menu")],
     ])
 }

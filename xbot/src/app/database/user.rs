@@ -1,7 +1,31 @@
 use anyhow::{Error, Result};
+use chrono::{DateTime, Utc};
 use sqlx::Row;
 use sqlx::postgres::PgPool;
 use tracing::{error, info, warn};
+use uuid::Uuid;
+
+#[derive(Debug)]
+pub struct User {
+    pub id: i64,
+    pub tg_id: i64,
+    pub username: Option<String>,
+    pub lang: String,
+    pub trial_used: bool,
+    pub is_banned: bool,
+    pub is_admin: bool,
+}
+
+#[derive(Debug)]
+pub struct Subscription {
+    pub id: i64,
+    pub user_id: i64,
+    pub plan_id: Option<i32>,
+    pub rw_username: String,
+    pub rw_uuid: Option<Uuid>,
+    pub status: String,
+    pub expires_at: Option<DateTime<Utc>>,
+}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -101,7 +125,10 @@ pub async fn is_admin(tg_id: i64, pool: &PgPool) -> Result<bool> {
         })
 }
 
-pub async fn get_user_subscription_info(tg_id: i64, pool: &PgPool) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
+pub async fn get_user_subscription_info(
+    tg_id: i64,
+    pool: &PgPool,
+) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
     let sql = r#"
         SELECT s.expires_at
         FROM subscriptions s
@@ -115,7 +142,7 @@ pub async fn get_user_subscription_info(tg_id: i64, pool: &PgPool) -> Result<Opt
 
     sqlx::query(sql)
         .bind(tg_id)
-        .fetch_optional(pool)   // ↓ не падаем если строки нет
+        .fetch_optional(pool) // ↓ не падаем если строки нет
         .await
         .map(|row| row.and_then(|r| r.get("expires_at")))
         .map_err(|e| {
@@ -172,5 +199,191 @@ pub async fn get_user_language(tg_id: i64, pool: &PgPool) -> Result<String> {
                 tg_id
             );
             Ok(lang)
+        })
+}
+
+pub async fn get_trial_used(tg_id: i64, pool: &PgPool) -> Result<bool> {
+    let sql = r#"
+        SELECT trial_used FROM users WHERE tg_id = $1
+    "#;
+
+    sqlx::query_scalar(sql)
+        .bind(tg_id)
+        .fetch_one(pool)
+        .await
+        .map_err(|e| {
+            error!(
+                "❌ Действие: Получение trial_used, Результат: Провал, tg_id: {}, Ошибка: {}",
+                tg_id, e
+            );
+            Error::new(e)
+        })
+}
+
+pub async fn set_trial_used(tg_id: i64, pool: &PgPool) -> Result<()> {
+    let sql = r#"
+        UPDATE users SET trial_used = true WHERE tg_id = $1
+    "#;
+
+    sqlx::query(sql)
+        .bind(tg_id)
+        .execute(pool)
+        .await
+        .map(|_| {
+            info!(
+                "✅ Действие: Активация триала, Результат: Успешно, tg_id: {}",
+                tg_id
+            );
+        })
+        .map_err(|e| {
+            error!(
+                "❌ Действие: Активация триала, Результат: Провал, tg_id: {}, Ошибка: {}",
+                tg_id, e
+            );
+            Error::new(e)
+        })
+}
+
+// ─── Subscriptions ────────────────────────────────────────────────────────────
+
+pub async fn upsert_subscription(
+    tg_id: i64,
+    rw_uuid: &str, // ← было Uuid
+    rw_username: &str,
+    plan_id: Option<i32>,
+    expires_at: DateTime<Utc>,
+    pool: &PgPool,
+) -> Result<()> {
+    let sql = r#"
+        INSERT INTO subscriptions
+            (user_id, plan_id, rw_username, rw_uuid, status, expires_at)
+        VALUES (
+            (SELECT id FROM users WHERE tg_id = $1),
+            $2, $3, $4::uuid, 'active', $5
+        )
+        ON CONFLICT (user_id) DO UPDATE
+            SET plan_id         = EXCLUDED.plan_id,
+                rw_uuid         = EXCLUDED.rw_uuid,
+                status          = 'active',
+                expires_at      = EXCLUDED.expires_at,
+                notified_expiry = false
+    "#;
+
+    sqlx::query(sql)
+        .bind(tg_id)
+        .bind(plan_id)
+        .bind(rw_username)
+        .bind(rw_uuid)      // &str → ::uuid cast в SQL
+        .bind(expires_at)
+        .execute(pool)
+        .await
+        .map(|_| {
+            info!(
+                "✅ Действие: Upsert подписки, Результат: Успешно, tg_id: {}, rw_username: {}, expires_at: {}",
+                tg_id, rw_username, expires_at.format("%d.%m.%Y")
+            );
+        })
+        .map_err(|e| {
+            error!(
+                "❌ Действие: Upsert подписки, Результат: Провал, tg_id: {}, Ошибка: {}",
+                tg_id, e
+            );
+            Error::new(e)
+        })
+}
+
+pub async fn get_subscription_rw_uuid(tg_id: i64, pool: &PgPool) -> Result<Option<Uuid>> {
+    let sql = r#"
+        SELECT s.rw_uuid
+        FROM subscriptions s
+        JOIN users u ON u.id = s.user_id
+        WHERE u.tg_id = $1
+    "#;
+
+    sqlx::query_scalar(sql)
+        .bind(tg_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| {
+            error!(
+                "❌ Действие: Получение rw_uuid, Результат: Провал, tg_id: {}, Ошибка: {}",
+                tg_id, e
+            );
+            Error::new(e)
+        })
+}
+
+pub async fn set_subscription_status(tg_id: i64, status: &str, pool: &PgPool) -> Result<()> {
+    let sql = r#"
+        UPDATE subscriptions
+        SET status = $1
+        WHERE user_id = (SELECT id FROM users WHERE tg_id = $2)
+    "#;
+
+    sqlx::query(sql)
+        .bind(status)
+        .bind(tg_id)
+        .execute(pool)
+        .await
+        .map(|_| {
+            info!(
+                "✅ Действие: Смена статуса подписки, Результат: Успешно, tg_id: {}, Статус: {}",
+                tg_id, status
+            );
+        })
+        .map_err(|e| {
+            error!(
+                "❌ Действие: Смена статуса подписки, Результат: Провал, tg_id: {}, Ошибка: {}",
+                tg_id, e
+            );
+            Error::new(e)
+        })
+}
+
+pub async fn mark_expiry_notified(tg_id: i64, pool: &PgPool) -> Result<()> {
+    let sql = r#"
+        UPDATE subscriptions
+        SET notified_expiry = true
+        WHERE user_id = (SELECT id FROM users WHERE tg_id = $1)
+    "#;
+
+    sqlx::query(sql)
+        .bind(tg_id)
+        .execute(pool)
+        .await
+        .map(|_| {
+            info!(
+                "✅ Действие: Пометка уведомления об истечении, Результат: Успешно, tg_id: {}",
+                tg_id
+            );
+        })
+        .map_err(|e| {
+            error!(
+                "❌ Действие: Пометка уведомления об истечении, Результат: Провал, tg_id: {}, Ошибка: {}",
+                tg_id, e
+            );
+            Error::new(e)
+        })
+}
+
+pub async fn get_subscription_sub_url(tg_id: i64, pool: &PgPool) -> Result<Option<String>> {
+    let sql = r#"
+        SELECT s.subscription_url
+        FROM subscriptions s
+        JOIN users u ON u.id = s.user_id
+        WHERE u.tg_id = $1
+          AND s.status = 'active'
+    "#;
+
+    sqlx::query_scalar(sql)
+        .bind(tg_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| {
+            error!(
+                "❌ Действие: Получение subscription_url, Результат: Провал, tg_id: {}, Ошибка: {}",
+                tg_id, e
+            );
+            Error::new(e)
         })
 }

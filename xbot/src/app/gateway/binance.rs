@@ -9,25 +9,25 @@ use tracing::{info, warn};
 #[derive(Deserialize)]
 struct TickerPrice {
     symbol: String,
-    price:  String,
+    price: String,
 }
 
 const TRACKED_PAIRS: &[(&str, &str)] = &[
-    ("BTC",  "BTCUSDT"),
-    ("ETH",  "ETHUSDT"),
-    ("LTC",  "LTCUSDT"),
-    ("TON",  "TONUSDT"),
-    ("BNB",  "BNBUSDT"),
-    ("SOL",  "SOLUSDT"),
-    ("XRP",  "XRPUSDT"),
+    ("BTC", "BTCUSDT"),
+    ("ETH", "ETHUSDT"),
+    ("LTC", "LTCUSDT"),
+    ("TON", "TONUSDT"),
+    ("BNB", "BNBUSDT"),
+    ("SOL", "SOLUSDT"),
+    ("XRP", "XRPUSDT"),
     ("DOGE", "DOGEUSDT"),
-    ("ADA",  "ADAUSDT"),
-    ("TRX",  "TRXUSDT"),
+    ("ADA", "ADAUSDT"),
+    ("TRX", "TRXUSDT"),
     ("AVAX", "AVAXUSDT"),
-    ("DOT",  "DOTUSDT"),
+    ("DOT", "DOTUSDT"),
     ("LINK", "LINKUSDT"),
-    ("UNI",  "UNIUSDT"),
-    ("XMR",  "XMRUSDT"),
+    ("UNI", "UNIUSDT"),
+    ("XMR", "XMRUSDT"),
 ];
 
 pub async fn fetch_all_prices() -> Result<HashMap<String, f64>> {
@@ -35,7 +35,7 @@ pub async fn fetch_all_prices() -> Result<HashMap<String, f64>> {
     let url = "https://api.binance.com/api/v3/ticker/price";
 
     let client = Client::new();
-    let resp   = client.get(url).send().await?;
+    let resp = client.get(url).send().await?;
     let status = resp.status();
 
     if !status.is_success() {
@@ -57,8 +57,12 @@ pub async fn fetch_all_prices() -> Result<HashMap<String, f64>> {
 
     for (ticker, pair) in TRACKED_PAIRS {
         match lookup.get(pair) {
-            Some(&price) => { prices.insert(ticker.to_string(), price); }
-            None         => { warn!("⚠️ Pair {} not found in Binance response", pair); }
+            Some(&price) => {
+                prices.insert(ticker.to_string(), price);
+            }
+            None => {
+                warn!("⚠️ Pair {} not found in Binance response", pair);
+            }
         }
     }
 

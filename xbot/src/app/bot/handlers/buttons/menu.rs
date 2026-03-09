@@ -1,109 +1,103 @@
-use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup};
+use teloxide::types::{InlineKeyboardButton as Btn, InlineKeyboardMarkup};
 use url::Url;
 
-pub fn menu(__tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("🏴‍☠️ Create constants", format!("constants_menu"));
-    let btn2 = InlineKeyboardButton::callback("👤 Account", format!("account_menu"));
-    let btn3 = InlineKeyboardButton::callback("📋 Learn more", format!("learn_more"));
-    let btn4 = InlineKeyboardButton::callback("⚠️ Help", format!("help"));
-
-    InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3, btn4]])
+macro_rules! cb {
+    ($label:expr, $data:expr) => {
+        Btn::callback($label, $data)
+    };
 }
 
-pub fn menu_ru(_tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("🏴‍☠️ Создать конфиг", format!("constants_menu"));
-    let btn2 = InlineKeyboardButton::callback("👤 Аккаунт", format!("account_menu"));
-    let btn3 = InlineKeyboardButton::callback("📋 Узнать больше", format!("learn_more"));
-    let btn4 = InlineKeyboardButton::callback("⚠️ Помощь", format!("help"));
-
-    InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2], vec![btn3, btn4]])
+fn t<'a>(lang: &str, ru: &'a str, en: &'a str) -> &'a str {
+    if lang == "ru" { ru } else { en }
 }
 
-pub fn account_menu(_tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("💳 Pay subscription", format!("top_up_balance"));
-    let btn2 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
+// ─── Главное меню ─────────────────────────────────────────────────────────────
 
-    InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2]])
-}
-
-pub fn account_menu_ru(_tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("💳 Оплатить подписку", format!("top_up_balance"));
-    let btn2 = InlineKeyboardButton::callback("🏠 Меню", format!("back_to_menu"));
-
-    InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2]])
-}
-
-pub fn help(_tgid: i64) -> InlineKeyboardMarkup {
-    let telegraph_links = [
-        (
-            "android",
-            "https://telegra.ph/VPN-constantsuration-Guide-for-Android-04-01",
-        ),
-        (
-            "ios",
-            "https://telegra.ph/iOS-VPN-constantsuration-Guide-04-01",
-        ),
-        (
-            "pc",
-            "https://telegra.ph/Guide-to-Setting-Up-a-VPN-on-PC-04-01",
-        ),
+pub fn main_menu(lang: &str, trial_used: bool) -> InlineKeyboardMarkup {
+    let mut rows: Vec<Vec<Btn>> = vec![
+        vec![cb!(
+            t(lang, "🛡 Моя подписка", "🛡 My Subscription"),
+            "account_menu"
+        )],
+        vec![cb!(
+            t(lang, "💳 Купить подписку", "💳 Buy Subscription"),
+            "payment_methods"
+        )],
     ];
 
-    let btn1 = InlineKeyboardButton::url("🤖 Android", Url::parse(telegraph_links[0].1).unwrap());
-    let btn2 = InlineKeyboardButton::url("🍏 iOS", Url::parse(telegraph_links[1].1).unwrap());
-    let btn3 = InlineKeyboardButton::url("💻 PC", Url::parse(telegraph_links[2].1).unwrap());
-    let btn4 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
+    if !trial_used {
+        rows.push(vec![cb!(
+            t(lang, "🎁 Пробный период (1 день)", "🎁 Free Trial (1 day)"),
+            "trial_activate"
+        )]);
+    }
 
-    InlineKeyboardMarkup::new(vec![vec![btn1, btn2, btn3], vec![btn4]])
+    rows.push(vec![
+        cb!(t(lang, "📖 Гайды", "📖 Setup Guide"), "help_menu"),
+    ]);
+
+    InlineKeyboardMarkup::new(rows)
 }
 
-pub fn help_ru(_tgid: i64) -> InlineKeyboardMarkup {
-    let telegraph_links = [
+// ─── Аккаунт ─────────────────────────────────────────────────────────────────
+
+pub fn account_menu(lang: &str) -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![
+        vec![cb!(
+            t(lang, "🔗 Ссылка на подписку", "🔗 Subscription Link"),
+            "get_sub_link"
+        )],
+        vec![cb!(t(lang, "♻️ Продлить", "♻️ Renew"), "payment_methods")],
+        vec![cb!(t(lang, "🏠 Меню", "🏠 Menu"), "back_to_menu")],
+    ])
+}
+
+// ─── Гайды ───────────────────────────────────────────────────────────────────
+
+pub fn help_menu(lang: &str) -> InlineKeyboardMarkup {
+    let (android, ios, pc) = if lang == "ru" {
         (
-            "android",
             "https://telegra.ph/Rukovodstvo-po-nastrojke-VPN-dlya-Android-04-01",
-        ),
-        (
-            "ios",
             "https://telegra.ph/iOS-Rukovodstvo-po-nastrojke-VPN-dlya-iOS-04-01",
-        ),
-        (
-            "pc",
             "https://telegra.ph/Rukovodstvo-po-nastrojke-VPN-dlya-PK-04-01",
-        ),
-    ];
+        )
+    } else {
+        (
+            "https://telegra.ph/VPN-constantsuration-Guide-for-Android-04-01",
+            "https://telegra.ph/iOS-VPN-constantsuration-Guide-04-01",
+            "https://telegra.ph/Guide-to-Setting-Up-a-VPN-on-PC-04-01",
+        )
+    };
 
-    let btn1 = InlineKeyboardButton::url("🤖 Android", Url::parse(telegraph_links[0].1).unwrap());
-    let btn2 = InlineKeyboardButton::url("🍏 iOS", Url::parse(telegraph_links[1].1).unwrap());
-    let btn3 = InlineKeyboardButton::url("💻 ПК", Url::parse(telegraph_links[2].1).unwrap());
-    let btn4 = InlineKeyboardButton::callback("🏠 Меню", format!("back_to_menu"));
-
-    InlineKeyboardMarkup::new(vec![vec![btn1, btn2, btn3], vec![btn4]])
+    InlineKeyboardMarkup::new(vec![
+        vec![
+            Btn::url("🤖 Android", Url::parse(android).unwrap()),
+            Btn::url("🍏 iOS", Url::parse(ios).unwrap()),
+            Btn::url("💻 PC", Url::parse(pc).unwrap()),
+        ],
+        vec![cb!(t(lang, "🏠 Меню", "🏠 Menu"), "back_to_menu")],
+    ])
 }
 
-pub fn delete_message(_tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("❌ Delete", format!("delete"));
-    InlineKeyboardMarkup::new(vec![vec![btn1]])
+// ─── Вспомогательные ─────────────────────────────────────────────────────────
+
+pub fn back(lang: &str) -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![vec![cb!(
+        t(lang, "🏠 Меню", "🏠 Menu"),
+        "back_to_menu"
+    )]])
 }
 
-pub fn delete_message_ru(_tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("❌ Удалить", format!("delete"));
-    InlineKeyboardMarkup::new(vec![vec![btn1]])
+pub fn choose_language() -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![
+        vec![cb!("🇬🇧 English", "language_en")],
+        vec![cb!("🇷🇺 Русский", "language_ru")],
+    ])
 }
 
-pub fn choose_language(_tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("🇬🇧 English", format!("language_en"));
-    let btn2 = InlineKeyboardButton::callback("🇷🇺 Русский", format!("language_ru"));
-    InlineKeyboardMarkup::new(vec![vec![btn1], vec![btn2]])
-}
-
-pub fn back(_tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("🏠 Menu", format!("back_to_menu"));
-    InlineKeyboardMarkup::new(vec![vec![btn1]])
-}
-
-pub fn back_ru(_tgid: i64) -> InlineKeyboardMarkup {
-    let btn1 = InlineKeyboardButton::callback("🏠 Меню", format!("back_to_menu"));
-
-    InlineKeyboardMarkup::new(vec![vec![btn1]])
+pub fn delete(lang: &str) -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![vec![cb!(
+        t(lang, "❌ Удалить", "❌ Delete"),
+        "delete"
+    )]])
 }

@@ -64,7 +64,10 @@ pub async fn get_user_language(tgid: i64, pool: &PgPool) -> Result<String> {
         .with_context(|| format!("❌ Действие: Получение языка пользователя, TGID: {}", tgid))
 }
 
-pub async fn get_user_subscription_info(tgid: i64, pool: &PgPool) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
+pub async fn get_user_subscription_info(
+    tgid: i64,
+    pool: &PgPool,
+) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
     user::get_user_subscription_info(tgid, pool)
         .await
         .with_context(|| format!("❌ Действие: Получение времени подписки, TGID: {}", tgid))

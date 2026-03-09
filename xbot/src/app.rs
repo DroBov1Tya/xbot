@@ -42,6 +42,7 @@ impl Application {
 
         // Workers
         tokio::spawn(crypto_rates::run(self.pg_conn.clone()));
+        tokio::spawn(workers::cryptobot_invoices::run(self.pg_conn.clone()));
 
         // Bots
         bot::runner::start_bot(constants::BOT_TOKEN.to_string(), self.pg_conn.clone()).await;

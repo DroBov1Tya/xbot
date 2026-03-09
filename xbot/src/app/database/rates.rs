@@ -51,7 +51,12 @@ pub async fn get_all_rates(pool: &PgPool) -> Result<HashMap<String, f64>> {
         .await
         .map(|rows| {
             rows.iter()
-                .map(|row| (row.get::<String, _>("ticker"), row.get::<f64, _>("usd_price")))
+                .map(|row| {
+                    (
+                        row.get::<String, _>("ticker"),
+                        row.get::<f64, _>("usd_price"),
+                    )
+                })
                 .collect()
         })
         .map_err(|e| {

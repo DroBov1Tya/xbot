@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use anyhow::Error;
 use base64::{Engine, engine::general_purpose};
-use chrono::{DateTime, Utc};
 use teloxide::{
     prelude::*,
     types::{BotCommand, BotCommandScope, InputFile, ParseMode},
@@ -11,11 +10,11 @@ use tracing::error;
 
 use crate::app::bot::handlers::buttons::{admin, menu};
 use crate::app::bot::runner::{AppState, HandlerResult, MyDialogue, State};
-use crate::app::bot::utils::register::resolve_message;
-use crate::app::bot::utils::text;
+use crate::app::bot::utils::{register::resolve_message, text};
+use crate::app::database::user as db;
 use crate::app::service::{user, voucher};
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 fn decode_logo() -> anyhow::Result<Vec<u8>> {
     Ok(general_purpose::STANDARD.decode(text::XENORAT_LOGO)?)
@@ -24,17 +23,14 @@ fn decode_logo() -> anyhow::Result<Vec<u8>> {
 // ─── Commands ─────────────────────────────────────────────────────────────────
 
 pub async fn set_commands(bot: &Bot) -> anyhow::Result<()> {
-    let commands = vec![
+    bot.set_my_commands(vec![
         BotCommand::new("start", "Start interacting with the bot"),
         BotCommand::new("menu", "Display the menu"),
         BotCommand::new("voucher", "Activate a voucher"),
         BotCommand::new("help", "Get help on using the bot"),
-    ];
-
-    bot.set_my_commands(commands)
-        .scope(BotCommandScope::Default)
-        .await?;
-
+    ])
+    .scope(BotCommandScope::Default)
+    .await?;
     Ok(())
 }
 
@@ -43,30 +39,10 @@ pub async fn handle_start(bot: Bot, msg: Message, state: Arc<AppState>) -> Resul
         return Ok(());
     };
 
-    let photo = InputFile::memory(decode_logo()?);
-
-    bot.send_photo(user.chat_id, photo)
-        .caption(text::LANGUAGE)
+    bot.send_photo(user.chat_id, InputFile::memory(decode_logo()?))
+        .caption(text::language())
         .parse_mode(ParseMode::Html)
-        .reply_markup(menu::choose_language(user.tgid))
-        .await?;
-
-    Ok(())
-}
-
-pub async fn handle_help(bot: Bot, msg: Message, state: Arc<AppState>) -> Result<(), Error> {
-    let Some(user) = resolve_message(&msg, &state).await else {
-        return Ok(());
-    };
-
-    let (caption, markup) = match user.language.as_str() {
-        "ru" => (text::HELP_CMD_RU, menu::help_ru(user.tgid)),
-        _ => (text::HELP_CMD_EN, menu::help(user.tgid)),
-    };
-
-    bot.send_message(user.chat_id, caption)
-        .parse_mode(ParseMode::Html)
-        .reply_markup(markup)
+        .reply_markup(menu::choose_language())
         .await?;
 
     Ok(())
@@ -76,18 +52,27 @@ pub async fn handle_menu(bot: Bot, msg: Message, state: Arc<AppState>) -> Result
     let Some(user) = resolve_message(&msg, &state).await else {
         return Ok(());
     };
+    let lang = user.language.as_str();
+    let trial_used = db::get_trial_used(user.tgid, &state.pool).await?;
 
-    let photo = InputFile::memory(decode_logo()?);
-
-    let (caption, markup) = match user.language.as_str() {
-        "ru" => (text::MENU_RU, menu::menu_ru(user.tgid)),
-        _ => (text::MENU_EN, menu::menu(user.tgid)),
-    };
-
-    bot.send_photo(user.chat_id, photo)
-        .caption(caption)
+    bot.send_photo(user.chat_id, InputFile::memory(decode_logo()?))
+        .caption(text::menu(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(markup)
+        .reply_markup(menu::main_menu(lang, trial_used))
+        .await?;
+
+    Ok(())
+}
+
+pub async fn handle_help(bot: Bot, msg: Message, state: Arc<AppState>) -> Result<(), Error> {
+    let Some(user) = resolve_message(&msg, &state).await else {
+        return Ok(());
+    };
+    let lang = user.language.as_str();
+
+    bot.send_message(user.chat_id, text::help(lang))
+        .parse_mode(ParseMode::Html)
+        .reply_markup(menu::help_menu(lang))
         .await?;
 
     Ok(())
@@ -102,21 +87,21 @@ pub async fn handle_admin(bot: Bot, msg: Message, state: Arc<AppState>) -> Resul
         Ok(true) => {}
         Ok(false) => return Ok(()),
         Err(e) => {
-            error!("❌ Проверка прав, TGID: {}, Ошибка: {}", user.tgid, e);
+            error!("admin check tg_id={} err={}", user.tgid, e);
             return Ok(());
         }
     }
 
-    let photo = InputFile::memory(decode_logo()?);
-
-    bot.send_photo(user.chat_id, photo)
-        .caption(text::ADMIN_CREATE_VOUCHER)
+    bot.send_photo(user.chat_id, InputFile::memory(decode_logo()?))
+        .caption(text::admin_menu())
         .parse_mode(ParseMode::Html)
-        .reply_markup(admin::admin(user.tgid))
+        .reply_markup(admin::admin_menu())
         .await?;
 
     Ok(())
 }
+
+// ─── Voucher Flow ─────────────────────────────────────────────────────────────
 
 pub async fn handle_voucher(
     bot: Bot,
@@ -127,15 +112,17 @@ pub async fn handle_voucher(
     let Some(user) = resolve_message(&msg, &state).await else {
         return Ok(());
     };
+    let lang = user.language.as_str();
 
-    let prompt = match user.language.as_str() {
-        "ru" => "<b>Введите ваучер для продолжения: 🚀</b>",
-        _ => "<b>Enter voucher code to continue: 🚀</b>",
-    };
-
-    bot.send_message(user.chat_id, prompt)
-        .parse_mode(ParseMode::Html)
-        .await?;
+    bot.send_message(
+        user.chat_id,
+        match lang {
+            "ru" => "<b>Введите код ваучера: 🚀</b>",
+            _ => "<b>Enter your voucher code: 🚀</b>",
+        },
+    )
+    .parse_mode(ParseMode::Html)
+    .await?;
 
     dialogue.update(State::WaitingForVoucher).await?;
     Ok(())
@@ -152,71 +139,52 @@ pub async fn receive_voucher(
         return Ok(());
     };
 
-    let voucher_code = match msg.text() {
+    let lang = user.language.as_str();
+
+    let code = match msg.text() {
         Some(t) => t.to_string(),
         None => {
-            let text = match user.language.as_str() {
-                "ru" => text::INVALID_VOUCHER_RU,
-                _ => text::INVALID_VOUCHER,
-            };
-            bot.send_message(user.chat_id, text).await?;
+            bot.send_message(user.chat_id, text::voucher_invalid(lang))
+                .await?;
             dialogue.update(State::Idle).await?;
             return Ok(());
         }
     };
 
-    match voucher::check_voucher_status(voucher_code.clone(), &state.pool).await {
+    match voucher::check_voucher_status(code.clone(), &state.pool).await {
         Ok(Some(false)) => {
-            voucher::activate_voucher(user.tgid, voucher_code.clone(), &state.pool).await?;
-        
-            let formatted_date = match user::get_user_subscription_info(user.tgid, &state.pool).await {
+            voucher::activate_voucher(user.tgid, code.clone(), &state.pool).await?;
+
+            let expires = match user::get_user_subscription_info(user.tgid, &state.pool).await {
                 Ok(Some(dt)) => dt.format("%d.%m.%Y").to_string(),
-                Ok(None)     => "—".to_string(),
+                Ok(None) => "—".to_string(),
                 Err(e) => {
-                    error!("❌ Получение времени подписки, TGID: {}, Ошибка: {}", user.tgid, e);
+                    error!("get_subscription tg_id={} err={}", user.tgid, e);
                     dialogue.update(State::Idle).await?;
                     return Ok(());
                 }
             };
-        
-            let photo = InputFile::memory(decode_logo()?);
-        
-            let (success_text, help_caption, help_markup) = match user.language.as_str() {
-                "ru" => (
-                    text::activate_voucher_ru(formatted_date),
-                    text::HELP_CMD_RU,
-                    menu::help_ru(user.tgid),
-                ),
-                _ => (
-                    text::activate_voucher_en(formatted_date),
-                    text::HELP_CMD_EN,
-                    menu::help(user.tgid),
-                ),
-            };
-        
-            bot.send_message(user.chat_id, success_text).await?;
-            bot.send_photo(user.chat_id, photo)
-                .caption(help_caption)
+
+            bot.send_message(user.chat_id, text::voucher_activated(lang, &expires))
                 .parse_mode(ParseMode::Html)
-                .reply_markup(help_markup)
+                .await?;
+
+            bot.send_photo(user.chat_id, InputFile::memory(decode_logo()?))
+                .caption(text::help(lang))
+                .parse_mode(ParseMode::Html)
+                .reply_markup(menu::help_menu(lang))
                 .await?;
         }
         Ok(Some(true)) => {
-            let text = match user.language.as_str() {
-                "ru" => text::EXPIRED_VOUCHER_RU,
-                _ => text::EXPIRED_VOUCHER,
-            };
-            bot.send_message(user.chat_id, text).await?;
+            bot.send_message(user.chat_id, text::voucher_expired(lang))
+                .await?;
         }
         Ok(None) => {
-            let text = match user.language.as_str() {
-                "ru" => text::INVALID_VOUCHER_RU,
-                _ => text::INVALID_VOUCHER,
-            };
-            bot.send_message(user.chat_id, text).await?;
+            bot.send_message(user.chat_id, text::voucher_invalid(lang))
+                .await?;
         }
         Err(e) => {
-            error!("❌ Проверка ваучера, Код: {}, Ошибка: {}", voucher_code, e);
+            error!("check_voucher code={} err={}", code, e);
         }
     }
 

@@ -17,12 +17,12 @@ use tracing::info;
 
 use super::handlers::{callbacks, commands};
 
-// ─── Types ───────────────────────────────────────────────────────────────────
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 pub type HandlerResult = Result<(), Error>;
 pub type MyDialogue = Dialogue<State, InMemStorage<State>>;
 
-// ─── State ───────────────────────────────────────────────────────────────────
+// ─── State ────────────────────────────────────────────────────────────────────
 
 #[derive(Clone, Debug, Default)]
 pub enum State {
@@ -31,24 +31,24 @@ pub enum State {
     WaitingForVoucher,
 }
 
-// ─── Commands ────────────────────────────────────────────────────────────────
+// ─── Commands ─────────────────────────────────────────────────────────────────
 
 #[derive(BotCommands, Clone)]
 #[command(rename_rule = "lowercase", description = "Available commands:")]
 pub enum Command {
-    #[command(description = "Show help.")]
-    Help,
     #[command(description = "Start.")]
     Start,
     #[command(description = "Open menu.")]
     Menu,
+    #[command(description = "Show help.")]
+    Help,
     #[command(description = "Activate a voucher.")]
     Voucher,
     #[command(description = "Admin panel.")]
     Admin,
 }
 
-// ─── Shared State ────────────────────────────────────────────────────────────
+// ─── AppState ─────────────────────────────────────────────────────────────────
 
 #[derive(Clone)]
 pub struct AppState {
@@ -61,17 +61,17 @@ impl AppState {
     }
 }
 
-// ─── Dispatcher ──────────────────────────────────────────────────────────────
+// ─── Entry Point ──────────────────────────────────────────────────────────────
 
 pub async fn start_bot(token: String, pool: Arc<PgPool>) {
     let bot = Bot::new(token);
     let state = Arc::new(AppState::new(pool));
 
     if let Err(e) = commands::set_commands(&bot).await {
-        eprintln!("Failed to set bot commands: {e}");
+        eprintln!("set_commands failed: {e}");
     }
 
-    info!("🤖 Dispatcher is running");
+    info!("🤖 Bot is running");
 
     Dispatcher::builder(bot, schema())
         .dependencies(dptree::deps![InMemStorage::<State>::new(), state])
@@ -81,7 +81,7 @@ pub async fn start_bot(token: String, pool: Arc<PgPool>) {
         .await;
 }
 
-// ─── Schema ──────────────────────────────────────────────────────────────────
+// ─── Schema ───────────────────────────────────────────────────────────────────
 
 fn schema() -> UpdateHandler<Error> {
     dptree::entry()
@@ -99,10 +99,10 @@ fn message_handler() -> UpdateHandler<Error> {
                         .branch(case![Command::Start].endpoint(commands::handle_start)),
                 )
                 .branch(
-                    case![State::Idle].branch(case![Command::Help].endpoint(commands::handle_help)),
+                    case![State::Idle].branch(case![Command::Menu].endpoint(commands::handle_menu)),
                 )
                 .branch(
-                    case![State::Idle].branch(case![Command::Menu].endpoint(commands::handle_menu)),
+                    case![State::Idle].branch(case![Command::Help].endpoint(commands::handle_help)),
                 )
                 .branch(
                     case![State::Idle]
@@ -120,61 +120,67 @@ fn callback_handler() -> UpdateHandler<Error> {
     Update::filter_callback_query().endpoint(route_callback)
 }
 
-// ─── Callback Router ─────────────────────────────────────────────────────────
+// ─── Callback Router ──────────────────────────────────────────────────────────
 
 async fn route_callback(bot: Bot, query: CallbackQuery, state: Arc<AppState>) -> HandlerResult {
     let data = match &query.data {
         Some(d) => d.clone(),
-        None => {
-            info!("⚠️ Received callback with no data");
-            return Ok(());
-        }
+        None => return Ok(()),
     };
 
-    info!("🔘 Callback: {:?}", data);
+    info!("callback: {}", data);
 
     let parts: Vec<&str> = data.split_whitespace().collect();
 
     match parts.as_slice() {
-        // ── Navigation ───────────────────────────────────────────────────────
+        // ── Navigation ────────────────────────────────────────────────────────
         ["menu"] => callbacks::menu::open(bot, query, state).await,
-        ["learn_more"] => callbacks::menu::learn_more(bot, query, state).await,
-        ["account_menu"] => callbacks::menu::account(bot, query, state).await,
-        ["help"] => callbacks::menu::help(bot, query, state).await,
         ["back_to_menu"] => callbacks::menu::back(bot, query, state).await,
+        ["account_menu"] => callbacks::menu::account(bot, query, state).await,
+        ["help_menu"] => callbacks::menu::help(bot, query, state).await,
         ["delete"] => callbacks::menu::delete(bot, query, state).await,
 
-        // ── Language ─────────────────────────────────────────────────────────
+        // ── Language ──────────────────────────────────────────────────────────
         ["language_en"] => callbacks::menu::set_language(bot, query, state, "en").await,
         ["language_ru"] => callbacks::menu::set_language(bot, query, state, "ru").await,
 
-        // ── Payments ─────────────────────────────────────────────────────────
-        ["top_up_balance"] => callbacks::payment::top_up(bot, query, state).await,
-        ["pay_with_crypto"] => callbacks::payment::select_crypto(bot, query, state).await,
-        ["pay_with_usdt"] => callbacks::payment::pay(bot, query, state, "USDT").await,
-        ["pay_with_btc"] => callbacks::payment::pay(bot, query, state, "BTC").await,
-        ["pay_with_ltc"] => callbacks::payment::pay(bot, query, state, "LTC").await,
-        ["pay_with_ton"] => callbacks::payment::pay(bot, query, state, "TON").await,
+        // ── Trial & Subscription ──────────────────────────────────────────────
+        ["trial_activate"] => callbacks::rw_controller::handle_trial(bot, query, state).await,
+        ["get_sub_link"] => callbacks::rw_controller::handle_get_sub_link(bot, query, state).await,
 
-        // ── Subscriptions ─────────────────────────────────────────────────────
-        ["one_month_subscription", asset, amount] => {
-            callbacks::payment::create_invoice(bot, query, state, "month", asset, amount).await
+        // ── Payment methods ───────────────────────────────────────────────────
+        ["payment_methods"] => callbacks::payment::select_method(bot, query, state).await,
+        ["pay_with_stars"] => callbacks::payment::select_stars(bot, query, state).await,
+        ["pay_with_crypto"] => callbacks::payment::select_crypto(bot, query, state).await,
+
+        // ── Stars plans ───────────────────────────────────────────────────────
+        // Callback: "stars_buy month" | "stars_buy six" | "stars_buy year"
+        ["stars_buy", duration] => {
+            callbacks::payment::create_stars_invoice(bot, query, state, duration).await
         }
-        ["six_month_subscription", asset, amount] => {
-            callbacks::payment::create_invoice(bot, query, state, "six", asset, amount).await
+
+        // ── Crypto currency selection ─────────────────────────────────────────
+        // Callback: "crypto_plans USDT" | "crypto_plans BTC" | ...
+        ["crypto_plans", currency] => {
+            callbacks::payment::select_crypto_plan(bot, query, state, currency).await
         }
-        ["year_subscription", asset, amount] => {
-            callbacks::payment::create_invoice(bot, query, state, "year", asset, amount).await
+
+        // ── Crypto invoice creation ───────────────────────────────────────────
+        // Callback: "sub_buy month USDT 4.99"
+        ["sub_buy", duration, currency, amount] => {
+            callbacks::payment::create_crypto_invoice(bot, query, state, duration, currency, amount)
+                .await
         }
 
         // ── Admin ─────────────────────────────────────────────────────────────
-        ["admin_voucher_menu"] => callbacks::admin::voucher_menu(bot, query, state).await,
-        ["admin_create_voucher", duration] => {
-            callbacks::admin::create_voucher(bot, query, state, duration.to_string()).await
+        ["admin_menu"] => callbacks::admin::menu(bot, query, state).await,
+        ["admin_voucher_create"] => callbacks::admin::voucher_duration(bot, query, state).await,
+        ["admin_voucher_new", days] => {
+            callbacks::admin::create_voucher(bot, query, state, days).await
         }
 
         _ => {
-            info!("⚠️ Unknown callback: {:?}", data);
+            info!("unknown callback: {}", data);
             Ok(())
         }
     }
