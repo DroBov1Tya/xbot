@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use sqlx::PgPool;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tracing::{error, info};
+use tracing::info;
 
 use crate::app::bot::utils::register::TelegramUser;
 use crate::app::database::user;
@@ -16,65 +16,65 @@ pub async fn user_create(user: &TelegramUser, pool: &PgPool) -> Result<()> {
         + 86_400;
 
     user::user_create(
-        user.tgid,
+        user.tg_id,
         user.username.as_deref(),
         &user.full_name,
         current_time,
         pool,
     )
     .await
-    .with_context(|| format!("❌ Действие: Создание пользователя, TGID: {}", user.tgid))?;
+    .with_context(|| format!("❌ Действие: Создание пользователя, tg_id: {}", user.tg_id))?;
 
     info!(
-        "✅ Действие: Создание пользователя, Результат: Успешно, TGID: {}",
-        user.tgid
+        "✅ Действие: Создание пользователя, Результат: Успешно, tg_id: {}",
+        user.tg_id
     );
     Ok(())
 }
 
-pub async fn get_user_info(tgid: i64, pool: &PgPool) -> Result<bool> {
-    user::get_user_info(tgid, pool).await.with_context(|| {
+pub async fn get_user_info(tg_id: i64, pool: &PgPool) -> Result<bool> {
+    user::get_user_info(tg_id, pool).await.with_context(|| {
         format!(
-            "❌ Действие: Получение информации о пользователе, TGID: {}",
-            tgid
+            "❌ Действие: Получение информации о пользователе, tg_id: {}",
+            tg_id
         )
     })
 }
 
-pub async fn set_language(tgid: i64, language: String, pool: &PgPool) -> Result<()> {
-    user::set_language(tgid, language.clone(), pool)
+pub async fn set_language(tg_id: i64, language: String, pool: &PgPool) -> Result<()> {
+    user::set_language(tg_id, language.clone(), pool)
         .await
         .with_context(|| {
             format!(
-                "❌ Действие: Смена языка пользователя, TGID: {}, Язык: {}",
-                tgid, language
+                "❌ Действие: Смена языка пользователя, tg_id: {}, Язык: {}",
+                tg_id, language
             )
         })?;
 
     info!(
-        "✅ Действие: Смена языка пользователя, Результат: Успешно, TGID: {}",
-        tgid
+        "✅ Действие: Смена языка пользователя, Результат: Успешно, tg_id: {}",
+        tg_id
     );
     Ok(())
 }
 
-pub async fn get_user_language(tgid: i64, pool: &PgPool) -> Result<String> {
-    user::get_user_language(tgid, pool)
+pub async fn get_user_language(tg_id: i64, pool: &PgPool) -> Result<String> {
+    user::get_user_language(tg_id, pool)
         .await
-        .with_context(|| format!("❌ Действие: Получение языка пользователя, TGID: {}", tgid))
+        .with_context(|| format!("❌ Действие: Получение языка пользователя, tg_id: {}", tg_id))
 }
 
 pub async fn get_user_subscription_info(
-    tgid: i64,
+    tg_id: i64,
     pool: &PgPool,
 ) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
-    user::get_user_subscription_info(tgid, pool)
+    user::get_user_subscription_info(tg_id, pool)
         .await
-        .with_context(|| format!("❌ Действие: Получение времени подписки, TGID: {}", tgid))
+        .with_context(|| format!("❌ Действие: Получение времени подписки, tg_id: {}", tg_id))
 }
 
-pub async fn is_admin(tgid: i64, pool: &PgPool) -> Result<bool> {
-    user::is_admin(tgid, pool)
+pub async fn is_admin(tg_id: i64, pool: &PgPool) -> Result<bool> {
+    user::is_admin(tg_id, pool)
         .await
-        .with_context(|| format!("❌ Действие: Проверка прав администратора, TGID: {}", tgid))
+        .with_context(|| format!("❌ Действие: Проверка прав администратора, tg_id: {}", tg_id))
 }

@@ -5,12 +5,12 @@ use tracing::{error, info};
 
 use crate::app::database::rates;
 use crate::app::gateway::binance;
-use crate::constants;
+use crate::config;
 
 pub async fn run(pool: Arc<PgPool>) {
-    let mut ticker = interval(Duration::from_mins(constants::cfg().crypto_rate_interval));
+    let mut ticker = interval(Duration::from_mins(config::cfg().crypto_rate_interval));
 
-    info!("💹 Price updater started (interval: {}m)", constants::cfg().crypto_rate_interval);
+    info!("💹 Price updater started (interval: {}m)", config::cfg().crypto_rate_interval);
 
     loop {
         ticker.tick().await;

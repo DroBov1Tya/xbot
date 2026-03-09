@@ -1,7 +1,7 @@
 use teloxide::types::{InlineKeyboardButton as Btn, InlineKeyboardMarkup};
 use url::Url;
 
-use crate::constants;
+use crate::config;
 
 fn t<'a>(lang: &str, ru: &'a str, en: &'a str) -> &'a str {
     if lang == "ru" { ru } else { en }
@@ -31,7 +31,7 @@ pub fn stars_plans(lang: &str) -> InlineKeyboardMarkup {
             format!(
                 "{} — {} ⭐",
                 t(lang, "1 месяц", "1 month"),
-                constants::cfg().stars_month
+                config::cfg().stars_month
             ),
             "stars_buy month",
         )],
@@ -39,7 +39,7 @@ pub fn stars_plans(lang: &str) -> InlineKeyboardMarkup {
             format!(
                 "{} — {} ⭐",
                 t(lang, "3 месяца", "3 months"),
-                constants::cfg().stars_three
+                config::cfg().stars_three
             ),
             "stars_buy three",
         )],
@@ -47,7 +47,7 @@ pub fn stars_plans(lang: &str) -> InlineKeyboardMarkup {
             format!(
                 "{} — {} ⭐",
                 t(lang, "6 месяцев", "6 months"),
-                constants::cfg().stars_six
+                config::cfg().stars_six
             ),
             "stars_buy six",
         )],
@@ -55,7 +55,7 @@ pub fn stars_plans(lang: &str) -> InlineKeyboardMarkup {
             format!(
                 "{} — {} ⭐",
                 t(lang, "1 год", "1 year"),
-                constants::cfg().stars_year
+                config::cfg().stars_year
             ),
             "stars_buy year",
         )],

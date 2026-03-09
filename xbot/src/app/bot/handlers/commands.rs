@@ -11,7 +11,7 @@ use tracing::error;
 use crate::app::bot::handlers::buttons::{admin, menu};
 use crate::app::bot::runner::{AppState, HandlerResult, MyDialogue, State};
 use crate::app::bot::utils::{register::resolve_message, text};
-use crate::app::database::user as db;
+use crate::app::database::{user as db, referrals};
 use crate::app::service::{user, voucher};
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -38,6 +38,17 @@ pub async fn handle_start(bot: Bot, msg: Message, state: Arc<AppState>) -> Resul
     let Some(user) = resolve_message(&msg, &state).await else {
         return Ok(());
     };
+    
+    let args = msg.text()
+            .and_then(|t| t.strip_prefix("/start "))
+            .unwrap_or("");
+    
+        if let Some(referrer_tg_id) = args
+            .strip_prefix("ref_")
+            .and_then(|s| s.parse::<i64>().ok())
+        {
+            let _ = referrals::create_referral(referrer_tg_id, user.tg_id, &state.pool).await;
+        }
 
     bot.send_photo(user.chat_id, InputFile::memory(decode_logo()?))
         .caption(text::language())
@@ -53,7 +64,7 @@ pub async fn handle_menu(bot: Bot, msg: Message, state: Arc<AppState>) -> Result
         return Ok(());
     };
     let lang = user.language.as_str();
-    let trial_used = db::get_trial_used(user.tgid, &state.pool).await?;
+    let trial_used = db::get_trial_used(user.tg_id, &state.pool).await?;
 
     bot.send_photo(user.chat_id, InputFile::memory(decode_logo()?))
         .caption(text::menu(lang))
@@ -83,11 +94,11 @@ pub async fn handle_admin(bot: Bot, msg: Message, state: Arc<AppState>) -> Resul
         return Ok(());
     };
 
-    match user::is_admin(user.tgid, &state.pool).await {
+    match user::is_admin(user.tg_id, &state.pool).await {
         Ok(true) => {}
         Ok(false) => return Ok(()),
         Err(e) => {
-            error!("admin check tg_id={} err={}", user.tgid, e);
+            error!("admin check tg_id={} err={}", user.tg_id, e);
             return Ok(());
         }
     }
@@ -153,13 +164,13 @@ pub async fn receive_voucher(
 
     match voucher::check_voucher_status(code.clone(), &state.pool).await {
         Ok(Some(false)) => {
-            voucher::activate_voucher(user.tgid, code.clone(), &state.pool).await?;
+            voucher::activate_voucher(user.tg_id, code.clone(), &state.pool).await?;
 
-            let expires = match user::get_user_subscription_info(user.tgid, &state.pool).await {
+            let expires = match user::get_user_subscription_info(user.tg_id, &state.pool).await {
                 Ok(Some(dt)) => dt.format("%d.%m.%Y").to_string(),
                 Ok(None) => "—".to_string(),
                 Err(e) => {
-                    error!("get_subscription tg_id={} err={}", user.tgid, e);
+                    error!("get_subscription tg_id={} err={}", user.tg_id, e);
                     dialogue.update(State::Idle).await?;
                     return Ok(());
                 }

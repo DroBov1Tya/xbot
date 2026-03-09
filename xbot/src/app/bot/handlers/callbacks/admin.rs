@@ -19,11 +19,11 @@ macro_rules! admin_ctx {
         let Some(ctx) = resolve_callback($query, $state).await else {
             return Ok(());
         };
-        match user::is_admin(ctx.user.tgid, &$state.pool).await {
+        match user::is_admin(ctx.user.tg_id, &$state.pool).await {
             Ok(true) => ctx,
             Ok(false) => return Ok(()),
             Err(e) => {
-                error!("admin_guard tg_id={} err={}", ctx.user.tgid, e);
+                error!("admin_guard tg_id={} err={}", ctx.user.tg_id, e);
                 return Ok(());
             }
         }
@@ -81,7 +81,7 @@ pub async fn create_voucher(
     let code = voucher::create_voucher(duration_days, &state.pool)
         .await
         .map_err(|e| {
-            error!("create_voucher tg_id={} err={}", ctx.user.tgid, e);
+            error!("create_voucher tg_id={} err={}", ctx.user.tg_id, e);
             e
         })?;
 

@@ -5,7 +5,7 @@ use tracing::{error, info};
 use super::subscription;
 use crate::app::database::{invoices, plans, rates};
 use crate::app::gateway::cryptobot;
-use crate::constants;
+use crate::config;
 
 #[derive(Debug, Clone)]
 pub struct InvoiceInfo {
@@ -30,10 +30,10 @@ fn round(value: f64, precision: usize) -> f64 {
 pub async fn get_subscription_prices(ticker: &str, pool: &PgPool) -> Result<SubscriptionPrices> {
     if ticker == "USDT" {
         return Ok(SubscriptionPrices {
-            month: constants::cfg().one_month_price,
-            three: constants::cfg().three_months_price,
-            six: constants::cfg().six_month_price,
-            year: constants::cfg().year_price,
+            month: config::cfg().one_month_price,
+            three: config::cfg().three_months_price,
+            six: config::cfg().six_month_price,
+            year: config::cfg().year_price,
         });
     }
 
@@ -46,10 +46,10 @@ pub async fn get_subscription_prices(ticker: &str, pool: &PgPool) -> Result<Subs
     }
 
     Ok(SubscriptionPrices {
-        month: round(constants::cfg().one_month_price / usd_price, 5),
-        three: round(constants::cfg().three_months_price / usd_price, 5),
-        six: round(constants::cfg().six_month_price / usd_price, 5),
-        year: round(constants::cfg().year_price / usd_price, 5),
+        month: round(config::cfg().one_month_price / usd_price, 5),
+        three: round(config::cfg().three_months_price / usd_price, 5),
+        six: round(config::cfg().six_month_price / usd_price, 5),
+        year: round(config::cfg().year_price / usd_price, 5),
     })
 }
 
@@ -67,7 +67,7 @@ pub async fn create_cryptobot_invoice(
 
     if let Err(e) = invoices::create(tgid, plan_id, &invoice, pool).await {
         error!(
-            "❌ Сохранение инвойса, ID: {}, TGID: {}, Ошибка: {}",
+            "❌ Сохранение инвойса, ID: {}, TGID: {}, Ошибка: {:#}",
             invoice.invoice_id, tgid, e
         );
     }

@@ -32,11 +32,6 @@ pub struct SubInfo {
     pub expires_at: Option<DateTime<Utc>>,
 }
 
-pub struct ReferralStats {
-    pub ref_count: i32,
-    pub bonus_days: i32,
-}
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 async fn sync_sequence(pool: &PgPool) {

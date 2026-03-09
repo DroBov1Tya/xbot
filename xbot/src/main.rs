@@ -2,7 +2,7 @@ use anyhow::Error;
 
 mod app;
 mod logger;
-mod constants;
+mod config;
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {

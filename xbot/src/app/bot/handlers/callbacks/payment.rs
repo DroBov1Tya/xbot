@@ -11,17 +11,17 @@ use crate::app::bot::handlers::buttons::payment;
 use crate::app::bot::runner::AppState;
 use crate::app::bot::utils::{register::resolve_callback, text};
 use crate::app::service::payments;
-use crate::constants;
+use crate::config;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 fn duration_to_days(duration: &str) -> Option<(i64, u32)> {
     // (days, stars_price)
     match duration {
-        "month" => Some((30, constants::cfg().stars_month)),
-        "three" => Some((90, constants::cfg().stars_three)),
-        "six" => Some((180, constants::cfg().stars_six)),
-        "year" => Some((365, constants::cfg().stars_year)),
+        "month" => Some((30, config::cfg().stars_month)),
+        "three" => Some((90, config::cfg().stars_three)),
+        "six" => Some((180, config::cfg().stars_six)),
+        "year" => Some((365, config::cfg().stars_year)),
         _ => None,
     }
 }
@@ -245,7 +245,7 @@ pub async fn create_crypto_invoice(
         .ok_or_else(|| anyhow::anyhow!("unknown duration: {}", duration))?;
 
     let invoice = match payments::create_cryptobot_invoice(
-        ctx.user.tgid,
+        ctx.user.tg_id,
         currency.to_string(),
         amount.to_string(),
         duration_label(duration, lang).to_string(),
@@ -258,7 +258,7 @@ pub async fn create_crypto_invoice(
         Err(e) => {
             error!(
                 "create_crypto_invoice tg_id={} currency={} err={}",
-                ctx.user.tgid, currency, e
+                ctx.user.tg_id, currency, e
             );
             bot.answer_callback_query(query.id)
                 .text("❌ Ошибка создания инвойса. Попробуйте позже.")

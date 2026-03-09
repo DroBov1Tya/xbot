@@ -25,7 +25,7 @@ pub fn init() {
             if is_debug {
                 EnvFilter::new("debug")
             } else {
-                EnvFilter::new("warn,xbot=info,teloxide=warn,sqlx=warn")
+                EnvFilter::new("warn,xbot=info,teloxide=warn")
             }
         });
 

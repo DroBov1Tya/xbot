@@ -1,10 +1,8 @@
-use anyhow::{Error, Result, anyhow};
+use anyhow::{Result, anyhow};
 use reqwest::Client;
 use serde_json::Value;
-use std::collections::HashMap;
-use tracing::error;
 
-use crate::constants;
+use crate::config;
 
 #[derive(Debug)]
 pub struct Invoice {
@@ -22,7 +20,7 @@ pub struct Invoice {
 
 pub async fn create_invoice(asset: String, amount: String, description: String) -> Result<Invoice> {
     let client = Client::new();
-    let url = format!("{}/api/createInvoice", constants::cfg().cryptobot_token);
+    let url = format!("{}/api/createInvoice", config::cfg().cryptobot_url);
 
     let payload = serde_json::json!({
         "asset":       asset,
@@ -35,7 +33,7 @@ pub async fn create_invoice(asset: String, amount: String, description: String) 
         .post(&url)
         .header(
             "Crypto-Pay-API-Token",
-            constants::cfg().cryptobot_token.clone(),
+            config::cfg().cryptobot_token.clone(),
         )
         .json(&payload)
         .send()
@@ -83,13 +81,13 @@ pub async fn create_invoice(asset: String, amount: String, description: String) 
 
 pub async fn get_invoice_status(invoice_id: &str) -> Result<String> {
     let client = Client::new();
-    let url = format!("{}/api/getInvoices", constants::cfg().cryptobot_token);
+    let url = format!("{}/api/getInvoices", config::cfg().cryptobot_url);
 
     let json: Value = client
         .get(url)
         .header(
             "Crypto-Pay-API-Token",
-            constants::cfg().cryptobot_token.clone(),
+            config::cfg().cryptobot_token.clone(),
         )
         .query(&[("invoice_ids", invoice_id)])
         .send()

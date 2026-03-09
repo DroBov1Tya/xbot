@@ -1,8 +1,7 @@
 use anyhow::{Error, Result};
-use chrono::DateTime;
 use sqlx::PgPool;
 use sqlx::Row;
-use tracing::{error, info};
+use tracing::error;
 
 pub struct Plan {
     pub id: i32,

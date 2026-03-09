@@ -148,7 +148,7 @@ async fn route_callback(bot: Bot, query: CallbackQuery, state: Arc<AppState>) ->
         ["get_sub_link"] => callbacks::rw_controller::handle_get_sub_link(bot, query, state).await,
 
         // ── Referals ──────────────────────────────────────────────
-        // ["referral_menu"]   => callbacks::menu::referals(bot, query, state).await,
+        ["referral_menu"]   => callbacks::menu::referrals(bot, query, state).await,
 
         // ── Payment methods ───────────────────────────────────────────────────
         ["payment_methods"] => callbacks::payment::select_method(bot, query, state).await,

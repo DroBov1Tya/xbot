@@ -8,14 +8,6 @@ CREATE TABLE plans (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE referrals (
-    id          BIGSERIAL PRIMARY KEY,
-    referrer_id BIGINT NOT NULL REFERENCES users(id),
-    referee_id  BIGINT NOT NULL REFERENCES users(id),
-    bonus_days  INT NOT NULL DEFAULT 7,
-    activated   BOOLEAN NOT NULL DEFAULT false,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
 
 CREATE TABLE users (
     id              BIGSERIAL PRIMARY KEY,
@@ -28,6 +20,15 @@ CREATE TABLE users (
     trial_used      BOOLEAN NOT NULL DEFAULT false,
     referrer_id     BIGINT REFERENCES users(id),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE referrals (
+    id          BIGSERIAL PRIMARY KEY,
+    referrer_id BIGINT NOT NULL REFERENCES users(id),
+    referee_id  BIGINT NOT NULL UNIQUE REFERENCES users(id),  -- UNIQUE здесь
+    bonus_days  INT NOT NULL DEFAULT 7,
+    activated   BOOLEAN NOT NULL DEFAULT false,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE subscriptions (
