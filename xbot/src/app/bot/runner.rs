@@ -10,19 +10,15 @@ use teloxide::{
     },
     filter_command,
     prelude::*,
-    types::{CallbackQuery, Message},
+    types::{CallbackQuery, Message, PreCheckoutQuery},
     utils::command::BotCommands,
 };
 use tracing::info;
 
 use super::handlers::{callbacks, commands};
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
 pub type HandlerResult = Result<(), Error>;
 pub type MyDialogue = Dialogue<State, InMemStorage<State>>;
-
-// ─── State ────────────────────────────────────────────────────────────────────
 
 #[derive(Clone, Debug, Default)]
 pub enum State {
@@ -30,8 +26,6 @@ pub enum State {
     Idle,
     WaitingForVoucher,
 }
-
-// ─── Commands ─────────────────────────────────────────────────────────────────
 
 #[derive(BotCommands, Clone)]
 #[command(rename_rule = "lowercase", description = "Available commands:")]
@@ -48,8 +42,6 @@ pub enum Command {
     Admin,
 }
 
-// ─── AppState ─────────────────────────────────────────────────────────────────
-
 #[derive(Clone)]
 pub struct AppState {
     pub pool: Arc<PgPool>,
@@ -60,8 +52,6 @@ impl AppState {
         Self { pool }
     }
 }
-
-// ─── Entry Point ──────────────────────────────────────────────────────────────
 
 pub async fn start_bot(token: String, pool: Arc<PgPool>) {
     let bot = Bot::new(token);
@@ -81,12 +71,11 @@ pub async fn start_bot(token: String, pool: Arc<PgPool>) {
         .await;
 }
 
-// ─── Schema ───────────────────────────────────────────────────────────────────
-
 fn schema() -> UpdateHandler<Error> {
     dptree::entry()
         .branch(message_handler())
         .branch(callback_handler())
+        .branch(pre_checkout_handler())
 }
 
 fn message_handler() -> UpdateHandler<Error> {
@@ -114,13 +103,23 @@ fn message_handler() -> UpdateHandler<Error> {
                 ),
         )
         .branch(case![State::WaitingForVoucher].endpoint(commands::receive_voucher))
+        .branch(
+            dptree::filter(|msg: Message| msg.successful_payment().is_some())
+                .endpoint(callbacks::rw_controller::handle_successful_payment_stars),
+        )
+    // .branch(
+    //     dptree::filter(|msg: Message| msg.refunded_payment().is_some())
+    //         .endpoint(callbacks::rw_controller::handle_refunded_payment)
+    // )
 }
 
 fn callback_handler() -> UpdateHandler<Error> {
     Update::filter_callback_query().endpoint(route_callback)
 }
 
-// ─── Callback Router ──────────────────────────────────────────────────────────
+fn pre_checkout_handler() -> UpdateHandler<Error> {
+    Update::filter_pre_checkout_query().endpoint(callbacks::rw_controller::handle_pre_checkout)
+}
 
 async fn route_callback(bot: Bot, query: CallbackQuery, state: Arc<AppState>) -> HandlerResult {
     let data = match &query.data {
@@ -148,25 +147,28 @@ async fn route_callback(bot: Bot, query: CallbackQuery, state: Arc<AppState>) ->
         ["trial_activate"] => callbacks::rw_controller::handle_trial(bot, query, state).await,
         ["get_sub_link"] => callbacks::rw_controller::handle_get_sub_link(bot, query, state).await,
 
+        // ── Referals ──────────────────────────────────────────────
+        // ["referral_menu"]   => callbacks::menu::referals(bot, query, state).await,
+
         // ── Payment methods ───────────────────────────────────────────────────
         ["payment_methods"] => callbacks::payment::select_method(bot, query, state).await,
         ["pay_with_stars"] => callbacks::payment::select_stars(bot, query, state).await,
         ["pay_with_crypto"] => callbacks::payment::select_crypto(bot, query, state).await,
 
-        // ── Stars plans ───────────────────────────────────────────────────────
-        // Callback: "stars_buy month" | "stars_buy six" | "stars_buy year"
+        // ── Stars plans: "stars_buy month" | "stars_buy six" | "stars_buy year"
         ["stars_buy", duration] => {
             callbacks::payment::create_stars_invoice(bot, query, state, duration).await
         }
+        ["test_activate_stars", duration] => {
+            callbacks::rw_controller::handle_test_stars(bot, query, state, duration).await
+        }
 
-        // ── Crypto currency selection ─────────────────────────────────────────
-        // Callback: "crypto_plans USDT" | "crypto_plans BTC" | ...
+        // ── Crypto currency: "crypto_plans USDT" | "crypto_plans BTC" | ...
         ["crypto_plans", currency] => {
             callbacks::payment::select_crypto_plan(bot, query, state, currency).await
         }
 
-        // ── Crypto invoice creation ───────────────────────────────────────────
-        // Callback: "sub_buy month USDT 4.99"
+        // ── Crypto invoice: "sub_buy month USDT 4.99"
         ["sub_buy", duration, currency, amount] => {
             callbacks::payment::create_crypto_invoice(bot, query, state, duration, currency, amount)
                 .await

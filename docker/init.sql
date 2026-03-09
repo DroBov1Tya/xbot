@@ -1,11 +1,20 @@
 CREATE TABLE plans (
     id              SERIAL PRIMARY KEY,
-    name            TEXT NOT NULL,           -- "1 месяц / 100GB"
-    duration_days   INT NOT NULL,            -- 30
-    traffic_bytes   BIGINT,                  -- NULL = безлимит
+    name            TEXT NOT NULL,
+    duration_days   INT NOT NULL,
+    traffic_bytes   BIGINT,
     price           FLOAT,  -- 150.00
     is_active       BOOLEAN NOT NULL DEFAULT true,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE referrals (
+    id          BIGSERIAL PRIMARY KEY,
+    referrer_id BIGINT NOT NULL REFERENCES users(id),
+    referee_id  BIGINT NOT NULL REFERENCES users(id),
+    bonus_days  INT NOT NULL DEFAULT 7,
+    activated   BOOLEAN NOT NULL DEFAULT false,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE users (
@@ -21,39 +30,37 @@ CREATE TABLE users (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Подписки (связка юзер <-> панель Remnawave)
 CREATE TABLE subscriptions (
     id                  BIGSERIAL PRIMARY KEY,
     user_id          BIGINT NOT NULL  UNIQUE REFERENCES users(id),
     plan_id             INT REFERENCES plans(id),
-    rw_username         TEXT NOT NULL UNIQUE, -- логин в Remnawave (tg_12345_abc)
-    rw_uuid             UUID,                 -- UUID клиента в панели
-    status              TEXT NOT NULL DEFAULT 'active', -- active/expired/frozen
+    rw_username         TEXT NOT NULL UNIQUE,
+    sub_url             TEXT Not NULL UNIQUE,
+    rw_uuid             TEXT,
+    status              TEXT NOT NULL DEFAULT 'active',
     expires_at          TIMESTAMPTZ,
-    notified_expiry     BOOLEAN NOT NULL DEFAULT false, -- отправили ли уже уведомление
+    notified_expiry     BOOLEAN NOT NULL DEFAULT false,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Инвойсы (универсальные, под любую платёжку)
 CREATE TABLE invoices (
     id                  BIGSERIAL PRIMARY KEY,
     user_id             BIGINT NOT NULL REFERENCES users(id),
     plan_id             INT REFERENCES plans(id),
-    provider            TEXT NOT NULL,           -- 'cryptobot' | 'stars' | 'yoomoney'
-    provider_invoice_id TEXT NOT NULL,           -- ID счета в самой платёжке
+    provider            TEXT NOT NULL,
+    provider_invoice_id TEXT NOT NULL,
     amount              DECIMAL(10,2) NOT NULL,
     currency            TEXT NOT NULL DEFAULT 'RUB',
-    status              TEXT NOT NULL DEFAULT 'pending', -- pending/paid/expired/failed
+    status              TEXT NOT NULL DEFAULT 'pending',
     expires_at          TIMESTAMPTZ,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Ваучеры (почти то же самое, чуть почищено)
 CREATE TABLE vouchers (
     id              SERIAL PRIMARY KEY,
     code            TEXT NOT NULL UNIQUE,
-    discount_type   TEXT NOT NULL,              -- 'days' | 'percent' | 'balance'
-    value           INT NOT NULL,     -- кол-во дней или % скидки
+    discount_type   TEXT NOT NULL,
+    value           INT NOT NULL,
     max_uses        INT NOT NULL DEFAULT 1,
     used_count      INT NOT NULL DEFAULT 0,
     expires_at      TIMESTAMPTZ,
@@ -71,7 +78,7 @@ CREATE TABLE voucher_uses (
 
 CREATE TABLE crypto_rates (
     id         SERIAL PRIMARY KEY,
-    ticker     TEXT NOT NULL UNIQUE,  -- "BTC", "LTC", "TON"
+    ticker     TEXT NOT NULL UNIQUE,
     usd_price  FLOAT NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

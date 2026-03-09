@@ -11,19 +11,17 @@ pub struct Plan {
 }
 
 pub async fn get_by_id(plan_id: i32, pool: &PgPool) -> Result<Option<Plan>> {
-    let row = sqlx::query(
-        r#"SELECT id, duration_days, traffic_bytes FROM plans WHERE id = $1"#,
-    )
-    .bind(plan_id)
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| {
-        error!("❌ Получение плана id={}, Ошибка: {}", plan_id, e);
-        Error::new(e)
-    })?;
+    let row = sqlx::query(r#"SELECT id, duration_days, traffic_bytes FROM plans WHERE id = $1"#)
+        .bind(plan_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| {
+            error!("❌ Получение плана id={}, Ошибка: {}", plan_id, e);
+            Error::new(e)
+        })?;
 
     Ok(row.map(|r| Plan {
-        id:            r.get("id"),
+        id: r.get("id"),
         duration_days: r.get("duration_days"),
         traffic_bytes: r.get("traffic_bytes"),
     }))

@@ -7,10 +7,10 @@ use crate::constants;
 pub async fn init_new() -> Result<PgPool> {
     let pool = PgPoolOptions::new()
         .max_connections(50)
-        .connect(constants::POSTGRES_DSN)
+        .connect(&constants::cfg().postgres_dsn)
         .await
-        .context("❌ Ошибка подключения к базе данных")?;
+        .context("❌ Error when connecting to database")?;
 
-    info!("✅ Подключение к базе данных установлено");
+    info!("✅ Database connected successfully");
     Ok(pool)
 }

@@ -128,3 +128,19 @@ pub async fn delete(bot: Bot, query: CallbackQuery, state: Arc<AppState>) -> Res
     bot.answer_callback_query(query.id).await?;
     Ok(())
 }
+
+// pub async fn referals(bot: Bot, query: CallbackQuery, state: Arc<AppState>) -> Result<(), Error> {
+//     let Some(ctx) = resolve_callback(&query, &state).await else {
+//         return Ok(());
+//     };
+//     let lang = ctx.user.language.as_str();
+
+//     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
+//         .caption(text::re(lang, expires_at))
+//         .parse_mode(ParseMode::Html)
+//         .reply_markup(menu::account_menu(lang))
+//         .await?;
+
+//     bot.answer_callback_query(query.id).await?;
+//     Ok(())
+// }

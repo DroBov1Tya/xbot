@@ -15,11 +15,14 @@ pub struct ActivationResult {
 }
 
 fn remna() -> RemnaClient {
-    RemnaClient::new(constants::REMNAWAVE_URL, constants::REMNAWAVE_TOKEN)
+    RemnaClient::new(
+        constants::cfg().remnawave_url.clone(),
+        constants::cfg().remnawave_token.clone(),
+    )
 }
 
 fn squads() -> Option<Vec<String>> {
-    let raw = constants::REMNAWAVE_SQUAD_UUIDS.trim();
+    let raw = constants::cfg().remnawave_squad_uuids.trim();
     if raw.is_empty() {
         None
     } else {
@@ -34,16 +37,19 @@ pub async fn activate_trial(tg_id: i64, pool: &PgPool) -> Result<ActivationResul
 
     let remna = remna();
     let rw_username = format!("tg_{}", tg_id);
-    let expire_at = Utc::now() + Duration::days(constants::TRIAL_DAYS);
+    let expire_at = Utc::now() + Duration::days(constants::cfg().trial_days);
 
-    let rw_user = match remna.create_user(CreateUserPayload {
-        username: rw_username,
-        expire_at,
-        traffic_limit_bytes: constants::REMNAWAVE_TRIAL_TRAFFIC_LIMIT,
-        hwid_device_limit: 3,
-        active_user_inbounds: None,
-        internal_squad_uuids: squads(),
-    }).await {
+    let rw_user = match remna
+        .create_user(CreateUserPayload {
+            username: rw_username,
+            expire_at,
+            traffic_limit_bytes: constants::cfg().remnawave_trial_traffic_limit,
+            hwid_device_limit: 3,
+            active_user_inbounds: None,
+            internal_squad_uuids: squads(),
+        })
+        .await
+    {
         Ok(u) => u,
         Err(e) => {
             if e.to_string().contains("User username already exists") {
@@ -53,7 +59,16 @@ pub async fn activate_trial(tg_id: i64, pool: &PgPool) -> Result<ActivationResul
         }
     };
 
-    db::upsert_subscription(tg_id, &rw_user.uuid, &rw_user.username, None, expire_at, pool).await?;
+    db::upsert_subscription(
+        tg_id,
+        &rw_user.uuid,
+        &rw_user.username,
+        &rw_user.subscription_url,
+        None,
+        expire_at,
+        pool,
+    )
+    .await?;
     db::set_trial_used(tg_id, pool).await?;
 
     Ok(ActivationResult {
@@ -72,35 +87,69 @@ pub async fn activate_paid(
 ) -> Result<ActivationResult> {
     let remna = remna();
     let rw_username = format!("tg_{}", tg_id);
-    let expire_at = Utc::now() + Duration::days(duration_days);
+    let now = Utc::now();
 
-    let rw_user = match remna.get_by_username(&rw_username).await? {
-        Some(u) => {
-            remna.update_user(&u.uuid, UpdateUserPayload {
-                expire_at,
-                status: "ACTIVE".into(),
-                traffic_limit_bytes: constants::REMNAWAVE_TRAFFIC_LIMIT,
-                traffic_limit_strategy: "NO_RESET".into(),
-                active_internal_squads: squads(),
-            }).await?
+    let current_sub = db::get_sub_for_update(tg_id, pool).await?;
+
+    let expire_at = match current_sub {
+        Some((_, current_expire)) if current_expire > now => {
+            current_expire + Duration::days(duration_days)
         }
-        None => {
-            remna.create_user(CreateUserPayload {
-                username: rw_username,
-                expire_at,
-                traffic_limit_bytes: constants::REMNAWAVE_TRAFFIC_LIMIT,
-                hwid_device_limit: 3,
-                active_user_inbounds: None,
-                internal_squad_uuids: squads(),
-            }).await?
+        _ => now + Duration::days(duration_days),
+    };
+
+    let rw_user = match remna
+        .create_user(CreateUserPayload {
+            username: rw_username.clone(),
+            expire_at,
+            traffic_limit_bytes: constants::cfg().remnawave_traffic_limit,
+            hwid_device_limit: 3,
+            active_user_inbounds: None,
+            internal_squad_uuids: squads(),
+        })
+        .await
+    {
+        Ok(u) => u,
+        Err(e) => {
+            if e.to_string().contains("User username already exists") {
+                if let Some((uuid, _)) = current_sub {
+                    remna
+                        .update_user(
+                            &uuid.to_string(),
+                            UpdateUserPayload {
+                                uuid: uuid.to_string(),
+                                expire_at,
+                                status: "ACTIVE".into(),
+                                traffic_limit_bytes: constants::cfg().remnawave_traffic_limit,
+                                active_internal_squads: squads(),
+                            },
+                        )
+                        .await?
+                } else {
+                    bail!("User exists in panel but rw_uuid is missing in database");
+                }
+            } else {
+                return Err(e);
+            }
         }
     };
 
-    db::upsert_subscription(tg_id, &rw_user.uuid, &rw_user.username, plan_id, expire_at, pool).await?;
+    db::upsert_subscription(
+        tg_id,
+        &rw_user.uuid,
+        &rw_user.username,
+        &rw_user.subscription_url,
+        plan_id,
+        expire_at,
+        pool,
+    )
+    .await?;
 
     info!(
         "subscription activated tg_id={} days={} expire={}",
-        tg_id, duration_days, expire_at.format("%d.%m.%Y")
+        tg_id,
+        duration_days,
+        expire_at.format("%d.%m.%Y")
     );
 
     Ok(ActivationResult {

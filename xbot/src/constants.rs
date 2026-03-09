@@ -1,42 +1,128 @@
+use std::sync::OnceLock;
+
 mod bytes {
     pub const KB: i64 = 1024;
     pub const MB: i64 = 1024 * KB;
     pub const GB: i64 = 1024 * MB;
-
     pub const fn gb(n: i64) -> i64 {
         n * GB
     }
+}
 
-    pub const fn mb(n: i64) -> i64 {
-        n * MB
+#[derive(Debug)]
+pub struct Config {
+    // Bot
+    pub bot_token: String,
+
+    // Database
+    pub postgres_dsn: String,
+
+    // Remnawave
+    pub remnawave_url: String,
+    pub remnawave_token: String,
+    pub remnawave_squad_uuids: String,
+    pub remnawave_traffic_limit: i64,
+    pub remnawave_trial_traffic_limit: i64,
+
+    // Trial & Referral
+    pub trial_days: i64,
+    pub referral_bonus_days: i32,
+
+    // CryptoBot
+    pub cryptobot_token: String,
+    pub cryptobot_url: String,
+
+    // Stars pricing
+    pub stars_month: u32,
+    pub stars_three: u32,
+    pub stars_six: u32,
+    pub stars_year: u32,
+
+    // Fiat/Crypto pricing labels
+    pub one_month_price: f64,
+    pub three_months_price: f64,
+    pub six_month_price: f64,
+    pub year_price: f64,
+    
+    // Workers
+    pub crypto_rate_interval: u64,
+    pub invoices_w: u64,
+}
+
+static CONFIG: OnceLock<Config> = OnceLock::new();
+
+fn env(key: &str) -> String {
+    std::env::var(key).unwrap_or_else(|_| panic!("Missing env var: {}", key))
+}
+
+fn env_or(key: &str, default: &str) -> String {
+    std::env::var(key).unwrap_or_else(|_| default.to_string())
+}
+
+fn env_parse<T: std::str::FromStr>(key: &str) -> T
+where
+    T::Err: std::fmt::Debug,
+{
+    env(key)
+        .parse()
+        .unwrap_or_else(|e| panic!("Invalid env var {}: {:?}", key, e))
+}
+
+fn env_parse_or<T: std::str::FromStr>(key: &str, default: T) -> T
+where
+    T::Err: std::fmt::Debug,
+{
+    std::env::var(key)
+        .map(|v| {
+            v.parse()
+                .unwrap_or_else(|e| panic!("Invalid env var {}: {:?}", key, e))
+        })
+        .unwrap_or(default)
+}
+
+impl Config {
+    fn load() -> Self {
+        Self {
+            bot_token: env("BOT_TOKEN"),
+
+            postgres_dsn: env("POSTGRES_DSN"),
+
+            remnawave_url: env("REMNAWAVE_URL"),
+            remnawave_token: env("REMNAWAVE_TOKEN"),
+            remnawave_squad_uuids: env_or("REMNAWAVE_SQUAD_UUIDS", ""),
+            remnawave_traffic_limit: bytes::gb(env_parse("REMNAWAVE_TRAFFIC_LIMIT_GB")),
+            remnawave_trial_traffic_limit: bytes::gb(env_parse("REMNAWAVE_TRIAL_TRAFFIC_LIMIT_GB")),
+
+            trial_days: env_parse("TRIAL_DAYS"),
+            referral_bonus_days: env_parse("REFERRAL_BONUS_DAYS"),
+
+            cryptobot_token: env("CRYPTOBOT_TOKEN"),
+            cryptobot_url: env_or("CRYPTOBOT_URL", "https://pay.crypt.bot"),
+
+            stars_month: env_parse("STARS_MONTH"),
+            stars_three: env_parse("STARS_THREE"),
+            stars_six: env_parse("STARS_SIX"),
+            stars_year: env_parse("STARS_YEAR"),
+
+            one_month_price: env_parse("ONE_MONTH_PRICE"),
+            three_months_price: env_parse("THREE_MONTHS_PRICE"),
+            six_month_price: env_parse("SIX_MONTH_PRICE"),
+            year_price: env_parse("YEAR_PRICE"),
+            
+            crypto_rate_interval: env_parse_or("CRYPTO_RATE_W", 1),
+            invoices_w: env_parse_or("INVOICES_W", 30),
+        }
     }
 }
 
-// pub const BOT_TOKEN: &str = "***REMOVED***"; //test
-pub const CRYPTOBOT_TOKEN: &str = "***REMOVED***"; //test
-pub const CRYPTOBOT_URL: &str = "https://testnet-pay.crypt.bot"; //test
+pub fn init() {
+    CONFIG
+        .set(Config::load())
+        .expect("Config already initialized");
+}
 
-pub const BOT_TOKEN: &str = "***REMOVED***";
-// pub const CRYPTOBOT_TOKEN: &str = "***REMOVED***";
-// pub const CRYPTOBOT_URL: &str = "https://pay.crypt.bot";
-
-pub const POSTGRES_DSN: &str = "postgresql://postgres:***REMOVED***@localhost:5432/xui_db";
-
-pub const ONE_MONTH_PRICE: f64 = 1.0;
-pub const THREE_MONTHS_PRICE: f64 = 1.0;
-pub const SIX_MONTH_PRICE: f64 = 27.0;
-pub const YEAR_PRICE: f64 = 48.0;
-
-pub const STARS_MONTH: u32 = 80;
-pub const STARS_THREE: u32 = 160;
-pub const STARS_SIX: u32 = 250;
-pub const STARS_YEAR: u32 = 500;
-
-pub const REMNAWAVE_URL: &str = "https://panel.example.com";
-pub const REMNAWAVE_TOKEN: &str = "***REMOVED***";
-pub const REMNAWAVE_SQUAD_UUIDS: &str = "04d4d30f-6fb3-4d79-9c02-a98f699e5c55";
-pub const REMNAWAVE_TRIAL_TRAFFIC_LIMIT: i64 = bytes::gb(1);
-pub const REMNAWAVE_TRAFFIC_LIMIT: i64 = bytes::gb(100);
-pub const TRIAL_DAYS: i64 = 1;
-
-pub const CRYPTO_RATE_INTERVAL: u64 = 1;
+pub fn cfg() -> &'static Config {
+    CONFIG
+        .get()
+        .expect("Config not initialized — call constants::init() first")
+}

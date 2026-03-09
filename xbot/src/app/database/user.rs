@@ -27,6 +27,16 @@ pub struct Subscription {
     pub expires_at: Option<DateTime<Utc>>,
 }
 
+pub struct SubInfo {
+    pub rw_uuid: Option<Uuid>,
+    pub expires_at: Option<DateTime<Utc>>,
+}
+
+pub struct ReferralStats {
+    pub ref_count: i32,
+    pub bonus_days: i32,
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 async fn sync_sequence(pool: &PgPool) {
@@ -142,11 +152,49 @@ pub async fn get_user_subscription_info(
 
     sqlx::query(sql)
         .bind(tg_id)
-        .fetch_optional(pool) // ↓ не падаем если строки нет
+        .fetch_optional(pool)
         .await
         .map(|row| row.and_then(|r| r.get("expires_at")))
         .map_err(|e| {
             error!("❌ Получение подписки, tg_id: {}, Ошибка: {}", tg_id, e);
+            Error::new(e)
+        })
+}
+
+pub async fn get_sub_for_update(
+    tg_id: i64,
+    pool: &PgPool,
+) -> Result<Option<(Uuid, DateTime<Utc>)>> {
+    let sql = r#"
+        SELECT s.rw_uuid, s.expires_at
+        FROM subscriptions s
+        JOIN users u ON u.id = s.user_id
+        WHERE u.tg_id = $1
+        ORDER BY s.expires_at DESC
+        LIMIT 1
+    "#;
+
+    sqlx::query(sql)
+        .bind(tg_id)
+        .fetch_optional(pool)
+        .await
+        .map(|row| {
+            row.and_then(|r| {
+                let uuid: Option<Uuid> = r.get("rw_uuid");
+                let expires: Option<DateTime<Utc>> = r.get("expires_at");
+                // Возвращаем только если есть и uuid, и дата
+                if let (Some(u), Some(e)) = (uuid, expires) {
+                    Some((u, e))
+                } else {
+                    None
+                }
+            })
+        })
+        .map_err(|e| {
+            error!(
+                "❌ Получение данных для обновления, tg_id: {}, Ошибка: {}",
+                tg_id, e
+            );
             Error::new(e)
         })
 }
@@ -248,39 +296,45 @@ pub async fn set_trial_used(tg_id: i64, pool: &PgPool) -> Result<()> {
 
 pub async fn upsert_subscription(
     tg_id: i64,
-    rw_uuid: &str, // ← было Uuid
+    rw_uuid: &String,
     rw_username: &str,
+    sub_url: &str,
     plan_id: Option<i32>,
-    expires_at: DateTime<Utc>,
+    expire_at: DateTime<Utc>,
     pool: &PgPool,
 ) -> Result<()> {
     let sql = r#"
-        INSERT INTO subscriptions
-            (user_id, plan_id, rw_username, rw_uuid, status, expires_at)
+        INSERT INTO subscriptions (
+            user_id, plan_id, rw_username, sub_url, rw_uuid, status, expires_at, notified_expiry
+        )
         VALUES (
             (SELECT id FROM users WHERE tg_id = $1),
-            $2, $3, $4::uuid, 'active', $5
+            $2, $3, $4, $5, 'active', $6, false
         )
-        ON CONFLICT (user_id) DO UPDATE
-            SET plan_id         = EXCLUDED.plan_id,
-                rw_uuid         = EXCLUDED.rw_uuid,
-                status          = 'active',
-                expires_at      = EXCLUDED.expires_at,
-                notified_expiry = false
+        ON CONFLICT (user_id) 
+        DO UPDATE SET 
+            plan_id = EXCLUDED.plan_id,
+            rw_username = EXCLUDED.rw_username,
+            sub_url = EXCLUDED.sub_url,
+            rw_uuid = EXCLUDED.rw_uuid,
+            status = 'active',
+            expires_at = EXCLUDED.expires_at,
+            notified_expiry = false
     "#;
 
     sqlx::query(sql)
         .bind(tg_id)
         .bind(plan_id)
         .bind(rw_username)
-        .bind(rw_uuid)      // &str → ::uuid cast в SQL
-        .bind(expires_at)
+        .bind(sub_url)
+        .bind(rw_uuid)
+        .bind(expire_at)
         .execute(pool)
         .await
         .map(|_| {
             info!(
-                "✅ Действие: Upsert подписки, Результат: Успешно, tg_id: {}, rw_username: {}, expires_at: {}",
-                tg_id, rw_username, expires_at.format("%d.%m.%Y")
+                "✅ Действие: Upsert подписки, Результат: Успешно, tg_id: {}",
+                tg_id
             );
         })
         .map_err(|e| {
@@ -368,20 +422,29 @@ pub async fn mark_expiry_notified(tg_id: i64, pool: &PgPool) -> Result<()> {
 
 pub async fn get_subscription_sub_url(tg_id: i64, pool: &PgPool) -> Result<Option<String>> {
     let sql = r#"
-        SELECT s.subscription_url
+        SELECT s.sub_url
         FROM subscriptions s
         JOIN users u ON u.id = s.user_id
         WHERE u.tg_id = $1
-          AND s.status = 'active'
     "#;
 
-    sqlx::query_scalar(sql)
+    sqlx::query(sql)
         .bind(tg_id)
         .fetch_optional(pool)
         .await
+        .map(|row_opt| {
+            row_opt.map(|row| {
+                let url: String = row.get("sub_url");
+                info!(
+                    "✅ Действие: Получение sub_url, Результат: Успешно, tg_id: {}",
+                    tg_id
+                );
+                url
+            })
+        })
         .map_err(|e| {
             error!(
-                "❌ Действие: Получение subscription_url, Результат: Провал, tg_id: {}, Ошибка: {}",
+                "❌ Действие: Получение sub_url, Результат: Провал, tg_id: {}, Ошибка: {}",
                 tg_id, e
             );
             Error::new(e)

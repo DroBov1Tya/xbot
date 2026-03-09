@@ -11,12 +11,10 @@ fn t<'a>(lang: &str, ru: &'a str, en: &'a str) -> &'a str {
     if lang == "ru" { ru } else { en }
 }
 
-// ─── Главное меню ─────────────────────────────────────────────────────────────
-
 pub fn main_menu(lang: &str, trial_used: bool) -> InlineKeyboardMarkup {
     let mut rows: Vec<Vec<Btn>> = vec![
         vec![cb!(
-            t(lang, "🛡 Моя подписка", "🛡 My Subscription"),
+            t(lang, "👤 Личный кабинет", "👤 My Account"),
             "account_menu"
         )],
         vec![cb!(
@@ -27,32 +25,46 @@ pub fn main_menu(lang: &str, trial_used: bool) -> InlineKeyboardMarkup {
 
     if !trial_used {
         rows.push(vec![cb!(
-            t(lang, "🎁 Пробный период (1 день)", "🎁 Free Trial (1 day)"),
+            t(lang, "🎁 Пробный период — 1 день", "🎁 Free Trial — 1 day"),
             "trial_activate"
         )]);
     }
 
-    rows.push(vec![
-        cb!(t(lang, "📖 Гайды", "📖 Setup Guide"), "help_menu"),
-    ]);
+    rows.push(vec![cb!(
+        t(lang, "🤝 Реферальная программа", "🤝 Referral Program"),
+        "referral_menu"
+    )]);
+    rows.push(vec![cb!(
+        t(lang, "📖 Инструкция", "📖 Setup Guide"),
+        "help_menu"
+    )]);
 
     InlineKeyboardMarkup::new(rows)
 }
 
-// ─── Аккаунт ─────────────────────────────────────────────────────────────────
-
 pub fn account_menu(lang: &str) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![cb!(
-            t(lang, "🔗 Ссылка на подписку", "🔗 Subscription Link"),
+            t(lang, "🔗 Ссылка для подключения", "🔗 Connection Link"),
             "get_sub_link"
         )],
-        vec![cb!(t(lang, "♻️ Продлить", "♻️ Renew"), "payment_methods")],
-        vec![cb!(t(lang, "🏠 Меню", "🏠 Menu"), "back_to_menu")],
+        vec![cb!(
+            t(lang, "💳 Продлить подписку", "💳 Renew Subscription"),
+            "payment_methods"
+        )],
+        vec![cb!(t(lang, "← Меню", "← Menu"), "back_to_menu")],
     ])
 }
 
-// ─── Гайды ───────────────────────────────────────────────────────────────────
+pub fn referral_menu(lang: &str) -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![
+        vec![cb!(
+            t(lang, "📤 Поделиться ссылкой", "📤 Share Link"),
+            "referral_share"
+        )],
+        vec![cb!(t(lang, "← Меню", "← Menu"), "back_to_menu")],
+    ])
+}
 
 pub fn help_menu(lang: &str) -> InlineKeyboardMarkup {
     let (android, ios, pc) = if lang == "ru" {
@@ -71,21 +83,16 @@ pub fn help_menu(lang: &str) -> InlineKeyboardMarkup {
 
     InlineKeyboardMarkup::new(vec![
         vec![
-            Btn::url("🤖 Android", Url::parse(android).unwrap()),
-            Btn::url("🍏 iOS", Url::parse(ios).unwrap()),
-            Btn::url("💻 PC", Url::parse(pc).unwrap()),
+            Btn::url("Android", Url::parse(android).unwrap()),
+            Btn::url("iOS", Url::parse(ios).unwrap()),
+            Btn::url("PC / Mac", Url::parse(pc).unwrap()),
         ],
-        vec![cb!(t(lang, "🏠 Меню", "🏠 Menu"), "back_to_menu")],
+        vec![cb!(t(lang, "← Меню", "← Menu"), "back_to_menu")],
     ])
 }
 
-// ─── Вспомогательные ─────────────────────────────────────────────────────────
-
 pub fn back(lang: &str) -> InlineKeyboardMarkup {
-    InlineKeyboardMarkup::new(vec![vec![cb!(
-        t(lang, "🏠 Меню", "🏠 Menu"),
-        "back_to_menu"
-    )]])
+    InlineKeyboardMarkup::new(vec![vec![cb!(t(lang, "← Меню", "← Menu"), "back_to_menu")]])
 }
 
 pub fn choose_language() -> InlineKeyboardMarkup {
@@ -96,8 +103,5 @@ pub fn choose_language() -> InlineKeyboardMarkup {
 }
 
 pub fn delete(lang: &str) -> InlineKeyboardMarkup {
-    InlineKeyboardMarkup::new(vec![vec![cb!(
-        t(lang, "❌ Удалить", "❌ Delete"),
-        "delete"
-    )]])
+    InlineKeyboardMarkup::new(vec![vec![cb!(t(lang, "✕ Закрыть", "✕ Close"), "delete")]])
 }

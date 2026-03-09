@@ -18,9 +18,10 @@ use crate::constants;
 fn duration_to_days(duration: &str) -> Option<(i64, u32)> {
     // (days, stars_price)
     match duration {
-        "month" => Some((30, constants::STARS_MONTH)),
-        "six" => Some((180, constants::STARS_SIX)),
-        "year" => Some((365, constants::STARS_YEAR)),
+        "month" => Some((30, constants::cfg().stars_month)),
+        "three" => Some((90, constants::cfg().stars_three)),
+        "six" => Some((180, constants::cfg().stars_six)),
+        "year" => Some((365, constants::cfg().stars_year)),
         _ => None,
     }
 }
@@ -29,6 +30,8 @@ fn duration_label(duration: &str, lang: &str) -> &'static str {
     match (duration, lang) {
         ("month", "ru") => "⏳ Подписка на 1 месяц",
         ("month", _) => "⏳ 1 Month Subscription",
+        ("three", "ru") => "🗓️ Подписка на 3 месяца",
+        ("three", _) => "🗓️ 3 Months Subscription",
         ("six", "ru") => "🕰 Подписка на 6 месяцев",
         ("six", _) => "🕰 6 Months Subscription",
         ("year", "ru") => "🌍 Подписка на 1 год",
@@ -40,10 +43,10 @@ fn duration_label(duration: &str, lang: &str) -> &'static str {
 fn plan_id_for_duration(duration: &str) -> Option<i32> {
     match duration {
         "month" => Some(1),
-        "three"   => Some(2),
-        "six"   => Some(3),
-        "year"  => Some(4),
-        _       => None,
+        "three" => Some(2),
+        "six" => Some(3),
+        "year" => Some(4),
+        _ => None,
     }
 }
 
@@ -111,17 +114,60 @@ pub async fn create_stars_invoice(
         return Ok(());
     };
 
-    let Some((_, stars)) = duration_to_days(duration) else {
+    let lang = ctx.user.language.as_str();
+
+    let Some((_days, stars)) = duration_to_days(duration) else {
         error!("create_stars_invoice unknown duration={}", duration);
         return Ok(());
     };
 
+    let (title, description, payload) = match duration {
+        "month" => (
+            match lang {
+                "ru" => "VPN на 1 месяц",
+                _ => "VPN for 1 month",
+            },
+            match lang {
+                "ru" => "Подписка на 30 дней",
+                _ => "30-day subscription",
+            },
+            "stars_month",
+        ),
+        "six" => (
+            match lang {
+                "ru" => "VPN на 6 месяцев",
+                _ => "VPN for 6 months",
+            },
+            match lang {
+                "ru" => "Подписка на 180 дней",
+                _ => "180-day subscription",
+            },
+            "stars_six",
+        ),
+        "year" => (
+            match lang {
+                "ru" => "VPN на 1 год",
+                _ => "VPN for 1 year",
+            },
+            match lang {
+                "ru" => "Подписка на 365 дней",
+                _ => "365-day subscription",
+            },
+            "stars_year",
+        ),
+        other => {
+            error!("create_stars_invoice unknown duration={}", other);
+            return Ok(());
+        }
+    };
+
+    bot.answer_callback_query(query.id.clone()).await?;
+
     bot.send_invoice(
         ctx.user.chat_id,
-        duration_label(duration, ctx.user.language.as_str()),
-        "VPN subscription",
-        &format!("stars_{}", duration),
-        "",
+        title,
+        description,
+        payload,
         "XTR",
         vec![LabeledPrice {
             label: "VPN".to_string(),
@@ -130,7 +176,6 @@ pub async fn create_stars_invoice(
     )
     .await?;
 
-    bot.answer_callback_query(query.id).await?;
     Ok(())
 }
 
@@ -168,7 +213,7 @@ pub async fn select_crypto_plan(
     let lang = ctx.user.language.as_str();
 
     let Some((one, six, year)) = fetch_prices(currency, &state).await else {
-        bot.answer_callback_query(&query.id)
+        bot.answer_callback_query(query.id)
             .text("❌ Не удалось загрузить цены, попробуйте позже.")
             .await?;
         return Ok(());
@@ -197,7 +242,7 @@ pub async fn create_crypto_invoice(
     };
     let lang = ctx.user.language.as_str();
     let plan_id = plan_id_for_duration(duration)
-            .ok_or_else(|| anyhow::anyhow!("unknown duration: {}", duration))?;
+        .ok_or_else(|| anyhow::anyhow!("unknown duration: {}", duration))?;
 
     let invoice = match payments::create_cryptobot_invoice(
         ctx.user.tgid,
@@ -215,7 +260,7 @@ pub async fn create_crypto_invoice(
                 "create_crypto_invoice tg_id={} currency={} err={}",
                 ctx.user.tgid, currency, e
             );
-            bot.answer_callback_query(&query.id)
+            bot.answer_callback_query(query.id)
                 .text("❌ Ошибка создания инвойса. Попробуйте позже.")
                 .show_alert(true)
                 .await?;

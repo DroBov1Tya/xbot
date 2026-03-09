@@ -57,7 +57,6 @@ pub async fn create(
         })
 }
 
-
 pub async fn set_status(invoice_id: &str, status: &str, pool: &PgPool) -> Result<()> {
     let sql = r#"
         UPDATE invoices SET status = $1 WHERE provider_invoice_id = $2
@@ -120,7 +119,7 @@ pub async fn get_details(invoice_id: &str, pool: &PgPool) -> Result<Option<Invoi
     })?;
 
     Ok(row.map(|r| InvoiceDetails {
-        tg_id:   r.get("tg_id"),
+        tg_id: r.get("tg_id"),
         plan_id: r.get("plan_id"),
     }))
 }

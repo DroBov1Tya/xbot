@@ -102,3 +102,4 @@ flake.lock
 /default.nix
 
 xbot/target
+xbot/.env

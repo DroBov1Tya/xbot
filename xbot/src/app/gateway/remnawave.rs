@@ -14,19 +14,24 @@ pub struct CreateUserPayload {
     pub hwid_device_limit: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_user_inbounds: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none", rename = "activeInternalSquads")]
+    #[serde(
+        rename = "activeInternalSquads",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub internal_squad_uuids: Option<Vec<String>>,
 }
-
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateUserPayload {
+    pub uuid: String,
     pub expire_at: DateTime<Utc>,
     pub traffic_limit_bytes: i64,
-    pub traffic_limit_strategy: String,
     pub status: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "activeInternalSquads",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub active_internal_squads: Option<Vec<String>>,
 }
 
@@ -92,11 +97,11 @@ impl RemnaClient {
     ) -> Result<T> {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
-    
+
         if !status.is_success() {
             bail!("{ctx} failed [{status}]: {body}");
         }
-    
+
         Ok(serde_json::from_str::<RemnaResponse<T>>(&body)
             .with_context(|| format!("{ctx} deserialize failed, body={body}"))?
             .response)
@@ -118,7 +123,7 @@ impl RemnaClient {
     pub async fn update_user(&self, uuid: &str, payload: UpdateUserPayload) -> Result<RemnaUser> {
         let resp = self
             .http
-            .patch(self.url(&format!("/api/users/{uuid}")))
+            .patch(self.url(&format!("/api/users")))
             .header("Authorization", self.auth())
             .json(&payload)
             .send()
@@ -128,25 +133,6 @@ impl RemnaClient {
         Self::parse(resp, "remnawave: update_user").await
     }
 
-    pub async fn get_by_username(&self, username: &str) -> Result<Option<RemnaUser>> {
-        let resp = self
-            .http
-            .get(self.url(&format!("/api/users/get-by-username/{username}")))
-            .header("Authorization", self.auth())
-            .send()
-            .await
-            .context("remnawave: get_by_username")?;
-
-        if resp.status() == StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
-
-        Self::parse(resp, "remnawave: get_by_username")
-            .await
-            .map(Some)
-    }
-    
-    
     pub async fn delete_user(&self, uuid: &str) -> Result<()> {
         let resp = self
             .http
@@ -155,13 +141,13 @@ impl RemnaClient {
             .send()
             .await
             .context("remnawave: delete_user")?;
-    
+
         let status = resp.status();
         if !status.is_success() {
             let body = resp.text().await.unwrap_or_default();
-            anyhow::bail!("delete_user failed [{status}]: {body}");
+            bail!("delete_user failed [{status}]: {body}");
         }
-    
+
         Ok(())
     }
 }

@@ -11,7 +11,8 @@ pub mod gateway;
 pub mod service;
 pub mod workers;
 
-use super::constants;
+use super::{constants, logger};
+
 use workers::crypto_rates;
 
 pub enum ShutdownMessage {
@@ -26,6 +27,10 @@ pub struct Application {
 
 impl Application {
     pub async fn build() -> Result<Self, Error> {
+        dotenv::dotenv().ok();
+        logger::init();
+        constants::init();
+    
         tracing::info!("🔧 Building application...");
         let pg_conn = Arc::new(init_new().await.unwrap());
 
@@ -45,7 +50,7 @@ impl Application {
         tokio::spawn(workers::cryptobot_invoices::run(self.pg_conn.clone()));
 
         // Bots
-        bot::runner::start_bot(constants::BOT_TOKEN.to_string(), self.pg_conn.clone()).await;
+        bot::runner::start_bot(constants::cfg().bot_token.clone(), self.pg_conn.clone()).await;
 
         Ok(())
     }

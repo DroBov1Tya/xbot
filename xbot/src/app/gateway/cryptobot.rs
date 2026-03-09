@@ -22,7 +22,7 @@ pub struct Invoice {
 
 pub async fn create_invoice(asset: String, amount: String, description: String) -> Result<Invoice> {
     let client = Client::new();
-    let url = format!("{}/api/createInvoice", constants::CRYPTOBOT_URL);
+    let url = format!("{}/api/createInvoice", constants::cfg().cryptobot_token);
 
     let payload = serde_json::json!({
         "asset":       asset,
@@ -33,7 +33,10 @@ pub async fn create_invoice(asset: String, amount: String, description: String) 
 
     let resp = client
         .post(&url)
-        .header("Crypto-Pay-API-Token", constants::CRYPTOBOT_TOKEN)
+        .header(
+            "Crypto-Pay-API-Token",
+            constants::cfg().cryptobot_token.clone(),
+        )
         .json(&payload)
         .send()
         .await?;
@@ -80,11 +83,14 @@ pub async fn create_invoice(asset: String, amount: String, description: String) 
 
 pub async fn get_invoice_status(invoice_id: &str) -> Result<String> {
     let client = Client::new();
-    let url = format!("{}/api/getInvoices", constants::CRYPTOBOT_URL);
+    let url = format!("{}/api/getInvoices", constants::cfg().cryptobot_token);
 
     let json: Value = client
         .get(url)
-        .header("Crypto-Pay-API-Token", constants::CRYPTOBOT_TOKEN)
+        .header(
+            "Crypto-Pay-API-Token",
+            constants::cfg().cryptobot_token.clone(),
+        )
         .query(&[("invoice_ids", invoice_id)])
         .send()
         .await?
@@ -104,7 +110,7 @@ fn extract_str(value: &Value, key: &str) -> String {
     match value.get(key) {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Number(n)) => n.to_string(),
-        Some(v)                => v.to_string().trim_matches('"').to_string(),
-        None                   => String::new(),
+        Some(v) => v.to_string().trim_matches('"').to_string(),
+        None => String::new(),
     }
 }

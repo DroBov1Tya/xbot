@@ -2,10 +2,10 @@ use anyhow::{Context, Result};
 use sqlx::PgPool;
 use tracing::{error, info};
 
+use super::subscription;
 use crate::app::database::{invoices, plans, rates};
 use crate::app::gateway::cryptobot;
 use crate::constants;
-use super::subscription;
 
 #[derive(Debug, Clone)]
 pub struct InvoiceInfo {
@@ -17,6 +17,7 @@ pub struct InvoiceInfo {
 #[derive(Debug, Clone)]
 pub struct SubscriptionPrices {
     pub month: f64,
+    pub three: f64,
     pub six: f64,
     pub year: f64,
 }
@@ -29,9 +30,10 @@ fn round(value: f64, precision: usize) -> f64 {
 pub async fn get_subscription_prices(ticker: &str, pool: &PgPool) -> Result<SubscriptionPrices> {
     if ticker == "USDT" {
         return Ok(SubscriptionPrices {
-            month: constants::ONE_MONTH_PRICE,
-            six:   constants::SIX_MONTH_PRICE,
-            year:  constants::YEAR_PRICE,
+            month: constants::cfg().one_month_price,
+            three: constants::cfg().three_months_price,
+            six: constants::cfg().six_month_price,
+            year: constants::cfg().year_price,
         });
     }
 
@@ -44,9 +46,10 @@ pub async fn get_subscription_prices(ticker: &str, pool: &PgPool) -> Result<Subs
     }
 
     Ok(SubscriptionPrices {
-        month: round(constants::ONE_MONTH_PRICE / usd_price, 5),
-        six:   round(constants::SIX_MONTH_PRICE  / usd_price, 5),
-        year:  round(constants::YEAR_PRICE        / usd_price, 5),
+        month: round(constants::cfg().one_month_price / usd_price, 5),
+        three: round(constants::cfg().three_months_price / usd_price, 5),
+        six: round(constants::cfg().six_month_price / usd_price, 5),
+        year: round(constants::cfg().year_price / usd_price, 5),
     })
 }
 
@@ -63,15 +66,21 @@ pub async fn create_cryptobot_invoice(
         .with_context(|| format!("create_invoice asset={} tgid={}", asset, tgid))?;
 
     if let Err(e) = invoices::create(tgid, plan_id, &invoice, pool).await {
-        error!("❌ Сохранение инвойса, ID: {}, TGID: {}, Ошибка: {}", invoice.invoice_id, tgid, e);
+        error!(
+            "❌ Сохранение инвойса, ID: {}, TGID: {}, Ошибка: {}",
+            invoice.invoice_id, tgid, e
+        );
     }
 
-    info!("✅ Инвойс создан, TGID: {}, ID: {}", tgid, invoice.invoice_id);
+    info!(
+        "✅ Инвойс создан, TGID: {}, ID: {}",
+        tgid, invoice.invoice_id
+    );
 
     Ok(InvoiceInfo {
-        pay_url:    invoice.pay_url,
+        pay_url: invoice.pay_url,
         invoice_id: invoice.invoice_id,
-        status:     invoice.status,
+        status: invoice.status,
     })
 }
 
@@ -84,58 +93,87 @@ pub async fn get_invoice_status(invoice_id: &str) -> Result<String> {
 pub async fn process_pending_invoices(pool: &PgPool) {
     let pending = match invoices::get_pending(pool).await {
         Ok(list) => list,
-        Err(e)   => { error!("❌ get_pending err={}", e); return; }
+        Err(e) => {
+            error!("❌ get_pending err={}", e);
+            return;
+        }
     };
 
-    if pending.is_empty() { return; }
+    if pending.is_empty() {
+        return;
+    }
 
     info!("🔄 Pending инвойсов: {}", pending.len());
 
     for invoice_id in &pending {
-        // 1. Статус в CryptoBot
         let status = match get_invoice_status(invoice_id).await {
-            Ok(s)  => s,
-            Err(e) => { error!("❌ Статус инвойса {}, Ошибка: {}", invoice_id, e); continue; }
+            Ok(s) => s,
+            Err(e) => {
+                error!("❌ Статус инвойса {}, Ошибка: {}", invoice_id, e);
+                continue;
+            }
         };
 
         let new_status = match status.as_str() {
-            "paid"    => "paid",
+            "paid" => "paid",
             "expired" => "expired",
-            _         => continue,
+            _ => continue,
         };
 
-        // 2. Обновить статус в БД
         if let Err(e) = invoices::set_status(invoice_id, new_status, pool).await {
             error!("❌ set_status id={} err={}", invoice_id, e);
             continue;
         }
 
-        if new_status != "paid" { continue; }
+        if new_status != "paid" {
+            continue;
+        }
 
-        // 3. Детали инвойса
         let details = match invoices::get_details(invoice_id, pool).await {
             Ok(Some(d)) => d,
-            Ok(None)    => { error!("❌ Детали инвойса не найдены: {}", invoice_id); continue; }
-            Err(e)      => { error!("❌ get_details id={} err={}", invoice_id, e); continue; }
+            Ok(None) => {
+                error!("❌ Детали инвойса не найдены: {}", invoice_id);
+                continue;
+            }
+            Err(e) => {
+                error!("❌ get_details id={} err={}", invoice_id, e);
+                continue;
+            }
         };
 
         let plan_id = match details.plan_id {
             Some(id) => id,
-            None     => { error!("❌ plan_id отсутствует, инвойс: {}", invoice_id); continue; }
+            None => {
+                error!("❌ plan_id отсутствует, инвойс: {}", invoice_id);
+                continue;
+            }
         };
 
-        // 4. Параметры плана
         let plan = match plans::get_by_id(plan_id, pool).await {
             Ok(Some(p)) => p,
-            Ok(None)    => { error!("❌ План id={} не найден", plan_id); continue; }
-            Err(e)      => { error!("❌ get_by_id plan={} err={}", plan_id, e); continue; }
+            Ok(None) => {
+                error!("❌ План id={} не найден", plan_id);
+                continue;
+            }
+            Err(e) => {
+                error!("❌ get_by_id plan={} err={}", plan_id, e);
+                continue;
+            }
         };
 
-        // 5. Активировать подписку
-        match subscription::activate_paid(details.tg_id, plan.duration_days as i64, Some(plan_id), pool).await {
-            Ok(r)  => info!(
+        match subscription::activate_paid(
+            details.tg_id,
+            plan.duration_days as i64,
+            Some(plan_id),
+            pool,
+        )
+        .await
+        {
+            Ok(r) => info!(
                 "✅ Подписка активирована, TGID: {}, план: {}, expire: {}",
-                details.tg_id, plan_id, r.expire_at.format("%d.%m.%Y")
+                details.tg_id,
+                plan_id,
+                r.expire_at.format("%d.%m.%Y")
             ),
             Err(e) => error!(
                 "❌ activate_paid tgid={} invoice={} err={}",
