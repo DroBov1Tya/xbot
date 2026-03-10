@@ -1,4 +1,4 @@
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, Context};
 use chrono::{DateTime, Duration, Utc};
 use sqlx::PgPool;
 use tracing::{info, error};
@@ -119,28 +119,30 @@ pub async fn activate_paid(
         .await
     {
         Ok(u) => u,
-        Err(e) => {
-            if e.to_string().contains("User username already exists") {
-                if let Some((uuid, _)) = current_sub {
-                    remna
-                        .update_user(
-                            &uuid.to_string(),
-                            UpdateUserPayload {
-                                uuid: uuid.to_string(),
-                                expire_at,
-                                status: "ACTIVE".into(),
-                                traffic_limit_bytes: config::cfg().remnawave_traffic_limit,
-                                active_internal_squads: squads(),
-                            },
-                        )
-                        .await?
-                } else {
-                    bail!("User exists in panel but rw_uuid is missing in database");
-                }
-            } else {
-                return Err(e);
-            }
+        Err(e) if e.to_string().contains("User username already exists") => {
+            let uuid = match current_sub {
+                Some((uuid, _)) => uuid.to_string(),
+                None => remna
+                    .get_user_by_username(&rw_username)
+                    .await
+                    .context("Пользователь есть в панели, но не найден по username")?
+                    .uuid,
+            };
+
+            remna
+                .update_user(
+                    &uuid,
+                    UpdateUserPayload {
+                        uuid: uuid.clone(),
+                        expire_at,
+                        status: "ACTIVE".into(),
+                        traffic_limit_bytes: config::cfg().remnawave_traffic_limit,
+                        active_internal_squads: squads(),
+                    },
+                )
+                .await?
         }
+        Err(e) => return Err(e),
     };
 
     db::upsert_subscription(

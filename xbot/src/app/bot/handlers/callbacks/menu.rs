@@ -164,7 +164,7 @@ pub async fn referrals(bot: Bot, query: CallbackQuery, state: Arc<AppState>) -> 
             &ref_link,
         ))
         .parse_mode(ParseMode::Html)
-        .reply_markup(menu::referral_menu(lang))
+        .reply_markup(menu::referral_menu(lang, ctx.user.tg_id, bot_username))
         .await?;
 
     bot.answer_callback_query(query.id).await?;

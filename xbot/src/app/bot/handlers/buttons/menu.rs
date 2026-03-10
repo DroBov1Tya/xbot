@@ -1,4 +1,4 @@
-use teloxide::types::{InlineKeyboardButton as Btn, InlineKeyboardMarkup};
+use teloxide::types::{InlineKeyboardButton as Btn, InlineKeyboardMarkup, SwitchInlineQueryChosenChat, InlineKeyboardButtonKind};
 use url::Url;
 
 macro_rules! cb {
@@ -56,12 +56,22 @@ pub fn account_menu(lang: &str) -> InlineKeyboardMarkup {
     ])
 }
 
-pub fn referral_menu(lang: &str) -> InlineKeyboardMarkup {
+pub fn referral_menu(lang: &str, tg_id: i64, bot_username: &str) -> InlineKeyboardMarkup {
+    let referral_link = format!("https://t.me/{}?start=ref_{}", bot_username, tg_id);
+
     InlineKeyboardMarkup::new(vec![
-        vec![cb!(
-            t(lang, "📤 Поделиться ссылкой", "📤 Share Link"),
-            "referral_share"
-        )],
+        vec![Btn {
+            text: t(lang, "📤 Поделиться ссылкой", "📤 Share Link").to_string(),
+            kind: InlineKeyboardButtonKind::SwitchInlineQueryChosenChat(
+                SwitchInlineQueryChosenChat {
+                    query: Some(referral_link),
+                    allow_user_chats: true,
+                    allow_bot_chats: false,
+                    allow_group_chats: true,
+                    allow_channel_chats: false,
+                },
+            ),
+        }],
         vec![cb!(t(lang, "← Меню", "← Menu"), "back_to_menu")],
     ])
 }

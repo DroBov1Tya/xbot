@@ -3,7 +3,7 @@ CREATE TABLE plans (
     name            TEXT NOT NULL,
     duration_days   INT NOT NULL,
     traffic_bytes   BIGINT,
-    price           FLOAT,  -- 150.00
+    price           FLOAT,
     is_active       BOOLEAN NOT NULL DEFAULT true,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -25,7 +25,7 @@ CREATE TABLE users (
 CREATE TABLE referrals (
     id          BIGSERIAL PRIMARY KEY,
     referrer_id BIGINT NOT NULL REFERENCES users(id),
-    referee_id  BIGINT NOT NULL UNIQUE REFERENCES users(id),  -- UNIQUE здесь
+    referee_id  BIGINT NOT NULL UNIQUE REFERENCES users(id),
     bonus_days  INT NOT NULL DEFAULT 7,
     activated   BOOLEAN NOT NULL DEFAULT false,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -60,15 +60,13 @@ CREATE TABLE invoices (
 CREATE TABLE vouchers (
     id              SERIAL PRIMARY KEY,
     code            TEXT NOT NULL UNIQUE,
-    discount_type   TEXT NOT NULL,
-    value           INT NOT NULL,
+    duration_days   INT NOT NULL,
     max_uses        INT NOT NULL DEFAULT 1,
     used_count      INT NOT NULL DEFAULT 0,
     expires_at      TIMESTAMPTZ,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- История использования ваучеров
 CREATE TABLE voucher_uses (
     id          BIGSERIAL PRIMARY KEY,
     voucher_id  INT NOT NULL REFERENCES vouchers(id),
@@ -99,8 +97,6 @@ VALUES
     ('12 месяцев / 1TB',  365, 1024::BIGINT * 1024 * 1024 * 1024, 42.00, true);
 
 
-
--- Индексы для быстрого поиска
 CREATE INDEX idx_users_tg_id ON users(tg_id);
 CREATE INDEX idx_subscriptions_user_id ON subscriptions(user_id);
 CREATE INDEX idx_subscriptions_expires_at ON subscriptions(expires_at);

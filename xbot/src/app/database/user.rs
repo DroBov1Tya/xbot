@@ -1,4 +1,4 @@
-use anyhow::{Error, Result};
+use anyhow::{Error, Result, Context};
 use chrono::{DateTime, Utc};
 use sqlx::Row;
 use sqlx::postgres::PgPool;
@@ -159,40 +159,32 @@ pub async fn get_user_subscription_info(
 pub async fn get_sub_for_update(
     tg_id: i64,
     pool: &PgPool,
-) -> Result<Option<(Uuid, DateTime<Utc>)>> {
-    let sql = r#"
+) -> Result<Option<(uuid::Uuid, DateTime<Utc>)>> {
+    let row: Option<(String, DateTime<Utc>)> = sqlx::query_as(
+        r#"
         SELECT s.rw_uuid, s.expires_at
         FROM subscriptions s
         JOIN users u ON u.id = s.user_id
         WHERE u.tg_id = $1
+          AND s.status = 'active'
         ORDER BY s.expires_at DESC
         LIMIT 1
-    "#;
+        "#,
+    )
+    .bind(tg_id)
+    .fetch_optional(pool)
+    .await?;
 
-    sqlx::query(sql)
-        .bind(tg_id)
-        .fetch_optional(pool)
-        .await
-        .map(|row| {
-            row.and_then(|r| {
-                let uuid: Option<Uuid> = r.get("rw_uuid");
-                let expires: Option<DateTime<Utc>> = r.get("expires_at");
-                // Возвращаем только если есть и uuid, и дата
-                if let (Some(u), Some(e)) = (uuid, expires) {
-                    Some((u, e))
-                } else {
-                    None
-                }
-            })
-        })
-        .map_err(|e| {
-            error!(
-                "❌ Получение данных для обновления, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Error::new(e)
-        })
+    Ok(match row {
+        Some((uuid_str, expire)) => {
+            let uuid = uuid::Uuid::parse_str(&uuid_str)
+                .with_context(|| format!("Невалидный rw_uuid: {}", uuid_str))?;
+            Some((uuid, expire))
+        }
+        None => None,
+    })
 }
+
 
 pub async fn set_language(tg_id: i64, lang: String, pool: &PgPool) -> Result<()> {
     let sql = r#"

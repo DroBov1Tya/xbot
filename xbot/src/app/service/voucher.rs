@@ -1,7 +1,4 @@
-// service/voucher.rs
-
 use std::sync::Arc;
-
 use anyhow::{Context, Result, anyhow};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
@@ -11,6 +8,7 @@ use tokio::sync::Mutex;
 use tracing::info;
 
 use crate::app::database::voucher;
+use super::subscription;
 
 // ─── Generators ───────────────────────────────────────────────────────────────
 
@@ -63,20 +61,37 @@ pub async fn check_voucher_status(voucher_code: String, pool: &PgPool) -> Result
         .with_context(|| format!("❌ Проверка статуса ваучера, Код: {}", voucher_code))
 }
 
-pub async fn activate_voucher(tg_id: i64, voucher_code: String, pool: &PgPool) -> Result<()> {
-    // ↓ вся логика продления подписки и инкремент used_count — внутри database::voucher
-    voucher::activate_voucher(tg_id, &voucher_code, pool)
+pub async fn activate_voucher(
+    tg_id: i64,
+    voucher_code: String,
+    pool: &PgPool,
+) -> Result<subscription::ActivationResult> {
+    let days = voucher::get_voucher_days(&voucher_code, pool)
+        .await
+        .with_context(|| format!("❌ Получение дней ваучера, Код: {}", voucher_code))?;
+
+    let result = subscription::activate_paid(tg_id, days as i64, None, pool)
         .await
         .with_context(|| {
             format!(
-                "❌ Активация ваучера, TGID: {}, Код: {}",
+                "❌ Создание подписки через ваучер, tg_id: {}, Код: {}",
+                tg_id, voucher_code
+            )
+        })?;
+
+    voucher::mark_voucher_used(tg_id, &voucher_code, pool)
+        .await
+        .with_context(|| {
+            format!(
+                "❌ Пометка ваучера использованным, TGID: {}, Код: {}",
                 tg_id, voucher_code
             )
         })?;
 
     info!(
-        "✅ Ваучер активирован, TGID: {}, Код: {}",
-        tg_id, voucher_code
+        "✅ Ваучер активирован, TGID: {}, Код: {}, Дней: {}",
+        tg_id, voucher_code, days
     );
-    Ok(())
+
+    Ok(result)
 }

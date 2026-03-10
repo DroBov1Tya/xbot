@@ -132,6 +132,18 @@ impl RemnaClient {
 
         Self::parse(resp, "remnawave: update_user").await
     }
+    
+    pub async fn get_user_by_username(&self, username: &str) -> Result<RemnaUser> {
+        let resp = self
+            .http
+            .get(self.url(&format!("/api/users/by-username/{username}")))
+            .header("Authorization", self.auth())
+            .send()
+            .await
+            .context("remnawave: get_user_by_username")?;
+    
+        Self::parse(resp, "remnawave: get_user_by_username").await
+    }
 
     pub async fn delete_user(&self, uuid: &str) -> Result<()> {
         let resp = self
