@@ -41,7 +41,7 @@ pub async fn open(bot: Bot, query: CallbackQuery, state: Arc<AppState>) -> Resul
     let lang = ctx.user.language.as_str();
     let trial_used = db::get_trial_used(ctx.user.tg_id, &state.pool).await?;
 
-    let photo = InputFile::memory(general_purpose::STANDARD.decode(text::XENORAT_LOGO)?);
+    let photo = InputFile::memory(general_purpose::STANDARD.decode(text::STONERIDER_LOGO)?);
 
     bot.send_photo(ctx.user.chat_id, photo)
         .caption(text::menu(lang))
@@ -89,7 +89,7 @@ pub async fn help(bot: Bot, query: CallbackQuery, state: Arc<AppState>) -> Resul
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::help(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(menu::help_menu(lang))
+        .reply_markup(menu::back(lang))
         .await?;
 
     bot.answer_callback_query(query.id).await?;

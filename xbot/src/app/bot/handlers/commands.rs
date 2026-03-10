@@ -17,7 +17,7 @@ use crate::app::service::{user, voucher};
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 fn decode_logo() -> anyhow::Result<Vec<u8>> {
-    Ok(general_purpose::STANDARD.decode(text::XENORAT_LOGO)?)
+    Ok(general_purpose::STANDARD.decode(text::STONERIDER_LOGO)?)
 }
 
 // ─── Commands ─────────────────────────────────────────────────────────────────
@@ -83,7 +83,7 @@ pub async fn handle_help(bot: Bot, msg: Message, state: Arc<AppState>) -> Result
 
     bot.send_message(user.chat_id, text::help(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(menu::help_menu(lang))
+        .reply_markup(menu::back(lang))
         .await?;
 
     Ok(())
@@ -183,7 +183,7 @@ pub async fn receive_voucher(
             bot.send_photo(user.chat_id, InputFile::memory(decode_logo()?))
                 .caption(text::help(lang))
                 .parse_mode(ParseMode::Html)
-                .reply_markup(menu::help_menu(lang))
+                .reply_markup(menu::back(lang))
                 .await?;
         }
         Ok(Some(true)) => {

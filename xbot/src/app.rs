@@ -10,10 +10,12 @@ pub mod database;
 pub mod gateway;
 pub mod service;
 pub mod workers;
+mod utils;
 
 use super::{config, logger};
 
 use workers::crypto_rates;
+use utils::notify;
 
 pub enum ShutdownMessage {
     Countdown { seconds_left: u32 },
@@ -44,13 +46,16 @@ impl Application {
 
     pub async fn run(self) -> Result<(), Error> {
         info!("🚀 Starting bots...");
+        
+        // Notifyer
+        let (notify_tx, notify_rx) = notify::create_channel();
 
         // Workers
         tokio::spawn(crypto_rates::run(self.pg_conn.clone()));
-        tokio::spawn(workers::cryptobot_invoices::run(self.pg_conn.clone()));
+        tokio::spawn(workers::cryptobot_invoices::run(notify_tx, self.pg_conn.clone()));
 
         // Bots
-        bot::runner::start_bot(config::cfg().bot_token.clone(), self.pg_conn.clone()).await;
+        bot::runner::start_bot(config::cfg().bot_token.clone(), self.pg_conn.clone(), notify_rx).await;
 
         Ok(())
     }

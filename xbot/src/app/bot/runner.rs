@@ -14,7 +14,9 @@ use teloxide::{
     utils::command::BotCommands,
 };
 use tracing::info;
+use tokio::sync::mpsc::Receiver;
 
+use crate::app::utils::notify;
 use super::handlers::{callbacks, commands};
 
 pub type HandlerResult = Result<(), Error>;
@@ -53,15 +55,17 @@ impl AppState {
     }
 }
 
-pub async fn start_bot(token: String, pool: Arc<PgPool>) {
+pub async fn start_bot(token: String, pool: Arc<PgPool>, mut notify_rx: Receiver<notify::PaymentNotification>,) {
     let bot = Bot::new(token);
-    let state = Arc::new(AppState::new(pool));
+    let state = Arc::new(AppState::new(pool.clone()));
 
     if let Err(e) = commands::set_commands(&bot).await {
         eprintln!("set_commands failed: {e}");
     }
 
     info!("🤖 Bot is running");
+    
+    notify::spawn_notification_worker(bot.clone(), pool.clone(), notify_rx);
 
     Dispatcher::builder(bot, schema())
         .dependencies(dptree::deps![InMemStorage::<State>::new(), state])
