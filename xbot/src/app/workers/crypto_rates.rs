@@ -4,7 +4,7 @@ use tokio::time::{Duration, interval};
 use tracing::{error, info};
 
 use crate::app::database::rates;
-use crate::app::gateway::binance;
+use crate::app::gateway::bybit;
 use crate::config;
 
 pub async fn run(pool: Arc<PgPool>) {
@@ -15,7 +15,7 @@ pub async fn run(pool: Arc<PgPool>) {
     loop {
         ticker.tick().await;
 
-        match binance::fetch_all_prices().await {
+        match bybit::fetch_all_prices().await {
             Ok(prices) => {
                 rates::upsert_rates(&prices, &pool).await;
                 info!(

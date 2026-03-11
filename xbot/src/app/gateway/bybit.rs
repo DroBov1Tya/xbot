@@ -1,5 +1,3 @@
-// gateway/binance.rs
-
 use anyhow::{Result, anyhow};
 use reqwest::Client;
 use serde::Deserialize;
@@ -7,9 +5,22 @@ use std::collections::HashMap;
 use tracing::{info, warn};
 
 #[derive(Deserialize)]
-struct TickerPrice {
+struct BybitResponse {
+    retCode: i32,
+    retMsg: String,
+    result: BybitResult,
+}
+
+#[derive(Deserialize)]
+struct BybitResult {
+    list: Vec<BybitTicker>,
+}
+
+#[derive(Deserialize)]
+#[allow(non_snake_case)]
+struct BybitTicker {
     symbol: String,
-    price: String,
+    lastPrice: String,
 }
 
 const TRACKED_PAIRS: &[(&str, &str)] = &[
@@ -31,8 +42,7 @@ const TRACKED_PAIRS: &[(&str, &str)] = &[
 ];
 
 pub async fn fetch_all_prices() -> Result<HashMap<String, f64>> {
-    // Один запрос — все цены сразу
-    let url = "https://api.binance.com/api/v3/ticker/price";
+    let url = "https://api.bybit.com/v5/market/tickers?category=spot";
 
     let client = Client::new();
     let resp = client.get(url).send().await?;
@@ -40,15 +50,19 @@ pub async fn fetch_all_prices() -> Result<HashMap<String, f64>> {
 
     if !status.is_success() {
         let body = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("Binance error {}: {}", status, body));
+        return Err(anyhow!("Bybit HTTP error {}: {}", status, body));
     }
 
-    let tickers: Vec<TickerPrice> = resp.json().await?;
+    let parsed: BybitResponse = resp.json().await?;
 
-    let lookup: HashMap<&str, f64> = tickers
+    if parsed.retCode != 0 {
+        return Err(anyhow!("Bybit API error {}: {}", parsed.retCode, parsed.retMsg));
+    }
+
+    let lookup: HashMap<&str, f64> = parsed.result.list
         .iter()
         .filter_map(|t| {
-            let price = t.price.parse::<f64>().ok().filter(|&p| p > 0.0)?;
+            let price = t.lastPrice.parse::<f64>().ok().filter(|&p| p > 0.0)?;
             Some((t.symbol.as_str(), price))
         })
         .collect();
@@ -61,15 +75,15 @@ pub async fn fetch_all_prices() -> Result<HashMap<String, f64>> {
                 prices.insert(ticker.to_string(), price);
             }
             None => {
-                warn!("⚠️ Pair {} not found in Binance response", pair);
+                warn!("⚠️ Pair {} not found in Bybit response", pair);
             }
         }
     }
 
     if prices.is_empty() {
-        return Err(anyhow!("Binance returned no valid prices"));
+        return Err(anyhow!("Bybit returned no valid prices"));
     }
 
-    info!("💹 Fetched {} prices from Binance", prices.len());
+    info!("💹 Fetched {} prices from Bybit", prices.len());
     Ok(prices)
 }

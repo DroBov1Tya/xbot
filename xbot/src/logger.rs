@@ -69,10 +69,10 @@ where
     ) -> fmt::Result {
         let now = chrono::Local::now().format("%H:%M:%S").to_string();
 
-        // Время — приглушённое
+        // Время - приглушённое
         write!(writer, "{} ", now.dimmed())?;
 
-        // Уровень — цветной через owo-colors
+        // Уровень - цветной через owo-colors
         match *event.metadata().level() {
             Level::ERROR => write!(writer, "{} ", "ERROR".red().bold())?,
             Level::WARN  => write!(writer, "{} ", " WARN".yellow().bold())?,

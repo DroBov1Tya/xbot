@@ -50,9 +50,9 @@ fn plan_id_for_duration(duration: &str) -> Option<i32> {
     }
 }
 
-async fn fetch_prices(ticker: &str, state: &Arc<AppState>) -> Option<(f64, f64, f64)> {
+async fn fetch_prices(ticker: &str, state: &Arc<AppState>) -> Option<(f64, f64, f64, f64)> {
     match payments::get_subscription_prices(ticker, &state.pool).await {
-        Ok(p) => Some((p.month, p.six, p.year)),
+        Ok(p) => Some((p.month, p.three, p.six, p.year)),
         Err(e) => {
             error!("fetch_prices ticker={} err={}", ticker, e);
             None
@@ -212,7 +212,7 @@ pub async fn select_crypto_plan(
     };
     let lang = ctx.user.language.as_str();
 
-    let Some((one, six, year)) = fetch_prices(currency, &state).await else {
+    let Some((one, three, six, year)) = fetch_prices(currency, &state).await else {
         bot.answer_callback_query(query.id)
             .text("❌ Не удалось загрузить цены, попробуйте позже.")
             .await?;
@@ -220,9 +220,9 @@ pub async fn select_crypto_plan(
     };
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
-        .caption(text::crypto_plan(lang, currency, one, six, year))
+        .caption(text::crypto_plan(lang, currency, one, three, six, year))
         .parse_mode(ParseMode::Html)
-        .reply_markup(payment::crypto_plans(lang, currency, one, six, year))
+        .reply_markup(payment::crypto_plans(lang, currency, one, three, six, year))
         .await?;
 
     bot.answer_callback_query(query.id).await?;

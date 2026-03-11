@@ -91,10 +91,10 @@ CREATE TABLE tg_bots (
 
 INSERT INTO plans (name, duration_days, traffic_bytes, price, is_active)
 VALUES
-    ('1 месяц / 100GB',   30,  100::BIGINT  * 1024 * 1024 * 1024,  5.00, true),
-    ('3 месяца / 300GB',  90,  300::BIGINT  * 1024 * 1024 * 1024, 13.50, true),
-    ('6 месяцев / 600GB', 180, 600::BIGINT  * 1024 * 1024 * 1024, 24.00, true),
-    ('12 месяцев / 1TB',  365, 1024::BIGINT * 1024 * 1024 * 1024, 42.00, true);
+    ('1 месяц / 100GB',   30,  100::BIGINT  * 1024 * 1024 * 1024,  3.00, true),
+    ('3 месяца / 300GB',  90,  300::BIGINT  * 1024 * 1024 * 1024, 8.55, true),
+    ('6 месяцев / 600GB', 180, 600::BIGINT  * 1024 * 1024 * 1024, 15.84, true),
+    ('12 месяцев / 1TB',  365, 1024::BIGINT * 1024 * 1024 * 1024, 29.52, true);
 
 
 CREATE INDEX idx_users_tg_id ON users(tg_id);

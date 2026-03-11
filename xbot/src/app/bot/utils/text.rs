@@ -11,12 +11,12 @@ pub fn language() -> &'static str {
 pub fn menu(lang: &str) -> &'static str {
     t(
         lang,
-        r#"<b>StoneRider</b> — защищённый VPN-сервис.
+        r#"<b>StoneRider</b> - защищённый VPN-сервис.
 
 🌐 Быстрое подключение на любом устройстве
 🔐 Надёжное шифрование трафика
 📦 Доступ к любому контенту без ограничений"#,
-        r#"<b>StoneRider</b> — secure VPN service.
+        r#"<b>StoneRider</b> - secure VPN service.
 
 🌐 Fast connection on any device
 🔐 Reliable traffic encryption
@@ -32,14 +32,14 @@ pub fn help(lang: &str) -> &'static str {
         2️⃣ Нажмите на ссылку вашей подписки\n\
         3️⃣ Выберите ваше устройство (iPhone, Android, Windows, Mac)\n\n\
         Там вы найдёте все нужные приложения и пошаговую инструкцию.\n\n\
-        💡 Если меняете устройство — просто откройте эту ссылку на новом телефоне или компьютере.",
+        💡 Если меняете устройство - просто откройте эту ссылку на новом телефоне или компьютере.",
         
         "📖 How to set up the connection?\n\n\
         1️⃣ Open your Profile\n\
         2️⃣ Tap your subscription link\n\
         3️⃣ Choose your device (iPhone, Android, Windows, Mac)\n\n\
         There you will find the necessary apps and step-by-step guides.\n\n\
-        💡 If you change your device — just open the link on your new phone or computer."
+        💡 If you change your device - just open the link on your new phone or computer."
     )
 }
 
@@ -94,7 +94,7 @@ pub fn crypto_currencies(lang: &str) -> &'static str {
     )
 }
 
-pub fn crypto_plan(lang: &str, currency: &str, one: f64, six: f64, year: f64) -> String {
+pub fn crypto_plan(lang: &str, currency: &str, one: f64, three: f64, six: f64, year: f64) -> String {
     let icon = match currency {
         "BTC" => "₿",
         "LTC" => "Ł",
@@ -106,18 +106,20 @@ pub fn crypto_plan(lang: &str, currency: &str, one: f64, six: f64, year: f64) ->
         "ru" => format!(
             r#"💰 <b>Оплата в {}</b>
 
-1 месяц — <code>{}</code> {}
-6 месяцев — <code>{}</code> {}
-1 год — <code>{}</code> {}"#,
-            icon, one, currency, six, currency, year, currency
+1 месяц - <code>{}</code> {}
+3 месяца - <code>{}</code> {}
+6 месяцев - <code>{}</code> {}
+1 год - <code>{}</code> {}"#,
+            icon, one, currency, three, currency, six, currency, year, currency
         ),
         _ => format!(
             r#"💰 <b>Pay in {}</b>
 
-1 month — <code>{}</code> {}
-6 months — <code>{}</code> {}
-1 year — <code>{}</code> {}"#,
-            icon, one, currency, six, currency, year, currency
+1 month - <code>{}</code> {}
+3 months - <code>{}</code> {}
+6 months - <code>{}</code> {}
+1 year - <code>{}</code> {}"#,
+            icon, one, currency, three, currency, six, currency, year, currency
         ),
     }
 }
@@ -185,7 +187,7 @@ pub fn referral_menu(lang: &str, ref_count: i32, bonus_days: i32, ref_link: &str
         "ru" => format!(
             r#"🤝 <b>Реферальная программа</b>
 
-За каждого друга, оформившего подписку — <b>+7 дней</b> к вашей.
+За каждого друга, оформившего подписку - <b>+7 дней</b> к вашей.
 
 👥 Приглашено: <b>{}</b>
 🎁 Накоплено: <b>{} дн.</b>
@@ -197,7 +199,7 @@ pub fn referral_menu(lang: &str, ref_count: i32, bonus_days: i32, ref_link: &str
         _ => format!(
             r#"🤝 <b>Referral Program</b>
 
-For every friend who subscribes — <b>+7 days</b> added to yours.
+For every friend who subscribes - <b>+7 days</b> added to yours.
 
 👥 Invited: <b>{}</b>
 🎁 Earned: <b>{} days</b>

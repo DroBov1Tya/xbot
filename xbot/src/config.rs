@@ -124,5 +124,5 @@ pub fn init() {
 pub fn cfg() -> &'static Config {
     CONFIG
         .get()
-        .expect("Config not initialized — call constants::init() first")
+        .expect("Config not initialized - call constants::init() first")
 }

@@ -168,7 +168,7 @@ pub async fn receive_voucher(
 
             let expires = match user::get_user_subscription_info(user.tg_id, &state.pool).await {
                 Ok(Some(dt)) => dt.format("%d.%m.%Y").to_string(),
-                Ok(None) => "—".to_string(),
+                Ok(None) => "-".to_string(),
                 Err(e) => {
                     error!("get_subscription tg_id={} err={}", user.tg_id, e);
                     dialogue.update(State::Idle).await?;

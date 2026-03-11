@@ -25,7 +25,7 @@ pub fn main_menu(lang: &str, trial_used: bool) -> InlineKeyboardMarkup {
 
     if !trial_used {
         rows.push(vec![cb!(
-            t(lang, "🎁 Пробный период — 1 день", "🎁 Free Trial — 1 day"),
+            t(lang, "🎁 Пробный период - 1 день", "🎁 Free Trial - 1 day"),
             "trial_activate"
         )]);
     }

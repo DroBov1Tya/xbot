@@ -23,11 +23,11 @@ async fn notify_referrer(bot: &Bot, referrer_tg_id: i64, pool: &sqlx::PgPool) {
 
     let text = match lang.as_str() {
         "ru" => format!(
-            "🤝 Ваш друг оформил подписку — вам начислено <b>+{} дней</b>.",
+            "🤝 Ваш друг оформил подписку - вам начислено <b>+{} дней</b>.",
             config::cfg().referral_bonus_days
         ),
         _ => format!(
-            "🤝 Your friend just subscribed — <b>+{} days</b> added to yours.",
+            "🤝 Your friend just subscribed - <b>+{} days</b> added to yours.",
             config::cfg().referral_bonus_days
         ),
     };
