@@ -84,7 +84,7 @@ pub fn crypto_plans(
     InlineKeyboardMarkup::new(vec![
         vec![Btn::callback(
             format!("{} - {} {}", t(lang, "1 месяц", "1 month"), one, currency),
-            format!("sub_buy month:{}:{}", currency, one),
+            format!("sub_buy:month:{}:{}", currency, one),
         )],
         vec![Btn::callback(
             format!(
@@ -93,7 +93,7 @@ pub fn crypto_plans(
                 three,
                 currency
             ),
-            format!("sub_buy three:{}:{}", currency, three),
+            format!("sub_buy:three:{}:{}", currency, three),
         )],
         vec![Btn::callback(
             format!(
@@ -102,11 +102,11 @@ pub fn crypto_plans(
                 six,
                 currency
             ),
-            format!("sub_buy six:{}:{}", currency, six),
+            format!("sub_buy:six:{}:{}", currency, six),
         )],
         vec![Btn::callback(
             format!("{} - {} {}", t(lang, "1 год", "1 year"), year, currency),
-            format!("sub_buy year:{}:{}", currency, year),
+            format!("sub_buy:year:{}:{}", currency, year),
         )],
         nav(lang, "pay_with_crypto"),
     ])

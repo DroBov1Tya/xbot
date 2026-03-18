@@ -156,7 +156,7 @@ pub async fn create_bot(bot: MyBot, msg: Message, state: Arc<AppState>) -> Resul
     let token = extracted_token.trim();
     if token.is_empty() {
         bot.send_message(
-                user.chat_id, 
+                user.chat_id,
                 "❌ Вы не указали токен. Пример использования:\n<code>/createbot 12345:ABCDEF...</code>"
             )
             .parse_mode(ParseMode::Html)

@@ -6,6 +6,8 @@ use tracing::{error, info};
 
 use crate::app::gateway::cryptobot;
 
+pub const TX_TYPE_STARS: &str = "stars_payment";
+
 pub struct InvoiceDetails {
     pub tg_id: i64,
     pub plan_id: Option<i32>,
@@ -122,4 +124,59 @@ pub async fn get_details(invoice_id: &str, pool: &PgPool) -> Result<Option<Invoi
         tg_id: r.get("tg_id"),
         plan_id: r.get("plan_id"),
     }))
+}
+
+pub async fn log_stars_payment(
+    pool: &PgPool,
+    user_id: i64,
+    bot_uuid: String,
+    amount: f64,
+    payment_key: &str,
+) -> Result<()> {
+    sqlx::query(
+        r#"
+        INSERT INTO transactions (user_id, bot_uuid, amount, tx_type, description)
+        VALUES ($1, $2, $3, $4)
+        "#,
+    )
+    .bind(user_id)
+    .bind(bot_uuid)
+    .bind(amount)
+    .bind(TX_TYPE_STARS)
+    .bind(payment_key)
+    .execute(pool)
+    .await
+    .map(|_| ())
+    .map_err(|e| {
+        error!(
+            "❌ log_stars_payment user_id={} key={} err={}",
+            user_id, payment_key, e
+        );
+        e.into()
+    })
+}
+
+pub async fn has_stars_payment(pool: &PgPool, payment_key: &str) -> Result<bool> {
+    let row = sqlx::query(
+        r#"
+        SELECT 1
+        FROM transactions
+        WHERE tx_type = $1
+          AND description = $2
+        LIMIT 1
+        "#,
+    )
+    .bind(TX_TYPE_STARS)
+    .bind(payment_key)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| {
+        error!(
+            "❌ has_stars_payment key={} err={}",
+            payment_key, e
+        );
+        e
+    })?;
+
+    Ok(row.is_some())
 }

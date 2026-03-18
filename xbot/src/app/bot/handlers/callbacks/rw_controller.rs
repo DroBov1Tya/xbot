@@ -7,12 +7,13 @@ use teloxide::{
 };
 use tracing::{error, info};
 
-use crate::app::bot::runner::AppState;
+use crate::app::bot::{runner::AppState, utils::register::resolve_message};
 use crate::app::bot::runner::MyBot;
 use crate::app::bot::utils::register::resolve_callback;
 use crate::app::database::plans;
 use crate::app::database::user as db;
 use crate::app::services::subscription_service::{self, activate_trial};
+use crate::app::services::payments_service;
 use crate::config;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -99,36 +100,64 @@ pub async fn handle_successful_payment_stars(
         return Ok(());
     };
 
-    let tg_id = msg.chat.id.0;
-    let lang = db::get_user_language(tg_id, &state.pool)
+    let Some(ctx) = resolve_message(&msg, &state).await else {
+        return Ok(());
+    };
+
+    let lang = db::get_user_language(ctx.tg_id, &state.pool)
         .await
         .unwrap_or_default();
     let lang = lang.as_str();
 
-    let plan_id: i32 = match payment.invoice_payload.as_str() {
-        "stars_month" => 1,
-        "stars_six" => 3,
-        "stars_year" => 4,
-        other => {
-            error!("unknown stars payload tg_id={} payload={}", tg_id, other);
+    let payload = &payment.invoice_payload;
+    let parts: Vec<&str> = payload.split(':').collect();
+
+    // ожидаем: ["stars", bot_uuid, plan_id, payment_key]
+    if parts.len() != 4 || parts[0] != "stars" {
+        error!(
+            "unknown stars payload tg_id={} payload={}",
+            ctx.tg_id, payload
+        );
+        return Ok(());
+    }
+
+    let bot_uuid = parts[1];
+    let plan_id: i32 = match parts[2].parse() {
+        Ok(id) => id,
+        Err(e) => {
+            error!(
+                "invalid plan_id tg_id={} payload={} err={}",
+                ctx.tg_id, payload, e
+            );
+            return Ok(());
+        }
+    };
+    let payment_key = parts[3];
+
+    let bot_plans = match plans::get_plans_with_bot_prices(bot_uuid, &state.pool).await {
+        Ok(plans) => plans,
+        Err(e) => {
+            error!(
+                "get_plans_with_bot_prices bot_uuid={} err={}",
+                bot_uuid, e
+            );
             return Ok(());
         }
     };
 
-    let plan = match plans::get_by_id(plan_id, &state.pool).await {
-        Ok(Some(p)) => p,
-        Ok(None) => {
-            error!("plan id={} not found tg_id={}", plan_id, tg_id);
-            return Ok(());
-        }
-        Err(e) => {
-            error!("get_by_id plan={} err={}", plan_id, e);
+    let plan = match bot_plans.into_iter().find(|p| p.id == plan_id) {
+        Some(p) => p,
+        None => {
+            error!(
+                "plan id={} not found for bot_uuid={} tg_id={}",
+                plan_id, bot_uuid, ctx.tg_id
+            );
             return Ok(());
         }
     };
 
     match subscription_service::activate_paid(
-        tg_id,
+        ctx.tg_id,
         plan.duration_days as i64,
         plan.traffic_bytes,
         Some(plan_id),
@@ -137,33 +166,28 @@ pub async fn handle_successful_payment_stars(
     .await
     {
         Ok(r) => {
-            bot.send_message(
-                msg.chat.id,
-                match lang {
-                    "ru" => format!(
-                        "🎉 <b>Подписка активирована!</b>\n\n📅 До: <b>{}</b>\n\n🔗 Ваша ссылка:\n<code>{}</code>",
-                        r.expire_at.format("%d.%m.%Y"), r.subscription_url
-                    ),
-                    _ => format!(
-                        "🎉 <b>Subscription activated!</b>\n\n📅 Until: <b>{}</b>\n\n🔗 Your link:\n<code>{}</code>",
-                        r.expire_at.format("%d.%m.%Y"), r.subscription_url
-                    ),
-                },
-            )
-            .parse_mode(ParseMode::Html)
-            .await?;
+            let amount = payment.total_amount as f64;
+            if let Err(e) =
+                payments_service::save_stars_payment(&state.pool, ctx.tg_id, bot_uuid.to_string(), amount, payment_key)
+                    .await
+            {
+                error!(
+                    "❌ save_stars_payment tg_id={} key={} err={}",
+                    ctx.tg_id, payment_key, e
+                );
+            }
 
             if let Some(referrer_id) = r.referrer_tg_id {
                 notify_referrer(&bot, referrer_id, &state.pool).await;
             }
 
             info!(
-                "✅ Stars подписка активирована tg_id={} plan={}",
-                tg_id, plan_id
+                "✅ Stars подписка активирована tg_id={} bot_uuid={} plan={}",
+                ctx.tg_id, bot_uuid, plan_id
             );
         }
         Err(e) => {
-            error!("❌ activate_paid stars tg_id={} err={}", tg_id, e);
+            error!("❌ activate_paid stars tg_id={} err={}", ctx.tg_id, e);
             bot.send_message(
                 msg.chat.id,
                 match lang {
@@ -249,14 +273,25 @@ pub async fn handle_test_stars(
         }
     };
 
-    let plan = match plans::get_by_id(plan_id, &state.pool).await {
-        Ok(Some(p)) => p,
-        Ok(None) => {
-            error!("plan id={} not found", plan_id);
-            return Ok(());
-        }
-        Err(e) => {
-            error!("get_by_id err={}", e);
+    let bot_plans =
+        match plans::get_plans_with_bot_prices(&state.bot_info.bot_uuid, &state.pool).await {
+            Ok(plans) => plans,
+            Err(e) => {
+                error!(
+                    "get_plans_with_bot_prices bot_uuid={} err={}",
+                    state.bot_info.bot_uuid, e
+                );
+                return Ok(());
+            }
+        };
+
+    let plan = match bot_plans.iter().find(|p| p.id == plan_id) {
+        Some(p) => p,
+        None => {
+            error!(
+                "plan id={} not found for bot_uuid={}",
+                plan_id, state.bot_info.bot_uuid
+            );
             return Ok(());
         }
     };

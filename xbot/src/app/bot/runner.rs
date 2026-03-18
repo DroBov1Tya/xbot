@@ -62,13 +62,19 @@ impl AppState {
             pool,
             bot_info,
             rate_limit_cache: Cache::builder()
-                .time_to_live(Duration::from_secs(2))
+                .time_to_live(Duration::from_millis(1000))
                 .build(),
         }
     }
 }
 
 async fn check_global_rate_limit(update: Update, state: Arc<AppState>) -> bool {
+    match &update.kind {
+            UpdateKind::PreCheckoutQuery(_) => return true,
+            UpdateKind::Message(msg) if msg.successful_payment().is_some() => return true,
+            _ => {}
+        }
+        
     let tg_id = match &update.kind {
         UpdateKind::Message(msg) | UpdateKind::EditedMessage(msg) => {
             if let Some(user) = msg.from() {

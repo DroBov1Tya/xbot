@@ -1,12 +1,13 @@
 use anyhow::{Context, Result};
+use rust_decimal::prelude::ToPrimitive;
 use sqlx::PgPool;
-use teloxide::prelude::*;
 use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup};
 use tokio::sync::mpsc::Sender;
 use tracing::{error, info};
 
 use super::subscription_service;
-use crate::app::database::{invoices, plans, rates, user};
+use crate::app::database::bot::TgBot;
+use crate::app::database::{invoices, plans, rates};
 use crate::app::gateway::cryptobot;
 use crate::app::utils::notify::PaymentNotification;
 use crate::config;
@@ -31,14 +32,39 @@ fn round(value: f64, precision: usize) -> f64 {
     (value * factor).round() / factor
 }
 
-pub async fn get_subscription_prices(ticker: &str, pool: &PgPool) -> Result<SubscriptionPrices> {
+pub async fn get_subscription_prices(
+    ticker: &str,
+    pool: &PgPool,
+    bot_uuid: &str,
+) -> Result<SubscriptionPrices> {
+    let bot_plans = plans::get_plans_with_bot_prices(bot_uuid, pool)
+        .await
+        .with_context(|| format!("get_plans_with_bot_prices bot_uuid={}", bot_uuid))?;
+
+    let mut base = SubscriptionPrices {
+        month: 0.0,
+        three: 0.0,
+        six: 0.0,
+        year: 0.0,
+    };
+
+    for p in bot_plans {
+        let price_f64 = p
+            .bot_price
+            .to_f64()
+            .ok_or_else(|| anyhow::anyhow!("cannot convert price to f64 for plan {}", p.id))?;
+
+        match p.duration_days {
+            30 => base.month = price_f64,
+            90 => base.three = price_f64,
+            180 => base.six = price_f64,
+            365 => base.year = price_f64,
+            _ => {}
+        }
+    }
+
     if ticker == "USDT" {
-        return Ok(SubscriptionPrices {
-            month: config::cfg().one_month_price,
-            three: config::cfg().three_months_price,
-            six: config::cfg().six_month_price,
-            year: config::cfg().year_price,
-        });
+        return Ok(base);
     }
 
     let usd_price = rates::get_rate(ticker, pool)
@@ -50,10 +76,10 @@ pub async fn get_subscription_prices(ticker: &str, pool: &PgPool) -> Result<Subs
     }
 
     Ok(SubscriptionPrices {
-        month: round(config::cfg().one_month_price / usd_price, 5),
-        three: round(config::cfg().three_months_price / usd_price, 5),
-        six: round(config::cfg().six_month_price / usd_price, 5),
-        year: round(config::cfg().year_price / usd_price, 5),
+        month: round(base.month / usd_price, 5),
+        three: round(base.three / usd_price, 5),
+        six: round(base.six / usd_price, 5),
+        year: round(base.year / usd_price, 5),
     })
 }
 
@@ -88,13 +114,11 @@ pub async fn create_cryptobot_invoice(
     })
 }
 
-pub async fn get_invoice_status(invoice_id: &str) -> Result<String> {
-    cryptobot::get_invoice_status(invoice_id)
-        .await
-        .with_context(|| format!("get_invoice_status id={}", invoice_id))
-}
-
-pub async fn process_pending_invoices(notify_tx: Sender<PaymentNotification>, pool: &PgPool) {
+pub async fn process_pending_invoices(
+    notify_tx: Sender<PaymentNotification>,
+    pool: &PgPool,
+    bot_info: TgBot,
+) {
     let pending = match invoices::get_pending(pool).await {
         Ok(list) => list,
         Err(e) => {
@@ -109,8 +133,19 @@ pub async fn process_pending_invoices(notify_tx: Sender<PaymentNotification>, po
 
     info!("🔄 Pending инвойсов: {}", pending.len());
 
+    let bot_plans = match plans::get_plans_with_bot_prices(&bot_info.bot_uuid, pool).await {
+        Ok(plans) => plans,
+        Err(e) => {
+            error!(
+                "❌ get_plans_with_bot_prices bot_uuid={} err={}",
+                bot_info.bot_uuid, e
+            );
+            return;
+        }
+    };
+
     for invoice_id in &pending {
-        let status = match get_invoice_status(invoice_id).await {
+        let status = match cryptobot::get_invoice_status(invoice_id).await {
             Ok(s) => s,
             Err(e) => {
                 error!("❌ Статус инвойса {}, Ошибка: {}", invoice_id, e);
@@ -153,18 +188,19 @@ pub async fn process_pending_invoices(notify_tx: Sender<PaymentNotification>, po
             }
         };
 
-        let plan = match plans::get_by_id(plan_id, pool).await {
-            Ok(Some(p)) => p,
-            Ok(None) => {
-                error!("❌ План id={} не найден", plan_id);
-                continue;
-            }
-            Err(e) => {
-                error!("❌ get_by_id plan={} err={}", plan_id, e);
+        // 2. Находим нужный план по plan_id среди планов бота
+        let plan = match bot_plans.iter().find(|p| p.id == plan_id) {
+            Some(p) => p,
+            None => {
+                error!(
+                    "❌ План id={} не найден среди тарифов бота {}",
+                    plan_id, bot_info.bot_uuid
+                );
                 continue;
             }
         };
 
+        // 3. Активируем подписку, используя duration_days и traffic_bytes из базового плана
         match subscription_service::activate_paid(
             details.tg_id,
             plan.duration_days as i64,
@@ -198,4 +234,18 @@ pub async fn process_pending_invoices(notify_tx: Sender<PaymentNotification>, po
             ),
         }
     }
+}
+
+pub async fn save_stars_payment(
+    pool: &PgPool,
+    user_id: i64,
+    bot_uuid: String,
+    amount: f64,
+    payment_key: &str,
+) -> Result<()> {
+    invoices::log_stars_payment(pool, user_id, bot_uuid, amount, payment_key).await
+}
+
+pub async fn is_stars_payment_done(pool: &PgPool, payment_key: &str) -> Result<bool> {
+    invoices::has_stars_payment(pool, payment_key).await
 }

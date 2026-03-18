@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
 use anyhow::{Error, Result};
+use rust_decimal::prelude::ToPrimitive;
+use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup};
 use teloxide::{
     prelude::*,
     types::{CallbackQuery, LabeledPrice, ParseMode},
@@ -11,6 +13,7 @@ use crate::app::bot::handlers::buttons::payment;
 use crate::app::bot::runner::AppState;
 use crate::app::bot::runner::MyBot;
 use crate::app::bot::utils::{register::resolve_callback, text};
+use crate::app::database::plans;
 use crate::app::services::payments_service;
 use crate::config;
 
@@ -52,7 +55,9 @@ fn plan_id_for_duration(duration: &str) -> Option<i32> {
 }
 
 async fn fetch_prices(ticker: &str, state: &Arc<AppState>) -> Option<(f64, f64, f64, f64)> {
-    match payments_service::get_subscription_prices(ticker, &state.pool).await {
+    match payments_service::get_subscription_prices(ticker, &state.pool, &state.bot_info.bot_uuid)
+        .await
+    {
         Ok(p) => Some((p.month, p.three, p.six, p.year)),
         Err(e) => {
             error!("fetch_prices ticker={} err={}", ticker, e);
@@ -117,65 +122,126 @@ pub async fn create_stars_invoice(
 
     let lang = ctx.user.language.as_str();
 
-    let Some((_days, stars)) = duration_to_days(duration) else {
-        error!("create_stars_invoice unknown duration={}", duration);
+    let plan_id = plan_id_for_duration(duration)
+        .ok_or_else(|| anyhow::anyhow!("unknown duration: {}", duration))?;
+
+    let bot_plans = plans::get_plans_with_bot_prices(&state.bot_info.bot_uuid, &state.pool)
+        .await
+        .map_err(|e| anyhow::anyhow!("failed to get plans for bot: {}", e))?;
+
+    let plan = bot_plans
+        .into_iter()
+        .find(|p| p.id == plan_id)
+        .ok_or_else(|| anyhow::anyhow!("plan id={} not found", plan_id))?;
+
+    let price_stars = plan
+        .bot_price
+        .to_f64()
+        .unwrap_or(0.0)
+        .round() as i64;
+
+    if price_stars <= 0 {
+        bot.answer_callback_query(query.id.clone())
+            .text("❌ Некорректная цена. Обратитесь в поддержку.")
+            .show_alert(true)
+            .await?;
         return Ok(());
+    }
+
+    let main_bot = teloxide::Bot::new(&config::cfg().bot_token);
+
+    let (title, description) = match lang {
+        "ru" => (
+            format!("VPN на {}", plan.name),
+            format!("Подписка {}", plan.name),
+        ),
+        _ => (
+            format!("VPN for {}", plan.name),
+            format!("Subscription {}", plan.name),
+        ),
     };
 
-    let (title, description, payload) = match duration {
-        "month" => (
-            match lang {
-                "ru" => "VPN на 1 месяц",
-                _ => "VPN for 1 month",
-            },
-            match lang {
-                "ru" => "Подписка на 30 дней",
-                _ => "30-day subscription",
-            },
-            "stars_month",
-        ),
-        "six" => (
-            match lang {
-                "ru" => "VPN на 6 месяцев",
-                _ => "VPN for 6 months",
-            },
-            match lang {
-                "ru" => "Подписка на 180 дней",
-                _ => "180-day subscription",
-            },
-            "stars_six",
-        ),
-        "year" => (
-            match lang {
-                "ru" => "VPN на 1 год",
-                _ => "VPN for 1 year",
-            },
-            match lang {
-                "ru" => "Подписка на 365 дней",
-                _ => "365-day subscription",
-            },
-            "stars_year",
-        ),
-        other => {
-            error!("create_stars_invoice unknown duration={}", other);
-            return Ok(());
-        }
-    };
+    let payment_key = ctx.user.tg_id.to_string();
+    
+    let payload = format!(
+        "stars:{}:{}:{}",
+        state.bot_info.bot_uuid, plan_id, payment_key
+    );
+
+    let invoice_link = main_bot
+        .create_invoice_link(
+            title,
+            description,
+            payload,
+            "XTR",
+            vec![LabeledPrice {
+                label: "VPN".to_string(),
+                amount: price_stars as u32,
+            }],
+        )
+        .await
+        .map_err(|e| anyhow::anyhow!("create_invoice_link failed: {}", e))?;
 
     bot.answer_callback_query(query.id.clone()).await?;
 
-    bot.send_invoice(
-        ctx.user.chat_id,
-        title,
-        description,
-        payload,
-        "XTR",
-        vec![LabeledPrice {
-            label: "VPN".to_string(),
-            amount: stars,
-        }],
-    )
-    .await?;
+    let text_msg = match lang {
+        "ru" => "💳 <b>Оплата звездами</b>\n\nНажмите кнопку ниже, чтобы перейти к безопасной оплате через Telegram Stars.",
+        _ => "💳 <b>Pay with Stars</b>\n\nClick the button below to proceed with secure Telegram Stars payment.",
+    };
+
+    let btn_text = match lang {
+        "ru" => format!("Оплатить ⭐️ {}", price_stars),
+        _ => format!("Pay ⭐️ {}", price_stars),
+    };
+
+    let keyboard = InlineKeyboardMarkup::new(vec![vec![InlineKeyboardButton::url(
+        btn_text,
+        invoice_link.parse()?,
+    )]]);
+
+    bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
+        .caption(text_msg)
+        .parse_mode(ParseMode::Html)
+        .reply_markup(keyboard)
+        .await?;
+
+
+    let key = payment_key.clone();
+    let pool = state.pool.clone();
+    let bot_clone = bot.clone();
+    let chat_id = ctx.user.chat_id;
+    let lang_owned = lang.to_string();
+
+    tokio::spawn(async move {
+        use tokio::time::{sleep, Duration};
+        for _ in 0..(3600 / 10) {
+            match payments_service::is_stars_payment_done(&pool, &key).await {
+                Ok(true) => {
+                    let text = match lang_owned.as_str() {
+                        "ru" => "✅ Оплата получена, подписка скоро будет активирована.",
+                        _ => "✅ Payment received, your subscription will be activated soon.",
+                    };
+
+                    if let Err(e) = bot_clone
+                        .send_message(chat_id, text)
+                        .parse_mode(ParseMode::Html)
+                        .await
+                    {
+                        error!("notify user after stars payment key={} err={}", key, e);
+                    }
+
+                    break;
+                }
+                Ok(false) => {
+                    sleep(Duration::from_secs(10)).await;
+                }
+                Err(e) => {
+                    error!("check stars payment key={} err={}", key, e);
+                    sleep(Duration::from_secs(10)).await;
+                }
+            }
+        }
+    });
 
     Ok(())
 }

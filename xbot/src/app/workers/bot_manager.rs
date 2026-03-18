@@ -32,7 +32,11 @@ pub async fn bot_manager_worker(pool: Arc<PgPool>) {
                         let (notify_tx, notify_rx) = notify::create_channel();
 
                         // Workers
-                        tokio::spawn(cryptobot_invoices::run(notify_tx, pool.clone()));
+                        tokio::spawn(cryptobot_invoices::run(
+                            notify_tx,
+                            pool.clone(),
+                            bot_info.clone(),
+                        ));
 
                         let pool_clone = pool.clone();
 

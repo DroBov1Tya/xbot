@@ -1,4 +1,5 @@
 use anyhow::{Error, Result};
+use rust_decimal::{Decimal, prelude::FromPrimitive};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::collections::HashMap;
@@ -164,18 +165,20 @@ pub async fn adjust_bot_plan_price(
     plan_id: i32,
     delta: f64,
 ) -> Result<PriceAdjustmentResult> {
+    let fixed_number = Decimal::from_f64(delta)
+        .ok_or_else(|| anyhow::anyhow!("invalid delta f64 value: {}", delta))?;
     let sql = r#"
-            UPDATE bot_plan_prices bpp
-            SET price = GREATEST(bpp.price + $1::float8, p.price)
-            FROM plans p
-            WHERE bpp.plan_id = p.id 
-              AND bpp.bot_uuid = $2 
-              AND bpp.plan_id = $3
-            RETURNING 
-                bpp.price AS new_price, 
-                p.price AS base_price, 
-                p.name AS plan_name;
-        "#;
+                UPDATE bot_plan_prices bpp
+                SET price = GREATEST(bpp.price + $1, p.price)
+                FROM plans p
+                WHERE bpp.plan_id = p.id 
+                  AND bpp.bot_uuid = $2 
+                  AND bpp.plan_id = $3
+                RETURNING 
+                    bpp.price AS new_price, 
+                    p.price AS base_price, 
+                    p.name AS plan_name;
+            "#;
 
     let result = sqlx::query_as::<_, PriceAdjustmentResult>(sql)
         .bind(delta)

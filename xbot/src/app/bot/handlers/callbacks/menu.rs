@@ -101,8 +101,11 @@ pub async fn account(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) -> 
     let lang = ctx.user.language.as_str();
 
     let expires_at = user_service::get_user_subscription_info(ctx.user.tg_id, &state.pool).await?;
-    
-    let allow_multiple_bot = bot_service::select_multiple_bot(&state.pool, &state.bot_info.bot_uuid).await.unwrap_or(true);
+
+    let allow_multiple_bot =
+        bot_service::select_multiple_bot(&state.pool, &state.bot_info.bot_uuid)
+            .await
+            .unwrap_or(true);
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::account(lang, expires_at))
@@ -297,7 +300,7 @@ pub async fn toggle_multi_bot(
         .parse_mode(ParseMode::Html)
         .reply_markup(menu::bot_management_menu(lang))
         .await;
-    
+
     if let Err(e) = edit_result {
         let msg = e.to_string();
         if !msg.contains("message is not modified") {

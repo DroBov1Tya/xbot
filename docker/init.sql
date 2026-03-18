@@ -3,7 +3,7 @@ CREATE TABLE plans (
     name            TEXT NOT NULL,
     duration_days   INT NOT NULL,
     traffic_bytes   BIGINT,
-    price           FLOAT,
+    price           NUMERIC(10, 2),
     is_active       BOOLEAN NOT NULL DEFAULT true,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -39,7 +39,7 @@ CREATE TABLE tg_bots (
 CREATE TABLE bot_plan_prices (
     bot_uuid TEXT NOT NULL REFERENCES tg_bots(bot_uuid) ON DELETE CASCADE,
     plan_id       INT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
-    price         FLOAT NOT NULL,
+    price         NUMERIC(10, 2) NOT NULL,
     PRIMARY KEY (bot_uuid, plan_id)
 );
 
@@ -80,7 +80,8 @@ CREATE TABLE invoices (
 
 CREATE TABLE transactions (
     id          BIGSERIAL PRIMARY KEY,
-    user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id     BIGINT NOT NULL REFERENCES users(tg_id) ON DELETE CASCADE,
+    bot_uuid TEXT NOT NULL,
     amount      FLOAT NOT NULL,
     tx_type     TEXT NOT NULL,
     description TEXT,
