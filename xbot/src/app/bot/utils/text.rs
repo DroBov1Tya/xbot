@@ -66,6 +66,44 @@ pub fn account(lang: &str, expires_at: Option<DateTime<Utc>>) -> String {
     }
 }
 
+pub fn create_bot_info(lang: &str) -> &'static str {
+    t(
+        lang,
+        r#"<b>🤖 Создайте собственного VPN-бота и зарабатывайте!</b>
+
+Вы можете подключить своего бота к нашей сети и получать <b>50%</b> с каждой покупки ваших пользователей на свой внутренний баланс. Эти деньги можно использовать для оплаты своей подписки или вывести.
+
+<b>Условия:</b>
+• Вы сами можете устанавливать цены на тарифы.
+• Все технические вопросы (настройка серверов, выдача ключей) мы берем на себя.
+
+<b>Как начать:</b>
+1. Перейдите в @BotFather и создайте нового бота.
+2. Скопируйте токен (например, <code>12345:ABCdef...</code>).
+3. Отправьте команду в формате:
+<code>/createbot ВАШ_ТОКЕН</code>
+
+<i>После этого бот автоматически запустится в нашей сети, и вы станете его полноправным владельцем!</i>"#,
+
+        r#"<b>🤖 Create your own VPN bot and earn money!</b>
+
+You can connect your own bot to our network and get <b>50%</b> of every purchase made by your users directly to your internal balance.
+
+<b>Terms:</b>
+• You can set your own custom prices for plans.
+• We handle all the technical stuff (servers, key generation).
+
+<b>How to start:</b>
+1. Go to @BotFather and create a new bot.
+2. Copy the token (e.g., <code>12345:ABCdef...</code>).
+3. Send the command in this format:
+<code>/createbot YOUR_TOKEN</code>
+
+<i>After that, the bot will automatically launch in our network, and you will become its owner!</i>"#,
+    )
+}
+
+
 pub fn payment_methods(lang: &str) -> &'static str {
     t(
         lang,
@@ -182,31 +220,41 @@ pub fn trial_activated(lang: &str, link: &str) -> String {
 
 // ─── Referral ─────────────────────────────────────────────────────────────────
 
-pub fn referral_menu(lang: &str, ref_count: i32, bonus_days: i32, ref_link: &str) -> String {
+pub fn referral_menu(lang: &str, ref_count: i32, bonus_days: i32, ref_link: &str, balance: f64) -> String {
     match lang {
         "ru" => format!(
             r#"🤝 <b>Реферальная программа</b>
 
-За каждого друга, оформившего подписку - <b>+7 дней</b> к вашей.
+Приглашайте друзей и получайте бонусы за их регистрации и покупки!
+• За каждого друга, оформившего подписку: <b>+7 дней</b> к вашей подписке.
+• За каждую покупку друга: <b>15%</b> от суммы оплаты на ваш баланс.
 
 👥 Приглашено: <b>{}</b>
 🎁 Накоплено: <b>{} дн.</b>
+💸 Ваш баланс: <b>{:.2} ₽</b>
 
-🔗 Ваша ссылка:
+💳 <i>Вывод средств доступен через CryptoBot при достижении баланса от 500 руб.</i>
+
+🔗 Ваша ссылка для приглашения:
 <code>{}</code>"#,
-            ref_count, bonus_days, ref_link
+            ref_count, bonus_days, balance, ref_link
         ),
         _ => format!(
             r#"🤝 <b>Referral Program</b>
 
-For every friend who subscribes - <b>+7 days</b> added to yours.
+Invite friends and get bonuses for their registrations and purchases!
+• For every friend who subscribes: <b>+7 days</b> added to yours.
+• For every purchase your friend makes: <b>15%</b> of the amount to your balance.
 
 👥 Invited: <b>{}</b>
 🎁 Earned: <b>{} days</b>
+💸 Your balance: <b>{:.2} RUB</b>
 
-🔗 Your link:
+💳 <i>Withdrawals are available via CryptoBot when your balance reaches 500 RUB or more.</i>
+
+🔗 Your invitation link:
 <code>{}</code>"#,
-            ref_count, bonus_days, ref_link
+            ref_count, bonus_days, balance, ref_link
         ),
     }
 }

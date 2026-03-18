@@ -11,7 +11,7 @@ use crate::app::bot::runner::AppState;
 use crate::app::bot::utils::register::resolve_callback;
 use crate::app::database::plans;
 use crate::app::database::user as db;
-use crate::app::service::subscription::{self, activate_trial};
+use crate::app::services::subscription_service::{self, activate_trial};
 use crate::config;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -126,7 +126,7 @@ pub async fn handle_successful_payment_stars(
         }
     };
 
-    match subscription::activate_paid(tg_id, plan.duration_days as i64, Some(plan_id), &state.pool).await {
+    match subscription_service::activate_paid(tg_id, plan.duration_days as i64, plan.traffic_bytes, Some(plan_id), &state.pool).await {
         Ok(r) => {
             bot.send_message(
                 msg.chat.id,
@@ -249,7 +249,7 @@ pub async fn handle_test_stars(
         }
     };
 
-    match subscription::activate_paid(ctx.user.tg_id, plan.duration_days as i64, Some(plan_id), &state.pool).await {
+    match subscription_service::activate_paid(ctx.user.tg_id, plan.duration_days as i64, plan.traffic_bytes, Some(plan_id), &state.pool).await {
         Ok(r) => {
             bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
                 .caption(match lang {

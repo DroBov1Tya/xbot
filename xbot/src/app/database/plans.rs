@@ -6,7 +6,7 @@ use tracing::error;
 pub struct Plan {
     pub id: i32,
     pub duration_days: i32,
-    pub traffic_bytes: Option<i64>,
+    pub traffic_bytes: i64,
 }
 
 pub async fn get_by_id(plan_id: i32, pool: &PgPool) -> Result<Option<Plan>> {

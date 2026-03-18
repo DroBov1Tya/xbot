@@ -8,7 +8,8 @@ use tokio::sync::Mutex;
 use tracing::info;
 
 use crate::app::database::voucher;
-use super::subscription;
+use super::subscription_service;
+use crate::config;
 
 // ─── Generators ───────────────────────────────────────────────────────────────
 
@@ -65,12 +66,12 @@ pub async fn activate_voucher(
     tg_id: i64,
     voucher_code: String,
     pool: &PgPool,
-) -> Result<subscription::ActivationResult> {
+) -> Result<subscription_service::ActivationResult> {
     let days = voucher::get_voucher_days(&voucher_code, pool)
         .await
         .with_context(|| format!("❌ Получение дней ваучера, Код: {}", voucher_code))?;
 
-    let result = subscription::activate_paid(tg_id, days as i64, None, pool)
+    let result = subscription_service::activate_paid(tg_id, days as i64, 0, None, pool)
         .await
         .with_context(|| {
             format!(

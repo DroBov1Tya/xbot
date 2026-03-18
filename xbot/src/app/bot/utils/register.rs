@@ -5,7 +5,7 @@ use teloxide::types::{CallbackQuery, ChatId, Message, MessageId};
 use tracing::error;
 
 use crate::app::bot::runner::AppState;
-use crate::app::service::user;
+use crate::app::services::user_service;
 
 #[derive(Debug, Clone)]
 pub struct TelegramUser {
@@ -76,16 +76,16 @@ async fn ensure_and_load(
         language: "en".to_string(),
     };
 
-    match user::get_user_info(tg_id, &state.pool).await {
+    match user_service::get_user_id(tg_id, &state.pool).await {
         Ok(false) | Err(_) => {
-            if let Err(e) = user::user_create(&user, &state.pool).await {
+            if let Err(e) = user_service::user_create(&user, &state.pool).await {
                 error!("❌ Создание пользователя, tg_id: {}, Ошибка: {}", tg_id, e);
             }
         }
         Ok(true) => {}
     }
 
-    user.language = match user::get_user_language(tg_id, &state.pool).await {
+    user.language = match user_service::get_user_language(tg_id, &state.pool).await {
         Ok(lang) => lang,
         Err(e) => {
             error!("❌ Получение языка, tg_id: {}, Ошибка: {}", tg_id, e);

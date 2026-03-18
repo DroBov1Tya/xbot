@@ -5,16 +5,22 @@ use sqlx::postgres::PgPool;
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
-#[derive(Debug)]
+#[derive(Debug, Clone, sqlx::FromRow)]
 pub struct User {
-    pub id: i64,
+    pub id: i64, 
+    pub unique_id: String,
     pub tg_id: i64,
+    pub balance: f64,
     pub username: Option<String>,
+    pub full_name: Option<String>,
     pub lang: String,
-    pub trial_used: bool,
     pub is_banned: bool,
     pub is_admin: bool,
+    pub trial_used: bool,
+    pub referrer_id: Option<i64>,
+    pub created_at: DateTime<Utc>,
 }
+
 
 #[derive(Debug)]
 pub struct Subscription {
@@ -60,28 +66,66 @@ pub async fn user_create(
     current_time: i64,
     pool: &PgPool,
 ) -> Result<()> {
+    let unique_id = Uuid::new_v4().to_string();
+
     let sql = r#"
-        INSERT INTO users (tg_id, username, full_name, lang, created_at)
-        VALUES ($1, $2, $3, 'en', NOW())
+        INSERT INTO users (unique_id, tg_id, username, full_name, lang)
+        VALUES ($1, $2, $3, $4, 'en')
         ON CONFLICT (tg_id) DO NOTHING
     "#;
 
     sqlx::query(sql)
+        .bind(&unique_id)
         .bind(tg_id)
         .bind(username)
         .bind(full_name)
         .execute(pool)
         .await
-        .map(|_| info!("✅ Действие: Создание пользователя, tg_id: {}", tg_id))
+        .map(|_| {
+            info!("✅ Действие: Регистрация пользователя, tg_id: {}, unique_id: {}", tg_id, unique_id);
+        })
         .map_err(|e| {
             error!(
-                "❌ Действие: Создание пользователя, tg_id: {}, Ошибка: {}",
+                "❌ Действие: Регистрация пользователя, tg_id: {}, Ошибка: {}",
                 tg_id, e
             );
             Error::new(e)
         })
 }
-pub async fn get_user_info(tg_id: i64, pool: &PgPool) -> Result<bool> {
+
+
+pub async fn get_user_info(tg_id: i64, pool: &PgPool) -> Result<Option<User>> {
+    let sql = r#"
+        SELECT * FROM users WHERE tg_id = $1;
+    "#;
+
+    match sqlx::query_as::<_, User>(sql).bind(tg_id).fetch_optional(pool).await {
+        Ok(Some(user)) => {
+            info!(
+                "✅ Действие: Получение информации о пользователе, Результат: Найден, tg_id: {}",
+                tg_id
+            );
+            Ok(Some(user))
+        }
+        Ok(None) => {
+            warn!(
+                "⚠️ Действие: Получение информации о пользователе, Результат: Не найден, tg_id: {}",
+                tg_id
+            );
+            Ok(None)
+        }
+        Err(e) => {
+            error!(
+                "❌ Действие: Получение информации о пользователе, Результат: Провал, tg_id: {}, Ошибка: {}",
+                tg_id, e
+            );
+            Err(Error::new(e))
+        }
+    }
+}
+
+
+pub async fn get_user_id(tg_id: i64, pool: &PgPool) -> Result<bool> {
     let sql = r#"
         SELECT id FROM users WHERE tg_id = $1;
     "#;

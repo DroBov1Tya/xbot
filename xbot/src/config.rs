@@ -23,6 +23,9 @@ pub struct Config {
     pub remnawave_squad_uuids: String,
     pub remnawave_traffic_limit: i64,
     pub remnawave_trial_traffic_limit: i64,
+    
+    // WebApp
+    pub webapp_url: String,
 
     // Trial & Referral
     pub trial_days: i64,
@@ -95,6 +98,8 @@ impl Config {
 
             trial_days: env_parse("TRIAL_DAYS"),
             referral_bonus_days: env_parse("REFERRAL_BONUS_DAYS"),
+
+            webapp_url: env_or("WEBAPP_URL", "https://example.com"),
 
             cryptobot_token: env("CRYPTOBOT_TOKEN"),
             cryptobot_url: env_or("CRYPTOBOT_URL", "https://pay.crypt.bot"),

@@ -1,7 +1,7 @@
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow, Error};
 use sqlx::PgPool;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tracing::info;
+use tracing::{info, warn, error};
 
 use crate::app::bot::utils::register::TelegramUser;
 use crate::app::database::user;
@@ -32,13 +32,43 @@ pub async fn user_create(user: &TelegramUser, pool: &PgPool) -> Result<()> {
     Ok(())
 }
 
-pub async fn get_user_info(tg_id: i64, pool: &PgPool) -> Result<bool> {
-    user::get_user_info(tg_id, pool).await.with_context(|| {
+pub async fn get_user_id(tg_id: i64, pool: &PgPool) -> Result<bool> {
+    user::get_user_id(tg_id, pool).await.with_context(|| {
         format!(
-            "❌ Действие: Получение информации о пользователе, tg_id: {}",
+            "❌ Действие: Получение id пользователя, tg_id: {}",
             tg_id
         )
     })
+}
+
+pub async fn get_user_info(tg_id: i64, pool: &PgPool) -> Result<user::User> {
+    let sql = r#"
+        SELECT * FROM users WHERE tg_id = $1;
+    "#;
+
+    match sqlx::query_as::<_, user::User>(sql).bind(tg_id).fetch_optional(pool).await {
+        Ok(Some(user)) => {
+            info!(
+                "✅ Действие: Получение информации о пользователе, Результат: Найден, tg_id: {}",
+                tg_id
+            );
+            Ok(user)
+        }
+        Ok(None) => {
+            warn!(
+                "⚠️ Действие: Получение информации о пользователе, Результат: Не найден, tg_id: {}",
+                tg_id
+            );
+            Err(anyhow!("Пользователь с tg_id {} не найден", tg_id))
+        }
+        Err(e) => {
+            error!(
+                "❌ Действие: Получение информации о пользователе, Результат: Провал, tg_id: {}, Ошибка: {}",
+                tg_id, e
+            );
+            Err(Error::new(e))
+        }
+    }
 }
 
 pub async fn set_language(tg_id: i64, language: String, pool: &PgPool) -> Result<()> {

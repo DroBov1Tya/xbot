@@ -8,8 +8,9 @@ use tracing::info;
 pub mod bot;
 pub mod database;
 pub mod gateway;
-pub mod service;
+pub mod services;
 pub mod workers;
+pub mod webapp;
 mod utils;
 
 use super::{config, logger};
@@ -46,16 +47,15 @@ impl Application {
 
     pub async fn run(self) -> Result<(), Error> {
         info!("🚀 Starting bots...");
-        
-        // Notifyer
-        let (notify_tx, notify_rx) = notify::create_channel();
 
-        // Workers
+        // Web App
+        // tokio::spawn(webapp::run_server(self.pg_conn.clone()));
+
+        // Global Workers
         tokio::spawn(crypto_rates::run(self.pg_conn.clone()));
-        tokio::spawn(workers::cryptobot_invoices::run(notify_tx, self.pg_conn.clone()));
 
         // Bots
-        bot::runner::start_bot(config::cfg().bot_token.clone(), self.pg_conn.clone(), notify_rx).await;
+        workers::bot_manager::bot_manager_worker(self.pg_conn.clone()).await;
 
         Ok(())
     }

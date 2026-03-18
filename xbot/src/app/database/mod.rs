@@ -5,3 +5,4 @@ pub mod rates;
 pub mod user;
 pub mod voucher;
 pub mod referrals;
+pub mod bot;

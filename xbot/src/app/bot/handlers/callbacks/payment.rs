@@ -10,7 +10,7 @@ use tracing::error;
 use crate::app::bot::handlers::buttons::payment;
 use crate::app::bot::runner::AppState;
 use crate::app::bot::utils::{register::resolve_callback, text};
-use crate::app::service::payments;
+use crate::app::services::payments_service;
 use crate::config;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -51,7 +51,7 @@ fn plan_id_for_duration(duration: &str) -> Option<i32> {
 }
 
 async fn fetch_prices(ticker: &str, state: &Arc<AppState>) -> Option<(f64, f64, f64, f64)> {
-    match payments::get_subscription_prices(ticker, &state.pool).await {
+    match payments_service::get_subscription_prices(ticker, &state.pool).await {
         Ok(p) => Some((p.month, p.three, p.six, p.year)),
         Err(e) => {
             error!("fetch_prices ticker={} err={}", ticker, e);
@@ -244,7 +244,7 @@ pub async fn create_crypto_invoice(
     let plan_id = plan_id_for_duration(duration)
         .ok_or_else(|| anyhow::anyhow!("unknown duration: {}", duration))?;
 
-    let invoice = match payments::create_cryptobot_invoice(
+    let invoice = match payments_service::create_cryptobot_invoice(
         ctx.user.tg_id,
         currency.to_string(),
         amount.to_string(),

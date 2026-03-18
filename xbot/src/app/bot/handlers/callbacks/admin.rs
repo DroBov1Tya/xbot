@@ -10,7 +10,7 @@ use tracing::error;
 use crate::app::bot::handlers::buttons::admin;
 use crate::app::bot::runner::AppState;
 use crate::app::bot::utils::{register::resolve_callback, text};
-use crate::app::service::{user, voucher};
+use crate::app::services::{user_service, vouchers_service};
 
 // ─── Admin Guard ──────────────────────────────────────────────────────────────
 
@@ -19,7 +19,7 @@ macro_rules! admin_ctx {
         let Some(ctx) = resolve_callback($query, $state).await else {
             return Ok(());
         };
-        match user::is_admin(ctx.user.tg_id, &$state.pool).await {
+        match user_service::is_admin(ctx.user.tg_id, &$state.pool).await {
             Ok(true) => ctx,
             Ok(false) => return Ok(()),
             Err(e) => {
@@ -66,7 +66,7 @@ pub async fn create_voucher(
     bot: Bot,
     query: CallbackQuery,
     state: Arc<AppState>,
-    days: &str, // "1" | "7" | "30" | "180" | "365"
+    days: &str,
 ) -> Result<(), Error> {
     let ctx = admin_ctx!(&query, &state);
 
@@ -78,7 +78,7 @@ pub async fn create_voucher(
         }
     };
 
-    let code = voucher::create_voucher(duration_days, &state.pool)
+    let code = vouchers_service::create_voucher(duration_days, &state.pool)
         .await
         .map_err(|e| {
             error!("create_voucher tg_id={} err={}", ctx.user.tg_id, e);

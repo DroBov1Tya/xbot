@@ -91,6 +91,7 @@ pub async fn activate_trial(tg_id: i64, pool: &PgPool) -> Result<ActivationResul
 pub async fn activate_paid(
     tg_id: i64,
     duration_days: i64,
+    traffic_bytes: i64,
     plan_id: Option<i32>,
     pool: &PgPool,
 ) -> Result<ActivationResult> {
@@ -111,7 +112,7 @@ pub async fn activate_paid(
         .create_user(CreateUserPayload {
             username: rw_username.clone(),
             expire_at,
-            traffic_limit_bytes: config::cfg().remnawave_traffic_limit,
+            traffic_limit_bytes: traffic_bytes,
             hwid_device_limit: 3,
             active_user_inbounds: None,
             internal_squad_uuids: squads(),

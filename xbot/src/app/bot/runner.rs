@@ -16,7 +16,7 @@ use teloxide::{
 use tracing::info;
 use tokio::sync::mpsc::Receiver;
 
-use crate::app::utils::notify;
+use crate::app::{database::bot::TgBot, utils::notify};
 use super::handlers::{callbacks, commands};
 
 pub type HandlerResult = Result<(), Error>;
@@ -42,34 +42,37 @@ pub enum Command {
     Voucher,
     #[command(description = "Admin panel.")]
     Admin,
+    #[command(description = "Create your own bot")]
+    Createbot
 }
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: Arc<PgPool>,
+    pub bot_info: TgBot,
 }
 
 impl AppState {
-    pub fn new(pool: Arc<PgPool>) -> Self {
-        Self { pool }
+    pub fn new(pool: Arc<PgPool>, bot_info: TgBot) -> Self {
+        Self { pool, bot_info }
     }
 }
 
-pub async fn start_bot(token: String, pool: Arc<PgPool>, mut notify_rx: Receiver<notify::PaymentNotification>,) {
-    let bot = Bot::new(token);
-    let state = Arc::new(AppState::new(pool.clone()));
+pub async fn start_bot(bot_info: TgBot, pool: Arc<PgPool>, mut notify_rx: Receiver<notify::PaymentNotification>) {
+    let bot = Bot::new(&bot_info.bot_token);
+    let state = Arc::new(AppState::new(pool.clone(), bot_info.clone()));
 
     if let Err(e) = commands::set_commands(&bot).await {
         eprintln!("set_commands failed: {e}");
     }
 
-    info!("🤖 Bot is running");
+    let msg = format!("🤖 Bot {} is running", bot_info.bot_name);
+    info!(msg);
     
     notify::spawn_notification_worker(bot.clone(), pool.clone(), notify_rx);
 
     Dispatcher::builder(bot, schema())
         .dependencies(dptree::deps![InMemStorage::<State>::new(), state])
-        .enable_ctrlc_handler()
         .build()
         .dispatch()
         .await;
@@ -104,6 +107,10 @@ fn message_handler() -> UpdateHandler<Error> {
                 .branch(
                     case![State::Idle]
                         .branch(case![Command::Admin].endpoint(commands::handle_admin)),
+                )
+                .branch(
+                    case![State::Idle]
+                        .branch(case![Command::Createbot].endpoint(commands::create_bot)),
                 ),
         )
         .branch(case![State::WaitingForVoucher].endpoint(commands::receive_voucher))
@@ -141,6 +148,7 @@ async fn route_callback(bot: Bot, query: CallbackQuery, state: Arc<AppState>) ->
         ["back_to_menu"] => callbacks::menu::back(bot, query, state).await,
         ["account_menu"] => callbacks::menu::account(bot, query, state).await,
         ["help_menu"] => callbacks::menu::help(bot, query, state).await,
+        ["create_bot_info"] => callbacks::menu::create_bot_info_menu(bot, query, state).await,
         ["delete"] => callbacks::menu::delete(bot, query, state).await,
 
         // ── Language ──────────────────────────────────────────────────────────
@@ -153,6 +161,7 @@ async fn route_callback(bot: Bot, query: CallbackQuery, state: Arc<AppState>) ->
 
         // ── Referals ──────────────────────────────────────────────
         ["referral_menu"]   => callbacks::menu::referrals(bot, query, state).await,
+        ["withdraw_funds"]   => callbacks::menu::referrals(bot, query, state).await,
 
         // ── Payment methods ───────────────────────────────────────────────────
         ["payment_methods"] => callbacks::payment::select_method(bot, query, state).await,

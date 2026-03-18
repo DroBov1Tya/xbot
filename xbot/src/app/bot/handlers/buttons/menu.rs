@@ -1,5 +1,4 @@
 use teloxide::types::{InlineKeyboardButton as Btn, InlineKeyboardMarkup, SwitchInlineQueryChosenChat, InlineKeyboardButtonKind};
-use url::Url;
 
 macro_rules! cb {
     ($label:expr, $data:expr) => {
@@ -11,7 +10,7 @@ fn t<'a>(lang: &str, ru: &'a str, en: &'a str) -> &'a str {
     if lang == "ru" { ru } else { en }
 }
 
-pub fn main_menu(lang: &str, trial_used: bool) -> InlineKeyboardMarkup {
+pub fn main_menu(lang: &str, trial_used: bool, is_owner: bool) -> InlineKeyboardMarkup {
     let mut rows: Vec<Vec<Btn>> = vec![
         vec![cb!(
             t(lang, "👤 Личный кабинет", "👤 My Account"),
@@ -30,10 +29,18 @@ pub fn main_menu(lang: &str, trial_used: bool) -> InlineKeyboardMarkup {
         )]);
     }
 
+    if is_owner {
+        rows.push(vec![cb!(
+            t(lang, "⚙️ Управление моим ботом", "⚙️ Manage my Bot"),
+            "manage_my_bot"
+        )]);
+    }
+
     rows.push(vec![cb!(
         t(lang, "🤝 Реферальная программа", "🤝 Referral Program"),
         "referral_menu"
     )]);
+    
     rows.push(vec![cb!(
         t(lang, "📖 Инструкция", "📖 Setup Guide"),
         "help_menu"
@@ -43,7 +50,13 @@ pub fn main_menu(lang: &str, trial_used: bool) -> InlineKeyboardMarkup {
 }
 
 pub fn account_menu(lang: &str) -> InlineKeyboardMarkup {
+    // let webapp_url = crate::config::cfg().webapp_url.clone();
+    
     InlineKeyboardMarkup::new(vec![
+        // vec![Btn::web_app(
+        //     t(lang, "🌐 Открыть приложение", "🌐 Open Web App").to_string(),
+        //     WebAppInfo { url: Url::parse(&webapp_url).unwrap_or_else(|_| Url::parse("https://example.com").unwrap()) }
+        // )],
         vec![cb!(
             t(lang, "🔗 Ссылка для подключения", "🔗 Connection Link"),
             "get_sub_link"
@@ -52,6 +65,20 @@ pub fn account_menu(lang: &str) -> InlineKeyboardMarkup {
             t(lang, "💳 Продлить подписку", "💳 Renew Subscription"),
             "payment_methods"
         )],
+        vec![cb!(
+            t(lang, "🤖 Создать своего бота", "🤖 Create your own Bot"),
+            "create_bot_info"
+        )],
+        vec![cb!(t(lang, "← Меню", "← Menu"), "back_to_menu")],
+    ])
+}
+
+pub fn create_bot_menu(lang: &str) -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![
+        vec![Btn {
+            text: t(lang, "➕ Создать бота", "➕ Create Bot").to_string(),
+            kind: InlineKeyboardButtonKind::SwitchInlineQueryCurrentChat("/createbot".to_string()), 
+        }],
         vec![cb!(t(lang, "← Меню", "← Menu"), "back_to_menu")],
     ])
 }
@@ -72,9 +99,15 @@ pub fn referral_menu(lang: &str, tg_id: i64, bot_username: &str) -> InlineKeyboa
                 },
             ),
         }],
+        vec![cb!(
+            t(lang, "💸 Вывести средства (CryptoBot)", "💸 Withdraw Funds (CryptoBot)"),
+            "withdraw_funds"
+        )],
+        
         vec![cb!(t(lang, "← Меню", "← Menu"), "back_to_menu")],
     ])
 }
+
 
 pub fn back(lang: &str) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![vec![cb!(t(lang, "← Меню", "← Menu"), "back_to_menu")]])

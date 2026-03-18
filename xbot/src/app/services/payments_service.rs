@@ -7,7 +7,7 @@ use teloxide::{
 use teloxide::types::{InlineKeyboardMarkup, InlineKeyboardButton};
 use tokio::sync::mpsc::Sender;
 
-use super::subscription;
+use super::subscription_service;
 use crate::app::database::{invoices, plans, rates, user};
 use crate::app::gateway::cryptobot;
 use crate::config;
@@ -167,9 +167,10 @@ pub async fn process_pending_invoices(notify_tx: Sender<PaymentNotification>, po
             }
         };
 
-        match subscription::activate_paid(
+        match subscription_service::activate_paid(
                 details.tg_id,
                 plan.duration_days as i64,
+                plan.traffic_bytes,
                 Some(plan_id),
                 pool,
             )
