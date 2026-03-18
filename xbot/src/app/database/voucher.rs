@@ -86,8 +86,14 @@ pub async fn get_voucher_days(code: &str, pool: &PgPool) -> Result<i32> {
 
     match row {
         Some((Some(days),)) => Ok(days),
-        Some((None,)) => Err(anyhow::anyhow!("Ваучер не содержит duration_days: {}", code)),
-        None => Err(anyhow::anyhow!("Ваучер не найден, просрочен или исчерпан: {}", code)),
+        Some((None,)) => Err(anyhow::anyhow!(
+            "Ваучер не содержит duration_days: {}",
+            code
+        )),
+        None => Err(anyhow::anyhow!(
+            "Ваучер не найден, просрочен или исчерпан: {}",
+            code
+        )),
     }
 }
 

@@ -1,5 +1,5 @@
-use sqlx::{PgPool, Row};
 use anyhow::{Error, Result};
+use sqlx::{PgPool, Row};
 use tracing::{error, info, warn};
 
 pub struct ReferralStats {
@@ -7,11 +7,7 @@ pub struct ReferralStats {
     pub bonus_days: i32,
 }
 
-pub async fn create_referral(
-    referrer_tg_id: i64,
-    referee_tg_id: i64,
-    pool: &PgPool,
-) -> Result<()> {
+pub async fn create_referral(referrer_tg_id: i64, referee_tg_id: i64, pool: &PgPool) -> Result<()> {
     if referrer_tg_id == referee_tg_id {
         warn!("⚠️ Попытка самоприглашения, tg_id: {}", referrer_tg_id);
         return Ok(());
@@ -74,10 +70,7 @@ pub async fn activate_referral(referee_tg_id: i64, pool: &PgPool) -> Result<Opti
         .map(|row| {
             let referrer = row.map(|r| r.get::<i64, _>("referrer_tg_id"));
             if referrer.is_some() {
-                info!(
-                    "✅ Реферал активирован, referee: {}",
-                    referee_tg_id
-                );
+                info!("✅ Реферал активирован, referee: {}", referee_tg_id);
             }
             referrer
         })

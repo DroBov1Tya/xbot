@@ -9,14 +9,14 @@ pub mod bot;
 pub mod database;
 pub mod gateway;
 pub mod services;
-pub mod workers;
-pub mod webapp;
 mod utils;
+pub mod webapp;
+pub mod workers;
 
 use super::{config, logger};
 
-use workers::crypto_rates;
 use utils::notify;
+use workers::crypto_rates;
 
 pub enum ShutdownMessage {
     Countdown { seconds_left: u32 },
@@ -33,7 +33,7 @@ impl Application {
         dotenv::dotenv().ok();
         logger::init();
         config::init();
-    
+
         tracing::info!("🔧 Building application...");
         let pg_conn = Arc::new(init_new().await.unwrap());
 

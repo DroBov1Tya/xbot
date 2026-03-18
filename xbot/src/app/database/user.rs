@@ -1,4 +1,4 @@
-use anyhow::{Error, Result, Context};
+use anyhow::{Context, Error, Result};
 use chrono::{DateTime, Utc};
 use sqlx::Row;
 use sqlx::postgres::PgPool;
@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct User {
-    pub id: i64, 
-    pub unique_id: String,
+    pub id: i64,
+    pub uuid: String,
     pub tg_id: i64,
     pub balance: f64,
     pub username: Option<String>,
@@ -20,7 +20,6 @@ pub struct User {
     pub referrer_id: Option<i64>,
     pub created_at: DateTime<Utc>,
 }
-
 
 #[derive(Debug)]
 pub struct Subscription {
@@ -66,23 +65,26 @@ pub async fn user_create(
     current_time: i64,
     pool: &PgPool,
 ) -> Result<()> {
-    let unique_id = Uuid::new_v4().to_string();
+    let uuid = Uuid::new_v4().to_string();
 
     let sql = r#"
-        INSERT INTO users (unique_id, tg_id, username, full_name, lang)
+        INSERT INTO users (uuid, tg_id, username, full_name, lang)
         VALUES ($1, $2, $3, $4, 'en')
         ON CONFLICT (tg_id) DO NOTHING
     "#;
 
     sqlx::query(sql)
-        .bind(&unique_id)
+        .bind(&uuid)
         .bind(tg_id)
         .bind(username)
         .bind(full_name)
         .execute(pool)
         .await
         .map(|_| {
-            info!("✅ Действие: Регистрация пользователя, tg_id: {}, unique_id: {}", tg_id, unique_id);
+            info!(
+                "✅ Действие: Регистрация пользователя, tg_id: {}, uuid: {}",
+                tg_id, uuid
+            );
         })
         .map_err(|e| {
             error!(
@@ -93,13 +95,33 @@ pub async fn user_create(
         })
 }
 
+pub async fn register_user_activity(pool: &PgPool, tg_id: i64, bot_uuid: &str) -> Result<()> {
+    let sql = r#"
+        INSERT INTO bot_users (bot_uuid, tg_id, last_active)
+        VALUES ($1, $2, NOW())
+        ON CONFLICT (bot_uuid, tg_id) 
+        DO UPDATE SET last_active = NOW()
+    "#;
+
+    sqlx::query(sql)
+        .bind(bot_uuid)
+        .bind(tg_id)
+        .execute(pool)
+        .await?;
+
+    Ok(())
+}
 
 pub async fn get_user_info(tg_id: i64, pool: &PgPool) -> Result<Option<User>> {
     let sql = r#"
         SELECT * FROM users WHERE tg_id = $1;
     "#;
 
-    match sqlx::query_as::<_, User>(sql).bind(tg_id).fetch_optional(pool).await {
+    match sqlx::query_as::<_, User>(sql)
+        .bind(tg_id)
+        .fetch_optional(pool)
+        .await
+    {
         Ok(Some(user)) => {
             info!(
                 "✅ Действие: Получение информации о пользователе, Результат: Найден, tg_id: {}",
@@ -123,7 +145,6 @@ pub async fn get_user_info(tg_id: i64, pool: &PgPool) -> Result<Option<User>> {
         }
     }
 }
-
 
 pub async fn get_user_id(tg_id: i64, pool: &PgPool) -> Result<bool> {
     let sql = r#"
@@ -228,7 +249,6 @@ pub async fn get_sub_for_update(
         None => None,
     })
 }
-
 
 pub async fn set_language(tg_id: i64, lang: String, pool: &PgPool) -> Result<()> {
     let sql = r#"

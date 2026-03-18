@@ -10,7 +10,7 @@ CREATE TABLE plans (
 
 CREATE TABLE users (
     id              BIGSERIAL PRIMARY KEY,
-    unique_id       TEXT NOT NULL UNIQUE,
+    uuid       TEXT NOT NULL UNIQUE,
     tg_id           BIGINT NOT NULL UNIQUE,
     balance         FLOAT NOT NULL DEFAULT 0.0,
     username        TEXT,
@@ -25,21 +25,22 @@ CREATE TABLE users (
 
 CREATE TABLE tg_bots (
     id          SERIAL PRIMARY KEY,
-    unique_id   TEXT NOT NULL UNIQUE,
+    bot_uuid   TEXT NOT NULL UNIQUE,
     bot_name    TEXT,
     bot_token   TEXT NOT NULL UNIQUE,
-    owner_uid    TEXT REFERENCES users(unique_id) ON DELETE SET NULL,
+    owner_uid    TEXT REFERENCES users(uuid) ON DELETE SET NULL,
     owner_pct   INT NOT NULL DEFAULT 50, --Процент с продаж владельцу
+    allow_multiple_bot BOOLEAN NOT NULL DEFAULT true,
     settings    TEXT NOT NULL DEFAULT '{}',
     is_banned   BOOLEAN NOT NULL DEFAULT false,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE bot_plan_prices (
-    bot_unique_id TEXT NOT NULL REFERENCES tg_bots(unique_id) ON DELETE CASCADE,
+    bot_uuid TEXT NOT NULL REFERENCES tg_bots(bot_uuid) ON DELETE CASCADE,
     plan_id       INT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
     price         FLOAT NOT NULL,
-    PRIMARY KEY (bot_unique_id, plan_id)
+    PRIMARY KEY (bot_uuid, plan_id)
 );
 
 CREATE TABLE referrals (
@@ -111,6 +112,13 @@ CREATE TABLE crypto_rates (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE bot_users (
+    bot_uuid TEXT NOT NULL REFERENCES tg_bots(bot_uuid) ON DELETE CASCADE,
+    tg_id       BIGINT NOT NULL REFERENCES users(tg_id) ON DELETE CASCADE,
+    last_active   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (bot_uuid, tg_id)
+);
+
 INSERT INTO plans (name, duration_days, traffic_bytes, price, is_active)
 VALUES
     ('1 месяц / 100GB',   30,  100::BIGINT  * 1024 * 1024 * 1024,  3.00, true),
@@ -119,7 +127,7 @@ VALUES
     ('12 месяцев / 1TB',  365, 1024::BIGINT * 1024 * 1024 * 1024, 29.52, true);
 
 INSERT INTO users (
-    id, unique_id, tg_id, balance, username, full_name, 
+    id, uuid, tg_id, balance, username, full_name, 
     lang, is_banned, is_admin, trial_used, referrer_id, created_at
 ) 
 VALUES (
@@ -139,14 +147,23 @@ VALUES (
 
 SELECT setval('users_id_seq', (SELECT MAX(id) FROM users));
 
-INSERT INTO tg_bots (unique_id, bot_name, bot_token, owner_uid, owner_pct)
+INSERT INTO tg_bots (bot_uuid, bot_name, bot_token, owner_uid, owner_pct, allow_multiple_bot)
 VALUES (
     '12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 
     'Stone_rider', 
     '***REMOVED***',
     '29e33c67-1a2f-41a5-8529-c16e8a3119a6', 
-    100
+    100,
+    true
 );
+
+INSERT INTO bot_plan_prices (bot_uuid, plan_id, price)
+VALUES 
+    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 1,  3.00),
+    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 2,  8.55),
+    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 3, 15.84),
+    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 4, 29.52);
+
 
 CREATE INDEX idx_users_tg_id ON users(tg_id);
 CREATE INDEX idx_subscriptions_user_id ON subscriptions(user_id);
@@ -154,3 +171,4 @@ CREATE INDEX idx_subscriptions_expires_at ON subscriptions(expires_at);
 CREATE INDEX idx_invoices_provider ON invoices(provider, provider_invoice_id);
 CREATE INDEX idx_transactions_user_id ON transactions(user_id);
 CREATE INDEX idx_crypto_rates_ticker ON crypto_rates(ticker);
+CREATE INDEX idx_bot_users_bot_id ON bot_users(bot_uuid);

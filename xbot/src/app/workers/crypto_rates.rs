@@ -10,7 +10,10 @@ use crate::config;
 pub async fn run(pool: Arc<PgPool>) {
     let mut ticker = interval(Duration::from_mins(config::cfg().crypto_rate_interval));
 
-    info!("💹 Price updater started (interval: {}m)", config::cfg().crypto_rate_interval);
+    info!(
+        "💹 Price updater started (interval: {}m)",
+        config::cfg().crypto_rate_interval
+    );
 
     loop {
         ticker.tick().await;

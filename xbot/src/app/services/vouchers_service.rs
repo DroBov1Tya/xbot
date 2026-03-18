@@ -1,14 +1,14 @@
-use std::sync::Arc;
 use anyhow::{Context, Result, anyhow};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
 use sqlx::PgPool;
+use std::sync::Arc;
 use tokio::sync::Mutex;
 use tracing::info;
 
-use crate::app::database::voucher;
 use super::subscription_service;
+use crate::app::database::voucher;
 use crate::config;
 
 // ─── Generators ───────────────────────────────────────────────────────────────

@@ -9,6 +9,7 @@ use tracing::error;
 
 use crate::app::bot::handlers::buttons::payment;
 use crate::app::bot::runner::AppState;
+use crate::app::bot::runner::MyBot;
 use crate::app::bot::utils::{register::resolve_callback, text};
 use crate::app::services::payments_service;
 use crate::config;
@@ -63,7 +64,7 @@ async fn fetch_prices(ticker: &str, state: &Arc<AppState>) -> Option<(f64, f64, 
 // ─── Payment Methods ─────────────────────────────────────────────────────────
 
 pub async fn select_method(
-    bot: Bot,
+    bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
 ) -> Result<(), Error> {
@@ -85,7 +86,7 @@ pub async fn select_method(
 // ─── Stars ────────────────────────────────────────────────────────────────────
 
 pub async fn select_stars(
-    bot: Bot,
+    bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
 ) -> Result<(), Error> {
@@ -105,7 +106,7 @@ pub async fn select_stars(
 }
 
 pub async fn create_stars_invoice(
-    bot: Bot,
+    bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
     duration: &str,
@@ -182,7 +183,7 @@ pub async fn create_stars_invoice(
 // ─── Crypto ───────────────────────────────────────────────────────────────────
 
 pub async fn select_crypto(
-    bot: Bot,
+    bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
 ) -> Result<(), Error> {
@@ -202,7 +203,7 @@ pub async fn select_crypto(
 }
 
 pub async fn select_crypto_plan(
-    bot: Bot,
+    bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
     currency: &str,
@@ -230,7 +231,7 @@ pub async fn select_crypto_plan(
 }
 
 pub async fn create_crypto_invoice(
-    bot: Bot,
+    bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
     duration: &str,

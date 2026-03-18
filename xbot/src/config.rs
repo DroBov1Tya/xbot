@@ -23,7 +23,7 @@ pub struct Config {
     pub remnawave_squad_uuids: String,
     pub remnawave_traffic_limit: i64,
     pub remnawave_trial_traffic_limit: i64,
-    
+
     // WebApp
     pub webapp_url: String,
 
@@ -46,7 +46,7 @@ pub struct Config {
     pub three_months_price: f64,
     pub six_month_price: f64,
     pub year_price: f64,
-    
+
     // Workers
     pub crypto_rate_interval: u64,
     pub invoices_w: u64,
@@ -113,7 +113,7 @@ impl Config {
             three_months_price: env_parse("THREE_MONTHS_PRICE"),
             six_month_price: env_parse("SIX_MONTH_PRICE"),
             year_price: env_parse("YEAR_PRICE"),
-            
+
             crypto_rate_interval: env_parse_or("CRYPTO_RATE_W", 1),
             invoices_w: env_parse_or("INVOICES_W", 30),
         }

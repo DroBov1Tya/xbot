@@ -1,15 +1,19 @@
+use owo_colors::OwoColorize;
 use std::fmt;
 use tracing::Level;
+use tracing::{Event, Subscriber};
+use tracing_subscriber::fmt::layer;
+use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::{
-    fmt::{format::FmtSpan, format::{FormatEvent, FormatFields, Writer}, FmtContext},
+    EnvFilter,
+    fmt::{
+        FmtContext,
+        format::FmtSpan,
+        format::{FormatEvent, FormatFields, Writer},
+    },
     layer::SubscriberExt,
     util::SubscriberInitExt,
-    EnvFilter,
 };
-use tracing_subscriber::fmt::layer;
-use tracing::{Event, Subscriber};
-use tracing_subscriber::registry::LookupSpan;
-use owo_colors::OwoColorize;
 
 pub fn init() {
     // ANSI на Windows
@@ -20,14 +24,13 @@ pub fn init() {
         .map(|v| v == "dev" || v == "debug")
         .unwrap_or(false);
 
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| {
-            if is_debug {
-                EnvFilter::new("debug")
-            } else {
-                EnvFilter::new("warn,xbot=info,teloxide=warn")
-            }
-        });
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+        if is_debug {
+            EnvFilter::new("debug")
+        } else {
+            EnvFilter::new("warn,xbot=info,teloxide=warn")
+        }
+    });
 
     if is_debug {
         tracing_subscriber::registry()
@@ -45,11 +48,7 @@ pub fn init() {
     } else {
         tracing_subscriber::registry()
             .with(filter)
-            .with(
-                layer()
-                    .event_format(PrettyFormat)
-                    .with_ansi(true),
-            )
+            .with(layer().event_format(PrettyFormat).with_ansi(true))
             .init();
     }
 }
@@ -75,8 +74,8 @@ where
         // Уровень - цветной через owo-colors
         match *event.metadata().level() {
             Level::ERROR => write!(writer, "{} ", "ERROR".red().bold())?,
-            Level::WARN  => write!(writer, "{} ", " WARN".yellow().bold())?,
-            Level::INFO  => write!(writer, "{} ", " INFO".green().bold())?,
+            Level::WARN => write!(writer, "{} ", " WARN".yellow().bold())?,
+            Level::INFO => write!(writer, "{} ", " INFO".green().bold())?,
             Level::DEBUG => write!(writer, "{} ", "DEBUG".blue().bold())?,
             Level::TRACE => write!(writer, "{} ", "TRACE".purple().bold())?,
         }

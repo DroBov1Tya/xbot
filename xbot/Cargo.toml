@@ -13,6 +13,7 @@ futures = "0.3.31"
 hex = "0.4.3"
 image = "0.25.5"
 lazy_static = "1.5.0"
+moka = { version = "0.12.14", features = ["future"] }
 obfstr = "0.4.4"
 oorandom = "11.1.5"
 owo-colors = "4.3.0"
@@ -22,7 +23,7 @@ reqwest = { version = "0.12.14", features = ["cookies", "json"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.140"
 sqlx = { version = "0.8.3", features = ["chrono", "postgres", "runtime-tokio-native-tls", "runtime-tokio-rustls", "uuid"] }
-teloxide = { version = "0.17.0", features = ["macros"] }
+teloxide = { version = "0.17.0", features = ["macros", "throttle"] }
 tokio = { version = "1.44.1", features = ["full"] }
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter", "ansi"] }

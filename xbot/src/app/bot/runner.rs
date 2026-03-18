@@ -1,8 +1,9 @@
-use std::sync::Arc;
-
 use anyhow::Error;
 use dptree::case;
+use moka::future::Cache;
 use sqlx::PgPool;
+use std::sync::Arc;
+use teloxide::adaptors::throttle::{Limits, Throttle};
 use teloxide::{
     dispatching::{
         UpdateHandler,
@@ -10,15 +11,17 @@ use teloxide::{
     },
     filter_command,
     prelude::*,
-    types::{CallbackQuery, Message, PreCheckoutQuery},
+    types::{CallbackQuery, Message, PreCheckoutQuery, Update, UpdateKind},
     utils::command::BotCommands,
 };
-use tracing::info;
 use tokio::sync::mpsc::Receiver;
+use tokio::time::Duration;
+use tracing::info;
 
-use crate::app::{database::bot::TgBot, utils::notify};
 use super::handlers::{callbacks, commands};
+use crate::app::{database::bot::TgBot, utils::notify};
 
+pub type MyBot = Throttle<Bot>;
 pub type HandlerResult = Result<(), Error>;
 pub type MyDialogue = Dialogue<State, InMemStorage<State>>;
 
@@ -43,35 +46,76 @@ pub enum Command {
     #[command(description = "Admin panel.")]
     Admin,
     #[command(description = "Create your own bot")]
-    Createbot
+    Createbot,
 }
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: Arc<PgPool>,
     pub bot_info: TgBot,
+    pub rate_limit_cache: Cache<i64, ()>,
 }
 
 impl AppState {
     pub fn new(pool: Arc<PgPool>, bot_info: TgBot) -> Self {
-        Self { pool, bot_info }
+        Self {
+            pool,
+            bot_info,
+            rate_limit_cache: Cache::builder()
+                .time_to_live(Duration::from_secs(2))
+                .build(),
+        }
     }
 }
 
-pub async fn start_bot(bot_info: TgBot, pool: Arc<PgPool>, mut notify_rx: Receiver<notify::PaymentNotification>) {
+async fn check_global_rate_limit(update: Update, state: Arc<AppState>) -> bool {
+    let tg_id = match &update.kind {
+        UpdateKind::Message(msg) | UpdateKind::EditedMessage(msg) => {
+            if let Some(user) = msg.from() {
+                user.id.0 as i64
+            } else {
+                return true;
+            }
+        }
+        UpdateKind::CallbackQuery(query) => query.from.id.0 as i64,
+        UpdateKind::PreCheckoutQuery(query) => query.from.id.0 as i64,
+        _ => return true,
+    };
+
+    if state.rate_limit_cache.contains_key(&tg_id) {
+        return false;
+    }
+
+    state.rate_limit_cache.insert(tg_id, ()).await;
+    true
+}
+
+pub async fn start_bot(
+    bot_info: TgBot,
+    pool: Arc<PgPool>,
+    mut notify_rx: Receiver<notify::PaymentNotification>,
+) {
     let bot = Bot::new(&bot_info.bot_token);
     let state = Arc::new(AppState::new(pool.clone(), bot_info.clone()));
 
-    if let Err(e) = commands::set_commands(&bot).await {
+    notify::spawn_notification_worker(bot.clone(), pool.clone(), notify_rx);
+
+    let custom_limits = Limits {
+        messages_per_sec_chat: 1,
+        messages_per_sec_overall: 1,
+        messages_per_min_chat: 20,
+        messages_per_min_channel_or_supergroup: 20,
+    };
+    let throttled_bot = bot.throttle(custom_limits);
+
+    if let Err(e) = commands::set_commands(&throttled_bot).await {
         eprintln!("set_commands failed: {e}");
     }
 
     let msg = format!("🤖 Bot {} is running", bot_info.bot_name);
     info!(msg);
-    
-    notify::spawn_notification_worker(bot.clone(), pool.clone(), notify_rx);
 
-    Dispatcher::builder(bot, schema())
+    Dispatcher::builder(throttled_bot, schema())
         .dependencies(dptree::deps![InMemStorage::<State>::new(), state])
         .build()
         .dispatch()
@@ -80,6 +124,7 @@ pub async fn start_bot(bot_info: TgBot, pool: Arc<PgPool>, mut notify_rx: Receiv
 
 fn schema() -> UpdateHandler<Error> {
     dptree::entry()
+        .filter_async(check_global_rate_limit)
         .branch(message_handler())
         .branch(callback_handler())
         .branch(pre_checkout_handler())
@@ -132,7 +177,7 @@ fn pre_checkout_handler() -> UpdateHandler<Error> {
     Update::filter_pre_checkout_query().endpoint(callbacks::rw_controller::handle_pre_checkout)
 }
 
-async fn route_callback(bot: Bot, query: CallbackQuery, state: Arc<AppState>) -> HandlerResult {
+async fn route_callback(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) -> HandlerResult {
     let data = match &query.data {
         Some(d) => d.clone(),
         None => return Ok(()),
@@ -140,7 +185,7 @@ async fn route_callback(bot: Bot, query: CallbackQuery, state: Arc<AppState>) ->
 
     info!("callback: {}", data);
 
-    let parts: Vec<&str> = data.split_whitespace().collect();
+    let parts: Vec<&str> = data.split(':').collect();
 
     match parts.as_slice() {
         // ── Navigation ────────────────────────────────────────────────────────
@@ -148,8 +193,19 @@ async fn route_callback(bot: Bot, query: CallbackQuery, state: Arc<AppState>) ->
         ["back_to_menu"] => callbacks::menu::back(bot, query, state).await,
         ["account_menu"] => callbacks::menu::account(bot, query, state).await,
         ["help_menu"] => callbacks::menu::help(bot, query, state).await,
-        ["create_bot_info"] => callbacks::menu::create_bot_info_menu(bot, query, state).await,
+        ["create_bot_info"] => callbacks::menu::create_bot_info(bot, query, state).await,
         ["delete"] => callbacks::menu::delete(bot, query, state).await,
+
+        // ── Bot Manage Center ──────────────────────────────────────────────────────────
+        ["manage_my_bot"] => callbacks::menu::manage_my_bot(bot, query, state).await,
+        ["toggle_multi_bot"] => callbacks::menu::toggle_multi_bot(bot, query, state).await,
+        ["manage_bot_prices"] => callbacks::menu::manage_bot_prices(bot, query, state).await,
+        ["edit_tariff", plan_id] => {
+            callbacks::menu::edit_bot_tariffs(bot, query, state, plan_id).await
+        }
+        ["adj_p", plan_id, delta] => {
+            callbacks::menu::adjust_bot_price(bot, query, state, plan_id, delta).await
+        }
 
         // ── Language ──────────────────────────────────────────────────────────
         ["language_en"] => callbacks::menu::set_language(bot, query, state, "en").await,
@@ -160,8 +216,8 @@ async fn route_callback(bot: Bot, query: CallbackQuery, state: Arc<AppState>) ->
         ["get_sub_link"] => callbacks::rw_controller::handle_get_sub_link(bot, query, state).await,
 
         // ── Referals ──────────────────────────────────────────────
-        ["referral_menu"]   => callbacks::menu::referrals(bot, query, state).await,
-        ["withdraw_funds"]   => callbacks::menu::referrals(bot, query, state).await,
+        ["referral_menu"] => callbacks::menu::referrals(bot, query, state).await,
+        ["withdraw_funds"] => callbacks::menu::referrals(bot, query, state).await,
 
         // ── Payment methods ───────────────────────────────────────────────────
         ["payment_methods"] => callbacks::payment::select_method(bot, query, state).await,

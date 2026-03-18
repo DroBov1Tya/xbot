@@ -78,7 +78,9 @@ async fn ensure_and_load(
 
     match user_service::get_user_id(tg_id, &state.pool).await {
         Ok(false) | Err(_) => {
-            if let Err(e) = user_service::user_create(&user, &state.pool).await {
+            if let Err(e) =
+                user_service::user_create(&user, &state.pool, state.bot_info.bot_uuid.clone()).await
+            {
                 error!("❌ Создание пользователя, tg_id: {}, Ошибка: {}", tg_id, e);
             }
         }

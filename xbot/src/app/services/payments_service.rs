@@ -1,17 +1,15 @@
 use anyhow::{Context, Result};
 use sqlx::PgPool;
-use tracing::{error, info};
-use teloxide::{
-    prelude::*,
-};
-use teloxide::types::{InlineKeyboardMarkup, InlineKeyboardButton};
+use teloxide::prelude::*;
+use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup};
 use tokio::sync::mpsc::Sender;
+use tracing::{error, info};
 
 use super::subscription_service;
 use crate::app::database::{invoices, plans, rates, user};
 use crate::app::gateway::cryptobot;
-use crate::config;
 use crate::app::utils::notify::PaymentNotification;
+use crate::config;
 
 #[derive(Debug, Clone)]
 pub struct InvoiceInfo {
@@ -168,32 +166,36 @@ pub async fn process_pending_invoices(notify_tx: Sender<PaymentNotification>, po
         };
 
         match subscription_service::activate_paid(
-                details.tg_id,
-                plan.duration_days as i64,
-                plan.traffic_bytes,
-                Some(plan_id),
-                pool,
-            )
-            .await
-            {
-                Ok(r) => {
-                    info!(
-                        "✅ Подписка активирована, TGID: {}, план: {}, expire: {}",
-                        details.tg_id, plan_id, r.expire_at.format("%d.%m.%Y")
-                    );
-        
-                    let _ = notify_tx.send(PaymentNotification {
+            details.tg_id,
+            plan.duration_days as i64,
+            plan.traffic_bytes,
+            Some(plan_id),
+            pool,
+        )
+        .await
+        {
+            Ok(r) => {
+                info!(
+                    "✅ Подписка активирована, TGID: {}, план: {}, expire: {}",
+                    details.tg_id,
+                    plan_id,
+                    r.expire_at.format("%d.%m.%Y")
+                );
+
+                let _ = notify_tx
+                    .send(PaymentNotification {
                         tg_id: details.tg_id,
                         plan_name: plan_id,
                         expire_at: r.expire_at.format("%d.%m.%Y").to_string(),
                         subscription_url: r.subscription_url.clone(),
                         referrer_tg_id: r.referrer_tg_id,
-                    }).await;
-                }
-                Err(e) => error!(
-                    "❌ activate_paid tgid={} invoice={} err={}",
-                    details.tg_id, invoice_id, e
-                ),
+                    })
+                    .await;
             }
+            Err(e) => error!(
+                "❌ activate_paid tgid={} invoice={} err={}",
+                details.tg_id, invoice_id, e
+            ),
+        }
     }
 }

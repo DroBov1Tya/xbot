@@ -12,6 +12,8 @@ use crate::app::bot::runner::AppState;
 use crate::app::bot::utils::{register::resolve_callback, text};
 use crate::app::services::{user_service, vouchers_service};
 
+use crate::app::bot::runner::MyBot;
+
 // ─── Admin Guard ──────────────────────────────────────────────────────────────
 
 macro_rules! admin_ctx {
@@ -32,11 +34,11 @@ macro_rules! admin_ctx {
 
 // ─── Handlers ─────────────────────────────────────────────────────────────────
 
-pub async fn menu(bot: Bot, query: CallbackQuery, state: Arc<AppState>) -> Result<(), Error> {
+pub async fn menu(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) -> Result<(), Error> {
     let ctx = admin_ctx!(&query, &state);
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
-        .caption(text::admin_menu())
+        .caption(text::admin_menu(&ctx.user.language))
         .parse_mode(ParseMode::Html)
         .reply_markup(admin::admin_menu())
         .await?;
@@ -46,14 +48,14 @@ pub async fn menu(bot: Bot, query: CallbackQuery, state: Arc<AppState>) -> Resul
 }
 
 pub async fn voucher_duration(
-    bot: Bot,
+    bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
 ) -> Result<(), Error> {
     let ctx = admin_ctx!(&query, &state);
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
-        .caption(text::admin_create_voucher())
+        .caption(text::admin_create_voucher(&ctx.user.language))
         .parse_mode(ParseMode::Html)
         .reply_markup(admin::admin_voucher_duration())
         .await?;
@@ -63,7 +65,7 @@ pub async fn voucher_duration(
 }
 
 pub async fn create_voucher(
-    bot: Bot,
+    bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
     days: &str,

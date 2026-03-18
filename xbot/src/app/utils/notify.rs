@@ -1,9 +1,9 @@
-use std::sync::Arc;
 use sqlx::PgPool;
+use std::sync::Arc;
 use teloxide::Bot;
 use teloxide::prelude::*;
-use teloxide::types::{InlineKeyboardMarkup, InlineKeyboardButton};
-use tokio::sync::mpsc::{self, Sender, Receiver};
+use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup};
+use tokio::sync::mpsc::{self, Receiver, Sender};
 use tracing::error;
 
 use crate::app::database::user;
@@ -62,9 +62,10 @@ async fn handle_payment_notification(bot: &Bot, pool: &PgPool, event: PaymentNot
         )
     };
 
-    let keyboard = InlineKeyboardMarkup::new(vec![vec![
-        InlineKeyboardButton::url(btn, event.subscription_url.parse().unwrap()),
-    ]]);
+    let keyboard = InlineKeyboardMarkup::new(vec![vec![InlineKeyboardButton::url(
+        btn,
+        event.subscription_url.parse().unwrap(),
+    )]]);
 
     if let Err(e) = bot
         .send_message(ChatId(event.tg_id), text)

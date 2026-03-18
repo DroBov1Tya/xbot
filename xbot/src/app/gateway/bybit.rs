@@ -56,10 +56,16 @@ pub async fn fetch_all_prices() -> Result<HashMap<String, f64>> {
     let parsed: BybitResponse = resp.json().await?;
 
     if parsed.retCode != 0 {
-        return Err(anyhow!("Bybit API error {}: {}", parsed.retCode, parsed.retMsg));
+        return Err(anyhow!(
+            "Bybit API error {}: {}",
+            parsed.retCode,
+            parsed.retMsg
+        ));
     }
 
-    let lookup: HashMap<&str, f64> = parsed.result.list
+    let lookup: HashMap<&str, f64> = parsed
+        .result
+        .list
         .iter()
         .filter_map(|t| {
             let price = t.lastPrice.parse::<f64>().ok().filter(|&p| p > 0.0)?;

@@ -1,9 +1,9 @@
-use anyhow::{Result, bail, Context};
+use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Duration, Utc};
 use sqlx::PgPool;
-use tracing::{info, error};
+use tracing::{error, info};
 
-use crate::app::database::{user as db, referrals};
+use crate::app::database::{referrals, user as db};
 use crate::app::gateway::remnawave::{CreateUserPayload, RemnaClient, UpdateUserPayload};
 use crate::config;
 
@@ -123,11 +123,13 @@ pub async fn activate_paid(
         Err(e) if e.to_string().contains("User username already exists") => {
             let uuid = match current_sub {
                 Some((uuid, _)) => uuid.to_string(),
-                None => remna
-                    .get_user_by_username(&rw_username)
-                    .await
-                    .context("Пользователь есть в панели, но не найден по username")?
-                    .uuid,
+                None => {
+                    remna
+                        .get_user_by_username(&rw_username)
+                        .await
+                        .context("Пользователь есть в панели, но не найден по username")?
+                        .uuid
+                }
             };
 
             remna
@@ -198,31 +200,42 @@ async fn apply_referral_bonus(tg_id: i64, pool: &PgPool) -> Option<i64> {
     let current_sub = match db::get_sub_for_update(referrer_tg_id, pool).await {
         Ok(s) => s,
         Err(e) => {
-            error!("❌ get_sub_for_update referrer={} err={}", referrer_tg_id, e);
+            error!(
+                "❌ get_sub_for_update referrer={} err={}",
+                referrer_tg_id, e
+            );
             return Some(referrer_tg_id);
         }
     };
 
     let expire_at = match current_sub {
-        Some((_, current_expire)) if current_expire > now => {
-            current_expire + Duration::days(bonus)
-        }
+        Some((_, current_expire)) if current_expire > now => current_expire + Duration::days(bonus),
         _ => now + Duration::days(bonus),
     };
 
-    if let Some((uuid, _)) = db::get_sub_for_update(referrer_tg_id, pool).await.ok().flatten() {
-        let _ = remna.update_user(
-            &uuid.to_string(),
-            UpdateUserPayload {
-                uuid: uuid.to_string(),
-                expire_at,
-                status: "ACTIVE".into(),
-                traffic_limit_bytes: config::cfg().remnawave_traffic_limit,
-                active_internal_squads: squads(),
-            },
-        )
+    if let Some((uuid, _)) = db::get_sub_for_update(referrer_tg_id, pool)
         .await
-        .map_err(|e| error!("❌ Обновление панели рефереру tg_id={} err={}", referrer_tg_id, e));
+        .ok()
+        .flatten()
+    {
+        let _ = remna
+            .update_user(
+                &uuid.to_string(),
+                UpdateUserPayload {
+                    uuid: uuid.to_string(),
+                    expire_at,
+                    status: "ACTIVE".into(),
+                    traffic_limit_bytes: config::cfg().remnawave_traffic_limit,
+                    active_internal_squads: squads(),
+                },
+            )
+            .await
+            .map_err(|e| {
+                error!(
+                    "❌ Обновление панели рефереру tg_id={} err={}",
+                    referrer_tg_id, e
+                )
+            });
 
         let rw_username = format!("tg_{}", referrer_tg_id);
         let sub_url = format!("{}/sub/{}", config::cfg().remnawave_url, rw_username);
@@ -237,7 +250,12 @@ async fn apply_referral_bonus(tg_id: i64, pool: &PgPool) -> Option<i64> {
             pool,
         )
         .await
-        .map_err(|e| error!("❌ upsert_subscription referrer={} err={}", referrer_tg_id, e));
+        .map_err(|e| {
+            error!(
+                "❌ upsert_subscription referrer={} err={}",
+                referrer_tg_id, e
+            )
+        });
     }
 
     info!(

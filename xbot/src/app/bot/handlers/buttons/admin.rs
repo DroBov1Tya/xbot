@@ -14,14 +14,14 @@ pub fn admin_menu() -> InlineKeyboardMarkup {
 pub fn admin_voucher_duration() -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![
-            Btn::callback("1 день", "admin_voucher_new 1"),
-            Btn::callback("7 дней", "admin_voucher_new 7"),
+            Btn::callback("1 день", "admin_voucher_new:1"),
+            Btn::callback("7 дней", "admin_voucher_new:7"),
         ],
         vec![
-            Btn::callback("30 дней", "admin_voucher_new 30"),
-            Btn::callback("180 дней", "admin_voucher_new 180"),
+            Btn::callback("30 дней", "admin_voucher_new:30"),
+            Btn::callback("180 дней", "admin_voucher_new:180"),
         ],
-        vec![Btn::callback("365 дней", "admin_voucher_new 365")],
+        vec![Btn::callback("365 дней", "admin_voucher_new:365")],
         vec![Btn::callback("← Назад", "admin_menu")],
     ])
 }

@@ -1,8 +1,8 @@
 use anyhow::Error;
 
 mod app;
-mod logger;
 mod config;
+mod logger;
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {

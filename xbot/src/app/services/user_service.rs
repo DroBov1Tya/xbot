@@ -1,14 +1,14 @@
-use anyhow::{Context, Result, anyhow, Error};
+use anyhow::{Context, Error, Result, anyhow};
 use sqlx::PgPool;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tracing::{info, warn, error};
+use tracing::{error, info, warn};
 
 use crate::app::bot::utils::register::TelegramUser;
 use crate::app::database::user;
 
 // ─── User Service ─────────────────────────────────────────────────────────────
 
-pub async fn user_create(user: &TelegramUser, pool: &PgPool) -> Result<()> {
+pub async fn user_create(user: &TelegramUser, pool: &PgPool, bot_uuid: String) -> Result<()> {
     let current_time = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .context("❌ Системное время раньше UNIX_EPOCH")?
@@ -25,6 +25,15 @@ pub async fn user_create(user: &TelegramUser, pool: &PgPool) -> Result<()> {
     .await
     .with_context(|| format!("❌ Действие: Создание пользователя, tg_id: {}", user.tg_id))?;
 
+    user::register_user_activity(pool, user.tg_id, bot_uuid.as_str())
+        .await
+        .with_context(|| {
+            format!(
+                "❌ Действие: Добавление пользователя в группу бота, tg_id: {}",
+                user.tg_id
+            )
+        })?;
+
     info!(
         "✅ Действие: Создание пользователя, Результат: Успешно, tg_id: {}",
         user.tg_id
@@ -33,12 +42,9 @@ pub async fn user_create(user: &TelegramUser, pool: &PgPool) -> Result<()> {
 }
 
 pub async fn get_user_id(tg_id: i64, pool: &PgPool) -> Result<bool> {
-    user::get_user_id(tg_id, pool).await.with_context(|| {
-        format!(
-            "❌ Действие: Получение id пользователя, tg_id: {}",
-            tg_id
-        )
-    })
+    user::get_user_id(tg_id, pool)
+        .await
+        .with_context(|| format!("❌ Действие: Получение id пользователя, tg_id: {}", tg_id))
 }
 
 pub async fn get_user_info(tg_id: i64, pool: &PgPool) -> Result<user::User> {
@@ -46,7 +52,11 @@ pub async fn get_user_info(tg_id: i64, pool: &PgPool) -> Result<user::User> {
         SELECT * FROM users WHERE tg_id = $1;
     "#;
 
-    match sqlx::query_as::<_, user::User>(sql).bind(tg_id).fetch_optional(pool).await {
+    match sqlx::query_as::<_, user::User>(sql)
+        .bind(tg_id)
+        .fetch_optional(pool)
+        .await
+    {
         Ok(Some(user)) => {
             info!(
                 "✅ Действие: Получение информации о пользователе, Результат: Найден, tg_id: {}",
@@ -89,9 +99,12 @@ pub async fn set_language(tg_id: i64, language: String, pool: &PgPool) -> Result
 }
 
 pub async fn get_user_language(tg_id: i64, pool: &PgPool) -> Result<String> {
-    user::get_user_language(tg_id, pool)
-        .await
-        .with_context(|| format!("❌ Действие: Получение языка пользователя, tg_id: {}", tg_id))
+    user::get_user_language(tg_id, pool).await.with_context(|| {
+        format!(
+            "❌ Действие: Получение языка пользователя, tg_id: {}",
+            tg_id
+        )
+    })
 }
 
 pub async fn get_user_subscription_info(
@@ -104,7 +117,10 @@ pub async fn get_user_subscription_info(
 }
 
 pub async fn is_admin(tg_id: i64, pool: &PgPool) -> Result<bool> {
-    user::is_admin(tg_id, pool)
-        .await
-        .with_context(|| format!("❌ Действие: Проверка прав администратора, tg_id: {}", tg_id))
+    user::is_admin(tg_id, pool).await.with_context(|| {
+        format!(
+            "❌ Действие: Проверка прав администратора, tg_id: {}",
+            tg_id
+        )
+    })
 }

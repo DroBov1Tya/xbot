@@ -8,6 +8,7 @@ use teloxide::{
 use tracing::{error, info};
 
 use crate::app::bot::runner::AppState;
+use crate::app::bot::runner::MyBot;
 use crate::app::bot::utils::register::resolve_callback;
 use crate::app::database::plans;
 use crate::app::database::user as db;
@@ -16,7 +17,7 @@ use crate::config;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-async fn notify_referrer(bot: &Bot, referrer_tg_id: i64, pool: &sqlx::PgPool) {
+async fn notify_referrer(bot: &MyBot, referrer_tg_id: i64, pool: &sqlx::PgPool) {
     let lang = db::get_user_language(referrer_tg_id, pool)
         .await
         .unwrap_or_default();
@@ -41,7 +42,7 @@ async fn notify_referrer(bot: &Bot, referrer_tg_id: i64, pool: &sqlx::PgPool) {
 
 // ─── Trial ────────────────────────────────────────────────────────────────────
 
-pub async fn handle_trial(bot: Bot, query: CallbackQuery, state: Arc<AppState>) -> Result<()> {
+pub async fn handle_trial(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) -> Result<()> {
     let Some(ctx) = resolve_callback(&query, &state).await else {
         return Ok(());
     };
@@ -82,7 +83,7 @@ pub async fn handle_trial(bot: Bot, query: CallbackQuery, state: Arc<AppState>) 
 
 // ─── Pre-checkout ─────────────────────────────────────────────────────────────
 
-pub async fn handle_pre_checkout(bot: Bot, query: PreCheckoutQuery) -> Result<()> {
+pub async fn handle_pre_checkout(bot: MyBot, query: PreCheckoutQuery) -> Result<()> {
     bot.answer_pre_checkout_query(query.id, true).await?;
     Ok(())
 }
@@ -90,7 +91,7 @@ pub async fn handle_pre_checkout(bot: Bot, query: PreCheckoutQuery) -> Result<()
 // ─── Stars payment ────────────────────────────────────────────────────────────
 
 pub async fn handle_successful_payment_stars(
-    bot: Bot,
+    bot: MyBot,
     msg: Message,
     state: Arc<AppState>,
 ) -> Result<()> {
@@ -106,8 +107,8 @@ pub async fn handle_successful_payment_stars(
 
     let plan_id: i32 = match payment.invoice_payload.as_str() {
         "stars_month" => 1,
-        "stars_six"   => 3,
-        "stars_year"  => 4,
+        "stars_six" => 3,
+        "stars_year" => 4,
         other => {
             error!("unknown stars payload tg_id={} payload={}", tg_id, other);
             return Ok(());
@@ -126,7 +127,15 @@ pub async fn handle_successful_payment_stars(
         }
     };
 
-    match subscription_service::activate_paid(tg_id, plan.duration_days as i64, plan.traffic_bytes, Some(plan_id), &state.pool).await {
+    match subscription_service::activate_paid(
+        tg_id,
+        plan.duration_days as i64,
+        plan.traffic_bytes,
+        Some(plan_id),
+        &state.pool,
+    )
+    .await
+    {
         Ok(r) => {
             bot.send_message(
                 msg.chat.id,
@@ -148,7 +157,10 @@ pub async fn handle_successful_payment_stars(
                 notify_referrer(&bot, referrer_id, &state.pool).await;
             }
 
-            info!("✅ Stars подписка активирована tg_id={} plan={}", tg_id, plan_id);
+            info!(
+                "✅ Stars подписка активирована tg_id={} plan={}",
+                tg_id, plan_id
+            );
         }
         Err(e) => {
             error!("❌ activate_paid stars tg_id={} err={}", tg_id, e);
@@ -156,7 +168,7 @@ pub async fn handle_successful_payment_stars(
                 msg.chat.id,
                 match lang {
                     "ru" => "❌ Ошибка активации. Обратитесь в поддержку.",
-                    _    => "❌ Activation error. Please contact support.",
+                    _ => "❌ Activation error. Please contact support.",
                 },
             )
             .await?;
@@ -169,7 +181,7 @@ pub async fn handle_successful_payment_stars(
 // ─── Sub link ─────────────────────────────────────────────────────────────────
 
 pub async fn handle_get_sub_link(
-    bot: Bot,
+    bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
 ) -> Result<()> {
@@ -186,7 +198,7 @@ pub async fn handle_get_sub_link(
                 ctx.user.chat_id,
                 match lang {
                     "ru" => format!("🔗 <b>Ваша ссылка на подписку:</b>\n<code>{}</code>", url),
-                    _    => format!("🔗 <b>Your subscription link:</b>\n<code>{}</code>", url),
+                    _ => format!("🔗 <b>Your subscription link:</b>\n<code>{}</code>", url),
                 },
             )
             .parse_mode(ParseMode::Html)
@@ -196,7 +208,7 @@ pub async fn handle_get_sub_link(
             bot.answer_callback_query(query.id)
                 .text(match lang {
                     "ru" => "❌ Подписка не найдена",
-                    _    => "❌ No active subscription found",
+                    _ => "❌ No active subscription found",
                 })
                 .show_alert(true)
                 .await?;
@@ -216,7 +228,7 @@ pub async fn handle_get_sub_link(
 // ─── Test Stars ───────────────────────────────────────────────────────────────
 
 pub async fn handle_test_stars(
-    bot: Bot,
+    bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
     duration: &str,
@@ -229,8 +241,8 @@ pub async fn handle_test_stars(
     let plan_id: i32 = match duration {
         "month" => 1,
         "three" => 2,
-        "six"   => 3,
-        "year"  => 4,
+        "six" => 3,
+        "year" => 4,
         other => {
             error!("test_activate_stars unknown duration={}", other);
             return Ok(());
@@ -249,7 +261,15 @@ pub async fn handle_test_stars(
         }
     };
 
-    match subscription_service::activate_paid(ctx.user.tg_id, plan.duration_days as i64, plan.traffic_bytes, Some(plan_id), &state.pool).await {
+    match subscription_service::activate_paid(
+        ctx.user.tg_id,
+        plan.duration_days as i64,
+        plan.traffic_bytes,
+        Some(plan_id),
+        &state.pool,
+    )
+    .await
+    {
         Ok(r) => {
             bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
                 .caption(match lang {
@@ -269,7 +289,10 @@ pub async fn handle_test_stars(
                 notify_referrer(&bot, referrer_id, &state.pool).await;
             }
 
-            info!("🧪 TEST Stars активация tg_id={} plan={}", ctx.user.tg_id, plan_id);
+            info!(
+                "🧪 TEST Stars активация tg_id={} plan={}",
+                ctx.user.tg_id, plan_id
+            );
         }
         Err(e) => {
             error!("🧪 TEST activate_paid err={}", e);
