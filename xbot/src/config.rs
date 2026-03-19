@@ -44,6 +44,8 @@ pub struct Config {
     // Workers
     pub crypto_rate_interval: u64,
     pub invoices_w: u64,
+    
+    pub referal_pct: i32
 }
 
 static CONFIG: OnceLock<Config> = OnceLock::new();
@@ -105,6 +107,8 @@ impl Config {
 
             crypto_rate_interval: env_parse_or("CRYPTO_RATE_W", 1),
             invoices_w: env_parse_or("INVOICES_W", 30),
+            
+            referal_pct: 15
         }
     }
 }

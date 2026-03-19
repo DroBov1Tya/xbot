@@ -236,6 +236,8 @@ pub async fn process_pending_invoices(
             plan.duration_days as i64,
             plan.traffic_bytes,
             Some(plan_id),
+            bot_info.bot_uuid.clone(),
+            amount,
             pool,
         )
         .await

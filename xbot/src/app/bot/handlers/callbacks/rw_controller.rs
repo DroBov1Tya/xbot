@@ -158,6 +158,8 @@ pub async fn handle_successful_payment_stars(
         plan.duration_days as i64,
         plan.traffic_bytes,
         Some(plan_id),
+        bot_uuid.to_string(),
+        plan.bot_price,
         &state.pool,
     )
     .await
@@ -304,6 +306,8 @@ pub async fn handle_test_stars(
         plan.duration_days as i64,
         plan.traffic_bytes,
         Some(plan_id),
+        state.bot_info.bot_uuid.clone(),
+        plan.bot_price,
         &state.pool,
     )
     .await

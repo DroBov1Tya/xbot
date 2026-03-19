@@ -1,14 +1,14 @@
+use std::sync::Arc;
 use anyhow::{Context, Result, anyhow};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::IndexedRandom;
 use sqlx::PgPool;
-use std::sync::Arc;
 use tokio::sync::Mutex;
 use tracing::info;
 
-use super::subscription_service;
 use crate::app::database::voucher;
+use super::subscription_service;
 use crate::config;
 
 // ─── Generators ───────────────────────────────────────────────────────────────
@@ -71,26 +71,32 @@ pub async fn activate_voucher(
         .await
         .with_context(|| format!("❌ Получение дней ваучера, Код: {}", voucher_code))?;
 
-    let result = subscription_service::activate_paid(tg_id, days as i64, 0, None, pool)
-        .await
-        .with_context(|| {
-            format!(
-                "❌ Создание подписки через ваучер, tg_id: {}, Код: {}",
-                tg_id, voucher_code
-            )
-        })?;
+    let result = subscription_service::activate_free(
+        tg_id,
+        days as i64,
+        config::cfg().remnawave_traffic_limit,
+        None,
+        pool,
+    )
+    .await
+    .with_context(|| {
+        format!(
+            "❌ Создание подписки через ваучер, tg_id: {}, Код: {}",
+            tg_id, voucher_code
+        )
+    })?;
 
     voucher::mark_voucher_used(tg_id, &voucher_code, pool)
         .await
         .with_context(|| {
             format!(
-                "❌ Пометка ваучера использованным, TGID: {}, Код: {}",
+                "❌ Пометка ваучера использованным, tg_id: {}, Код: {}",
                 tg_id, voucher_code
             )
         })?;
 
     info!(
-        "✅ Ваучер активирован, TGID: {}, Код: {}, Дней: {}",
+        "✅ Ваучер активирован, tg_id={} код={} дней={}",
         tg_id, voucher_code, days
     );
 

@@ -6,6 +6,7 @@ use teloxide::{
     types::{CallbackQuery, InputFile, ParseMode},
 };
 use tracing::error;
+use rust_decimal::prelude::ToPrimitive;
 
 use crate::app::bot::handlers::buttons::menu;
 use crate::app::bot::runner::AppState;
@@ -242,7 +243,7 @@ pub async fn referrals(
             stats.ref_count,
             stats.bonus_days,
             &ref_link,
-            user_info.balance,
+            user_info.balance.to_f64().unwrap_or(0.0),
         ))
         .parse_mode(ParseMode::Html)
         .reply_markup(menu::referral_menu(lang, ctx.user.tg_id, bot_username))

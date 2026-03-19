@@ -49,6 +49,11 @@ pub struct BotSettings {
     pub support_username: Option<String>,
 }
 
+pub struct BotOwnerInfo {
+    pub owner_uuid: String,
+    pub owner_pct: i32,
+}
+
 pub async fn get_bots(pool: &PgPool) -> Result<HashMap<String, TgBot>> {
     let sql = r#"
         SELECT 
@@ -279,4 +284,25 @@ pub async fn get_token_by_uuid(bot_uuid: &str, pool: &PgPool) -> Option<String> 
     .map_err(|e| tracing::error!("❌ get_token_by_uuid uuid={} err={}", bot_uuid, e))
     .ok()
     .flatten()
+}
+
+pub async fn get_owner_info(bot_uuid: &str, pool: &PgPool) -> Option<BotOwnerInfo> {
+    sqlx::query_as::<_, (String, i32)>(
+        r#"
+        SELECT u.uuid, b.owner_pct
+        FROM tg_bots b
+        JOIN users u ON u.uuid = b.owner_uid
+        WHERE b.bot_uuid = $1
+          AND b.is_banned = false
+          AND b.owner_uid IS NOT NULL
+        LIMIT 1
+        "#,
+    )
+    .bind(bot_uuid)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| tracing::error!("❌ get_owner_info bot_uuid={} err={}", bot_uuid, e))
+    .ok()
+    .flatten()
+    .map(|(uuid, pct)| BotOwnerInfo { owner_uuid: uuid, owner_pct: pct })
 }

@@ -12,7 +12,7 @@ CREATE TABLE users (
     id              BIGSERIAL PRIMARY KEY,
     uuid       TEXT NOT NULL UNIQUE,
     tg_id           BIGINT NOT NULL UNIQUE,
-    balance         FLOAT NOT NULL DEFAULT 0.0,
+    balance         NUMERIC(10, 2) NOT NULL DEFAULT 0,
     username        TEXT,
     full_name       TEXT,
     lang            TEXT NOT NULL DEFAULT 'en',

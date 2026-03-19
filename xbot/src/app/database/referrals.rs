@@ -112,3 +112,21 @@ pub async fn get_referral_stats(tg_id: i64, pool: &PgPool) -> Result<ReferralSta
             Error::new(e)
         })
 }
+
+pub async fn get_referrer_uuid(tg_id: i64, pool: &PgPool) -> Option<String> {
+    sqlx::query_scalar::<_, String>(
+        r#"
+        SELECT u_ref.uuid
+        FROM users u
+        JOIN users u_ref ON u_ref.id = u.referrer_id
+        WHERE u.tg_id = $1
+        LIMIT 1
+        "#,
+    )
+    .bind(tg_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| tracing::error!("❌ get_referrer_uuid tg_id={} err={}", tg_id, e))
+    .ok()
+    .flatten()
+}

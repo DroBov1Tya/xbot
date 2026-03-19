@@ -2,10 +2,13 @@ use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Duration, Utc};
 use sqlx::PgPool;
 use tracing::{error, info};
+use rust_decimal::Decimal;
+use rust_decimal::prelude::FromPrimitive;
 
-use crate::app::database::{referrals, user as db};
+use crate::app::database::{referrals, user as db, bot as db_bot};
 use crate::app::gateway::remnawave::{CreateUserPayload, RemnaClient, UpdateUserPayload};
 use crate::config;
+use crate::config::cfg;
 
 pub struct ActivationResult {
     pub subscription_url: String,
@@ -93,6 +96,8 @@ pub async fn activate_paid(
     duration_days: i64,
     traffic_bytes: i64,
     plan_id: Option<i32>,
+    bot_uuid: String,
+    payment_amount: Decimal,
     pool: &PgPool,
 ) -> Result<ActivationResult> {
     let remna = remna();
@@ -172,6 +177,46 @@ pub async fn activate_paid(
         None
     };
 
+    // 1. Реферер: 15%
+    if plan_id.is_some() {
+        if let Some(ref_uuid) = referrals::get_referrer_uuid(tg_id, pool).await {
+            let ref_bonus = payment_amount
+                * Decimal::from(cfg().referal_pct)
+                / Decimal::from(100u32);
+
+            if let Err(e) = db::add_balance(&ref_uuid, ref_bonus, pool).await {
+                error!(
+                    "❌ referral balance tg_id={} ref_uuid={} err={}",
+                    tg_id, ref_uuid, e
+                );
+            } else {
+                info!(
+                    "💸 Реферальный бонус uuid={} +{}",
+                    ref_uuid, ref_bonus
+                );
+            }
+        }
+
+        // 2. Владелец бота: owner_pct из tg_bots
+        if let Some(owner) = db_bot::get_owner_info(bot_uuid.as_str(), pool).await {
+            let owner_bonus = payment_amount
+                * Decimal::from(owner.owner_pct as u32)
+                / Decimal::from(100u32);
+
+            if let Err(e) = db::add_balance(&owner.owner_uuid, owner_bonus, pool).await {
+                error!(
+                    "❌ owner balance bot_uuid={} owner_uuid={} err={}",
+                    bot_uuid, owner.owner_uuid, e
+                );
+            } else {
+                info!(
+                    "💸 Баланс владельца бота uuid={} +{} ({}%)",
+                    owner.owner_uuid, owner_bonus, owner.owner_pct
+                );
+            }
+        }
+    }
+
     Ok(ActivationResult {
         subscription_url: rw_user.subscription_url,
         rw_uuid: rw_user.uuid,
@@ -180,6 +225,92 @@ pub async fn activate_paid(
         referrer_tg_id,
     })
 }
+
+pub async fn activate_free(
+    tg_id: i64,
+    duration_days: i64,
+    traffic_bytes: i64,
+    plan_id: Option<i32>,
+    pool: &PgPool,
+) -> Result<ActivationResult> {
+    let remna = remna();
+    let rw_username = format!("tg_{}", tg_id);
+    let now = Utc::now();
+
+    let current_sub = db::get_sub_for_update(tg_id, pool).await?;
+
+    let expire_at = match current_sub {
+        Some((_, current_expire)) if current_expire > now => {
+            current_expire + Duration::days(duration_days)
+        }
+        _ => now + Duration::days(duration_days),
+    };
+
+    let rw_user = match remna
+        .create_user(CreateUserPayload {
+            username: rw_username.clone(),
+            expire_at,
+            traffic_limit_bytes: traffic_bytes,
+            hwid_device_limit: 3,
+            active_user_inbounds: None,
+            internal_squad_uuids: squads(),
+        })
+        .await
+    {
+        Ok(u) => u,
+        Err(e) if e.to_string().contains("User username already exists") => {
+            let uuid = match current_sub {
+                Some((uuid, _)) => uuid.to_string(),
+                None => remna
+                    .get_user_by_username(&rw_username)
+                    .await
+                    .context("Пользователь есть в панели, но не найден по username")?
+                    .uuid,
+            };
+
+            remna
+                .update_user(
+                    &uuid,
+                    UpdateUserPayload {
+                        uuid: uuid.clone(),
+                        expire_at,
+                        status: "ACTIVE".into(),
+                        traffic_limit_bytes: config::cfg().remnawave_traffic_limit,
+                        active_internal_squads: squads(),
+                    },
+                )
+                .await?
+        }
+        Err(e) => return Err(e),
+    };
+
+    db::upsert_subscription(
+        tg_id,
+        &rw_user.uuid,
+        &rw_user.username,
+        &rw_user.subscription_url,
+        plan_id,
+        expire_at,
+        pool,
+    )
+    .await?;
+
+    info!(
+        "✅ Подписка активирована (free), tg_id={} дней={} до={}",
+        tg_id,
+        duration_days,
+        expire_at.format("%d.%m.%Y")
+    );
+
+    Ok(ActivationResult {
+        subscription_url: rw_user.subscription_url,
+        rw_uuid: rw_user.uuid,
+        rw_username: rw_user.username,
+        expire_at,
+        referrer_tg_id: None,
+    })
+}
+
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

@@ -77,36 +77,38 @@ pub fn crypto_plans(
     six: f64,
     year: f64,
 ) -> InlineKeyboardMarkup {
-    InlineKeyboardMarkup::new(vec![
-        vec![Btn::callback(
+    let mut rows = vec![];
+
+    if one > 0.0 {
+        rows.push(vec![Btn::callback(
             format!("{} - {} {}", t(lang, "1 месяц", "1 month"), one, currency),
             format!("sub_buy:month:{}:{}", currency, one),
-        )],
-        vec![Btn::callback(
-            format!(
-                "{} - {} {}",
-                t(lang, "3 месяца", "3 months"),
-                three,
-                currency
-            ),
+        )]);
+    }
+    if three > 0.0 {
+        rows.push(vec![Btn::callback(
+            format!("{} - {} {}", t(lang, "3 месяца", "3 months"), three, currency),
             format!("sub_buy:three:{}:{}", currency, three),
-        )],
-        vec![Btn::callback(
-            format!(
-                "{} - {} {}",
-                t(lang, "6 месяцев", "6 months"),
-                six,
-                currency
-            ),
+        )]);
+    }
+    if six > 0.0 {
+        rows.push(vec![Btn::callback(
+            format!("{} - {} {}", t(lang, "6 месяцев", "6 months"), six, currency),
             format!("sub_buy:six:{}:{}", currency, six),
-        )],
-        vec![Btn::callback(
+        )]);
+    }
+    if year > 0.0 {
+        rows.push(vec![Btn::callback(
             format!("{} - {} {}", t(lang, "1 год", "1 year"), year, currency),
             format!("sub_buy:year:{}:{}", currency, year),
-        )],
-        nav(lang, "pay_with_crypto"),
-    ])
+        )]);
+    }
+
+    rows.push(nav(lang, "pay_with_crypto"));
+
+    InlineKeyboardMarkup::new(rows)
 }
+
 
 pub fn invoice(lang: &str, link: &str) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![

@@ -348,7 +348,7 @@ pub fn referral_menu(
 
 👥 Завербовано: <b>{}</b>
 🎁 Накоплено: <b>{} дн.</b>
-💸 На счете: <b>{:.2} ₽</b>
+💸 На счете: <b>${:.2}</b>
 
 💳 <i>Выдача средств из казны (через CryptoBot) доступна при накоплении от 500 руб.</i>
 
@@ -365,7 +365,7 @@ Invite friends and get bonuses for their registrations and purchases!
 
 👥 Invited: <b>{}</b>
 🎁 Earned: <b>{} days</b>
-💸 Your balance: <b>{:.2} USD</b>
+💸 Your balance: <b>${:.2} </b>
 
 💳 <i>Withdrawals are available via CryptoBot when your balance reaches 500 USD or more.</i>
 

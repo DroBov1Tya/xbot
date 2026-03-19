@@ -312,6 +312,12 @@ pub async fn select_crypto_plan(
         return Ok(());
     };
 
+    let round4 = |v: f64| (v * 10_000.0).round() / 10_000.0;
+    let (one, three, six, year) = (round4(one), round4(three), round4(six), round4(year));
+
+    let is_btc = currency.eq_ignore_ascii_case("BTC");
+    let (one, three) = if is_btc { (0.0, 0.0) } else { (one, three) };
+
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::crypto_plan(lang, currency, one, three, six, year))
         .parse_mode(ParseMode::Html)
