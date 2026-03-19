@@ -175,7 +175,7 @@ pub async fn create_bot(bot: MyBot, msg: Message, state: Arc<AppState>) -> Resul
             .await?;
         }
         Err(e) => {
-            bot.send_message(user.chat_id, format!("❌ Ошибка: {}", e))
+            bot.send_message(user.chat_id, format!("❌ Ошибка: Вероятно данный филиал уже был открыт", ))
                 .await?;
         }
     }

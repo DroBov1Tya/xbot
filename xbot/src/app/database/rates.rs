@@ -64,3 +64,31 @@ pub async fn get_all_rates(pool: &PgPool) -> Result<HashMap<String, f64>> {
             e.into()
         })
 }
+
+pub async fn upsert_stars_rate(rate: f64, pool: &PgPool) {
+    let result = sqlx::query(
+        r#"
+        INSERT INTO crypto_rates (ticker, usd_price, updated_at)
+        VALUES ('XTR', $1, NOW())
+        ON CONFLICT (ticker) DO UPDATE
+            SET usd_price = EXCLUDED.usd_price,
+                updated_at = NOW()
+        "#,
+    )
+    .bind(rate)
+    .execute(pool)
+    .await;
+
+    if let Err(e) = result {
+        tracing::error!("❌ upsert_stars_rate err={}", e);
+    }
+}
+
+pub async fn get_xtr_rate(pool: &PgPool) -> Option<f64> {
+    sqlx::query_scalar::<_, f64>("SELECT usd_price FROM crypto_rates WHERE ticker = 'XTR' LIMIT 1")
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| tracing::error!("❌ get_xtr_rate err={}", e))
+        .ok()
+        .flatten()
+}

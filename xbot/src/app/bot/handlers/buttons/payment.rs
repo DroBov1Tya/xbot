@@ -29,33 +29,29 @@ pub fn stars_plans(lang: &str) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![Btn::callback(
             format!(
-                "{} - {} ⭐",
-                t(lang, "1 месяц", "1 month"),
-                config::cfg().stars_month
+                "{} ⭐",
+                t(lang, "1 месяц", "1 month")
             ),
             "stars_buy:month",
         )],
         vec![Btn::callback(
             format!(
-                "{} - {} ⭐",
-                t(lang, "3 месяца", "3 months"),
-                config::cfg().stars_three
+                "{} ⭐",
+                t(lang, "3 месяца", "3 months")
             ),
             "stars_buy:three",
         )],
         vec![Btn::callback(
             format!(
-                "{} - {} ⭐",
-                t(lang, "6 месяцев", "6 months"),
-                config::cfg().stars_six
+                "{} ⭐",
+                t(lang, "6 месяцев", "6 months")
             ),
             "stars_buy:six",
         )],
         vec![Btn::callback(
             format!(
-                "{} - {} ⭐",
+                "{} ⭐",
                 t(lang, "1 год", "1 year"),
-                config::cfg().stars_year
             ),
             "stars_buy:year",
         )],

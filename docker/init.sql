@@ -68,10 +68,11 @@ CREATE TABLE subscriptions (
 CREATE TABLE invoices (
     id                  BIGSERIAL PRIMARY KEY,
     user_id             BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    bot_uuid TEXT NOT NULL REFERENCES tg_bots(bot_uuid) ON DELETE CASCADE,
     plan_id             INT REFERENCES plans(id) ON DELETE SET NULL,
     provider            TEXT NOT NULL,
     provider_invoice_id TEXT NOT NULL,
-    amount              FLOAT NOT NULL,
+    amount              NUMERIC(10, 2) NOT NULL,
     currency            TEXT NOT NULL DEFAULT 'RUB',
     status              TEXT NOT NULL DEFAULT 'pending',
     expires_at          TIMESTAMPTZ,

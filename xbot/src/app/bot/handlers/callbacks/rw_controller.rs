@@ -6,14 +6,15 @@ use teloxide::{
     types::{Message, ParseMode, PreCheckoutQuery},
 };
 use tracing::{error, info};
+use rust_decimal::Decimal;
 
-use crate::app::bot::{runner::AppState, utils::register::resolve_message};
 use crate::app::bot::runner::MyBot;
 use crate::app::bot::utils::register::resolve_callback;
+use crate::app::bot::{runner::AppState, utils::register::resolve_message};
 use crate::app::database::plans;
 use crate::app::database::user as db;
-use crate::app::services::subscription_service::{self, activate_trial};
 use crate::app::services::payments_service;
+use crate::app::services::subscription_service::{self, activate_trial};
 use crate::config;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -112,7 +113,6 @@ pub async fn handle_successful_payment_stars(
     let payload = &payment.invoice_payload;
     let parts: Vec<&str> = payload.split(':').collect();
 
-    // ожидаем: ["stars", bot_uuid, plan_id, payment_key]
     if parts.len() != 4 || parts[0] != "stars" {
         error!(
             "unknown stars payload tg_id={} payload={}",
@@ -137,10 +137,7 @@ pub async fn handle_successful_payment_stars(
     let bot_plans = match plans::get_plans_with_bot_prices(bot_uuid, &state.pool).await {
         Ok(plans) => plans,
         Err(e) => {
-            error!(
-                "get_plans_with_bot_prices bot_uuid={} err={}",
-                bot_uuid, e
-            );
+            error!("get_plans_with_bot_prices bot_uuid={} err={}", bot_uuid, e);
             return Ok(());
         }
     };
@@ -166,10 +163,16 @@ pub async fn handle_successful_payment_stars(
     .await
     {
         Ok(r) => {
-            let amount = payment.total_amount as f64;
-            if let Err(e) =
-                payments_service::save_stars_payment(&state.pool, ctx.tg_id, bot_uuid.to_string(), amount, payment_key)
-                    .await
+            let amount = Decimal::from(payment.total_amount);
+            if let Err(e) = payments_service::save_transaction_info(
+                &state.pool,
+                ctx.tg_id,
+                bot_uuid.to_string(),
+                amount,
+                "TelegramStars",
+                payment_key,
+            )
+            .await
             {
                 error!(
                     "❌ save_stars_payment tg_id={} key={} err={}",

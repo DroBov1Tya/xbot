@@ -1,16 +1,15 @@
 use anyhow::{Context, Result};
 use rust_decimal::prelude::ToPrimitive;
 use sqlx::PgPool;
-use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup};
+use rust_decimal::Decimal;
 use tokio::sync::mpsc::Sender;
 use tracing::{error, info};
 
-use super::subscription_service;
+use super::{subscription_service, payments_service};
 use crate::app::database::bot::TgBot;
 use crate::app::database::{invoices, plans, rates};
 use crate::app::gateway::cryptobot;
 use crate::app::utils::notify::PaymentNotification;
-use crate::config;
 
 #[derive(Debug, Clone)]
 pub struct InvoiceInfo {
@@ -85,6 +84,7 @@ pub async fn get_subscription_prices(
 
 pub async fn create_cryptobot_invoice(
     tgid: i64,
+    bot_uuid: String,
     asset: String,
     amount: String,
     description: String,
@@ -95,7 +95,7 @@ pub async fn create_cryptobot_invoice(
         .await
         .with_context(|| format!("create_invoice asset={} tgid={}", asset, tgid))?;
 
-    if let Err(e) = invoices::create(tgid, plan_id, &invoice, pool).await {
+    if let Err(e) = invoices::create(tgid, bot_uuid, plan_id, &invoice, pool).await {
         error!(
             "❌ Сохранение инвойса, ID: {}, TGID: {}, Ошибка: {:#}",
             invoice.invoice_id, tgid, e
@@ -119,6 +119,8 @@ pub async fn process_pending_invoices(
     pool: &PgPool,
     bot_info: TgBot,
 ) {
+    use rust_decimal::Decimal;
+
     let pending = match invoices::get_pending(pool).await {
         Ok(list) => list,
         Err(e) => {
@@ -159,8 +161,16 @@ pub async fn process_pending_invoices(
             _ => continue,
         };
 
-        if let Err(e) = invoices::set_status(invoice_id, new_status, pool).await {
-            error!("❌ set_status id={} err={}", invoice_id, e);
+        let updated = match invoices::set_status_if_pending(invoice_id, new_status, pool).await {
+            Ok(updated) => updated,
+            Err(e) => {
+                error!("❌ set_status id={} err={}", invoice_id, e);
+                continue;
+            }
+        };
+
+        if !updated {
+            info!("ℹ️ Invoice {} already processed, skipping", invoice_id);
             continue;
         }
 
@@ -188,7 +198,6 @@ pub async fn process_pending_invoices(
             }
         };
 
-        // 2. Находим нужный план по plan_id среди планов бота
         let plan = match bot_plans.iter().find(|p| p.id == plan_id) {
             Some(p) => p,
             None => {
@@ -200,7 +209,28 @@ pub async fn process_pending_invoices(
             }
         };
 
-        // 3. Активируем подписку, используя duration_days и traffic_bytes из базового плана
+        let amount = details.amount.unwrap_or(Decimal::ZERO);
+        let currency = details
+            .currency
+            .clone()
+            .unwrap_or_else(|| "Unknown currency".to_string());
+
+        if let Err(e) = payments_service::save_transaction_info(
+            pool,
+            details.tg_id,
+            bot_info.bot_uuid.clone(),
+            amount,
+            "cryptobot_payment",
+            &format!("Cryptobot {} {}", currency, invoice_id),
+        )
+        .await
+        {
+            error!(
+                "❌ Save cryptobot transaction tg_id={} err={}",
+                details.tg_id, e
+            );
+        }
+
         match subscription_service::activate_paid(
             details.tg_id,
             plan.duration_days as i64,
@@ -218,9 +248,11 @@ pub async fn process_pending_invoices(
                     r.expire_at.format("%d.%m.%Y")
                 );
 
+                // 7. Шлём уведомление (один раз — мы уже защитились статусом)
                 let _ = notify_tx
                     .send(PaymentNotification {
                         tg_id: details.tg_id,
+                        bot_uuid: bot_info.bot_uuid.clone(),
                         plan_name: plan_id,
                         expire_at: r.expire_at.format("%d.%m.%Y").to_string(),
                         subscription_url: r.subscription_url.clone(),
@@ -236,16 +268,18 @@ pub async fn process_pending_invoices(
     }
 }
 
-pub async fn save_stars_payment(
+
+pub async fn save_transaction_info(
     pool: &PgPool,
-    user_id: i64,
+    tg_id: i64,
     bot_uuid: String,
-    amount: f64,
-    payment_key: &str,
+    amount: Decimal,
+    tx_type: &str,
+    description: &str,
 ) -> Result<()> {
-    invoices::log_stars_payment(pool, user_id, bot_uuid, amount, payment_key).await
+    invoices::save_transaction_info(pool, tg_id, bot_uuid, amount, tx_type, description).await
 }
 
-pub async fn is_stars_payment_done(pool: &PgPool, payment_key: &str) -> Result<bool> {
-    invoices::has_stars_payment(pool, payment_key).await
+pub async fn is_stars_payment_done(pool: &PgPool, description: &str) -> Result<bool> {
+    invoices::has_stars_payment(pool, description).await
 }

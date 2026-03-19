@@ -13,9 +13,10 @@ use crate::app::bot::handlers::buttons::payment;
 use crate::app::bot::runner::AppState;
 use crate::app::bot::runner::MyBot;
 use crate::app::bot::utils::{register::resolve_callback, text};
-use crate::app::database::plans;
+use crate::app::database::{plans, rates, user};
 use crate::app::services::payments_service;
 use crate::config;
+use super::menu::delete;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -134,14 +135,18 @@ pub async fn create_stars_invoice(
         .find(|p| p.id == plan_id)
         .ok_or_else(|| anyhow::anyhow!("plan id={} not found", plan_id))?;
 
-    let price_stars = plan
-        .bot_price
-        .to_f64()
-        .unwrap_or(0.0)
-        .round() as i64;
+    let price_usd = plan.bot_price.to_f64().unwrap_or(0.0);
+
+    let price_stars: i64 = match rates::get_xtr_rate(&state.pool).await {
+        Some(rate) if rate > 0.0 => (price_usd / rate).ceil() as i64,
+        _ => {
+            tracing::warn!("XTR rate not found in DB, using fallback 0.013");
+            (price_usd / 0.013).ceil() as i64
+        }
+    };
 
     if price_stars <= 0 {
-        bot.answer_callback_query(query.id.clone())
+        bot.answer_callback_query(query.id)
             .text("❌ Некорректная цена. Обратитесь в поддержку.")
             .show_alert(true)
             .await?;
@@ -162,7 +167,6 @@ pub async fn create_stars_invoice(
     };
 
     let payment_key = ctx.user.tg_id.to_string();
-    
     let payload = format!(
         "stars:{}:{}:{}",
         state.bot_info.bot_uuid, plan_id, payment_key
@@ -185,17 +189,19 @@ pub async fn create_stars_invoice(
     bot.answer_callback_query(query.id.clone()).await?;
 
     let text_msg = match lang {
-        "ru" => "💳 <b>Оплата звездами</b>\n\nНажмите кнопку ниже, чтобы перейти к безопасной оплате через Telegram Stars.",
-        _ => "💳 <b>Pay with Stars</b>\n\nClick the button below to proceed with secure Telegram Stars payment.",
-    };
-
-    let btn_text = match lang {
-        "ru" => format!("Оплатить ⭐️ {}", price_stars),
-        _ => format!("Pay ⭐️ {}", price_stars),
+        "ru" => {
+            "💳 <b>Оплата звездами</b>\n\nНажмите кнопку ниже, чтобы перейти к безопасной оплате через Telegram Stars."
+        }
+        _ => {
+            "💳 <b>Pay with Stars</b>\n\nClick the button below to proceed with secure Telegram Stars payment."
+        }
     };
 
     let keyboard = InlineKeyboardMarkup::new(vec![vec![InlineKeyboardButton::url(
-        btn_text,
+        match lang {
+            "ru" => format!("Оплатить ⭐️ {}", price_stars),
+            _ => format!("Pay ⭐️ {}", price_stars),
+        },
         invoice_link.parse()?,
     )]]);
 
@@ -205,21 +211,40 @@ pub async fn create_stars_invoice(
         .reply_markup(keyboard)
         .await?;
 
-
     let key = payment_key.clone();
+    let tg_id = ctx.user.tg_id;
     let pool = state.pool.clone();
     let bot_clone = bot.clone();
     let chat_id = ctx.user.chat_id;
     let lang_owned = lang.to_string();
 
     tokio::spawn(async move {
-        use tokio::time::{sleep, Duration};
+        use tokio::time::{Duration, sleep};
+
         for _ in 0..(3600 / 10) {
             match payments_service::is_stars_payment_done(&pool, &key).await {
                 Ok(true) => {
+                    let sub_url = match user::get_subscription_sub_url(tg_id, &pool).await {
+                        Ok(Some(url)) => url,
+                        Ok(None) => {
+                            error!("sub_url not found after stars payment tg_id={}", tg_id);
+                            break;
+                        }
+                        Err(e) => {
+                            error!("get_subscription_sub_url tg_id={} err={}", tg_id, e);
+                            break;
+                        }
+                    };
+
                     let text = match lang_owned.as_str() {
-                        "ru" => "✅ Оплата получена, подписка скоро будет активирована.",
-                        _ => "✅ Payment received, your subscription will be activated soon.",
+                        "ru" => format!(
+                            "✅ <b>Оплата получена, подписка активирована!</b>\n\n🔗 Ваша ссылка:\n<code>{}</code>",
+                            sub_url
+                        ),
+                        _ => format!(
+                            "✅ <b>Payment received, subscription activated!</b>\n\n🔗 Your link:\n<code>{}</code>",
+                            sub_url
+                        ),
                     };
 
                     if let Err(e) = bot_clone
@@ -227,14 +252,15 @@ pub async fn create_stars_invoice(
                         .parse_mode(ParseMode::Html)
                         .await
                     {
-                        error!("notify user after stars payment key={} err={}", key, e);
+                        error!(
+                            "notify user after stars payment tg_id={} key={} err={}",
+                            tg_id, key, e
+                        );
                     }
 
                     break;
                 }
-                Ok(false) => {
-                    sleep(Duration::from_secs(10)).await;
-                }
+                Ok(false) => sleep(Duration::from_secs(10)).await,
                 Err(e) => {
                     error!("check stars payment key={} err={}", key, e);
                     sleep(Duration::from_secs(10)).await;
@@ -313,6 +339,7 @@ pub async fn create_crypto_invoice(
 
     let invoice = match payments_service::create_cryptobot_invoice(
         ctx.user.tg_id,
+        state.bot_info.bot_uuid.clone(),
         currency.to_string(),
         amount.to_string(),
         duration_label(duration, lang).to_string(),

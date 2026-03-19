@@ -262,3 +262,21 @@ pub async fn select_multiple_bot(pool: &PgPool, bot_uuid: &str) -> Result<bool> 
 
     Ok(value)
 }
+
+pub async fn get_token_by_uuid(bot_uuid: &str, pool: &PgPool) -> Option<String> {
+    let sql = r#"
+        SELECT bot_token 
+        FROM tg_bots 
+        WHERE bot_uuid = $1 
+        AND is_banned = false 
+        LIMIT 1
+        "#;
+    
+    sqlx::query_scalar::<_, String>(sql)
+    .bind(bot_uuid)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| tracing::error!("❌ get_token_by_uuid uuid={} err={}", bot_uuid, e))
+    .ok()
+    .flatten()
+}
