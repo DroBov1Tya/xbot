@@ -374,8 +374,8 @@ pub async fn edit_bot_tariffs(
                 .caption(text::edit_plan_price_text(
                     lang,
                     &plan.plan_name,
-                    plan.base_price,
-                    plan.current_price,
+                    plan.base_price.to_f64().unwrap_or(0.0), 
+                    plan.current_price.to_f64().unwrap_or(0.0),
                 ))
                 .parse_mode(ParseMode::Html)
                 .reply_markup(menu::edit_price_keyboard(lang, plan_id))
@@ -413,8 +413,8 @@ pub async fn adjust_bot_price(
                 .caption(text::edit_plan_price_text(
                     lang,
                     &adj_result.plan_name,
-                    adj_result.base_price,
-                    adj_result.new_price,
+                    adj_result.base_price.to_f64().unwrap_or(0.0),
+                    adj_result.new_price.to_f64().unwrap_or(0.0),
                 ))
                 .parse_mode(ParseMode::Html)
                 .reply_markup(menu::edit_price_keyboard(lang, plan_id))

@@ -52,7 +52,6 @@ pub async fn create_referral(referrer_tg_id: i64, referee_tg_id: i64, pool: &PgP
 }
 
 pub async fn activate_referral(referee_tg_id: i64, pool: &PgPool) -> Result<Option<i64>> {
-    // Активируем связку и возвращаем tg_id реферера для уведомления
     let sql = r#"
         UPDATE referrals r
         SET activated = true

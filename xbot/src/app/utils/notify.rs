@@ -5,6 +5,9 @@ use teloxide::prelude::*;
 use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup, ParseMode};
 use tokio::sync::mpsc::{self, Receiver, Sender};
 use tracing::error;
+use teloxide::types::InputFile;
+use teloxide::RequestError;
+use tokio::time::{sleep, Duration};
 
 use crate::app::database::{bot as db_bot, user};
 
@@ -23,7 +26,7 @@ pub fn create_channel() -> (Sender<PaymentNotification>, Receiver<PaymentNotific
 }
 
 pub fn spawn_notification_worker(
-    _bot: Bot, // больше не используется напрямую
+    _bot: Bot,
     pool: Arc<PgPool>,
     mut rx: Receiver<PaymentNotification>,
 ) {
@@ -51,6 +54,13 @@ async fn handle_payment_notification(pool: &PgPool, event: PaymentNotification) 
     let lang = user::get_user_language(event.tg_id, pool)
         .await
         .unwrap_or_else(|_| "ru".to_string());
+    
+    let image_filename = match event.plan_name {
+        1 | 2 | 3 | 4 => format!("{}.jpg", event.plan_name),
+        _ => "1.jpg".to_string(),
+    };
+    
+    let photo_path = format!("./images/{}", image_filename);
 
     let (text, btn) = if lang == "ru" {
         (
@@ -81,22 +91,43 @@ async fn handle_payment_notification(pool: &PgPool, event: PaymentNotification) 
         match event.subscription_url.parse() {
             Ok(url) => url,
             Err(e) => {
-                error!(
-                    "❌ invalid subscription_url tg_id={} err={}",
-                    event.tg_id, e
-                );
+                error!("❌ invalid subscription_url tg_id={} err={}", event.tg_id, e);
                 return;
             }
         },
     )]]);
 
-    if let Err(e) = bot
-        .send_message(ChatId(event.tg_id), &text)
-        .parse_mode(ParseMode::Html)
-        .reply_markup(keyboard)
-        .await
-    {
-        error!("❌ Уведомление tg_id={} bot_uuid={} err={}", event.tg_id, event.bot_uuid, e);
+    let mut attempts = 0;
+    loop {
+        let photo = InputFile::file(photo_path.clone());
+
+        match bot
+            .send_photo(ChatId(event.tg_id), photo)
+            .caption(&text)
+            .parse_mode(ParseMode::Html)
+            .reply_markup(keyboard.clone()) 
+            .await
+        {
+            Ok(_) => {
+                break;
+            }
+            Err(e) => {
+                attempts += 1;
+                error!("❌ Ошибка отправки фото tg_id={} (попытка {}): {}", event.tg_id, attempts, e);
+
+                if let RequestError::Api(api_err) = &e {
+                    error!("🛑 API Telegram вернул ошибку: {:?}. Прерываем повторы.", api_err);
+                    break;
+                }
+
+                if attempts >= 15 {
+                    error!("🛑 Достигнут лимит попыток отправки для tg_id={}", event.tg_id);
+                    break;
+                }
+
+                sleep(Duration::from_secs(5)).await;
+            }
+        }
     }
 
     if let Some(referrer_id) = event.referrer_tg_id {
@@ -110,11 +141,23 @@ async fn handle_payment_notification(pool: &PgPool, event: PaymentNotification) 
             "🎉 Someone subscribed using your referral link!\nBonus days have been added."
         };
 
-        if let Err(e) = bot
-            .send_message(ChatId(referrer_id), ref_text)
-            .await
-        {
-            error!("❌ Уведомление рефереру tg_id={} err={}", referrer_id, e);
+        let mut ref_attempts = 0;
+        loop {
+            match bot.send_message(ChatId(referrer_id), ref_text).await {
+                Ok(_) => break,
+                Err(e) => {
+                    ref_attempts += 1;
+                    error!("❌ Ошибка рефереру tg_id={} (попытка {}): {}", referrer_id, ref_attempts, e);
+
+                    if let RequestError::Api(_) = &e {
+                        break;
+                    }
+                    if ref_attempts >= 15 {
+                        break;
+                    }
+                    sleep(Duration::from_secs(5)).await;
+                }
+            }
         }
     }
 }

@@ -30,16 +30,16 @@ impl TgBot {
 
 #[derive(Debug, sqlx::FromRow)]
 pub struct PriceAdjustmentResult {
-    pub new_price: f64,
-    pub base_price: f64,
+    pub new_price: Decimal,
+    pub base_price: Decimal,
     pub plan_name: String,
 }
 
 #[derive(Debug, sqlx::FromRow)]
 pub struct PlanInfo {
     pub plan_name: String,
-    pub base_price: f64,
-    pub current_price: f64,
+    pub base_price: Decimal,
+    pub current_price: Decimal,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -172,6 +172,7 @@ pub async fn adjust_bot_plan_price(
 ) -> Result<PriceAdjustmentResult> {
     let fixed_number = Decimal::from_f64(delta)
         .ok_or_else(|| anyhow::anyhow!("invalid delta f64 value: {}", delta))?;
+        
     let sql = r#"
                 UPDATE bot_plan_prices bpp
                 SET price = GREATEST(bpp.price + $1, p.price)
@@ -186,7 +187,7 @@ pub async fn adjust_bot_plan_price(
             "#;
 
     let result = sqlx::query_as::<_, PriceAdjustmentResult>(sql)
-        .bind(delta)
+        .bind(fixed_number)
         .bind(bot_unique_id)
         .bind(plan_id)
         .fetch_one(pool)

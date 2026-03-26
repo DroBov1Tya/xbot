@@ -250,7 +250,6 @@ pub async fn process_pending_invoices(
                     r.expire_at.format("%d.%m.%Y")
                 );
 
-                // 7. Шлём уведомление (один раз — мы уже защитились статусом)
                 let _ = notify_tx
                     .send(PaymentNotification {
                         tg_id: details.tg_id,

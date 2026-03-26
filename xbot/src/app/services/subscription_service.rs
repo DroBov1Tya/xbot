@@ -177,7 +177,6 @@ pub async fn activate_paid(
         None
     };
 
-    // 1. Реферер: 15%
     if plan_id.is_some() {
         if let Some(ref_uuid) = referrals::get_referrer_uuid(tg_id, pool).await {
             let ref_bonus = payment_amount
@@ -197,7 +196,6 @@ pub async fn activate_paid(
             }
         }
 
-        // 2. Владелец бота: owner_pct из tg_bots
         if let Some(owner) = db_bot::get_owner_info(bot_uuid.as_str(), pool).await {
             let owner_bonus = payment_amount
                 * Decimal::from(owner.owner_pct as u32)

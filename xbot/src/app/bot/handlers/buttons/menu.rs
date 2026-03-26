@@ -67,13 +67,13 @@ pub fn main_menu(lang: &str, trial_used: bool, is_owner: bool) -> InlineKeyboard
 pub fn account_menu(lang: &str, allow_multibot: bool) -> InlineKeyboardMarkup {
     let mut rows: Vec<Vec<Btn>> = vec![
         vec![cb!(
-            t(lang, "🔗 Ссылка на VPN-кабель", "🔗 Connection Link"),
+            t(lang, "🔌 Прокинуть линию", "🔗 Connection Link"),
             "get_sub_link"
         )],
         vec![cb!(
             t(
                 lang,
-                "💳 Внести новую пошлину (Продлить)",
+                "🧾 Продлить действие талона",
                 "💳 Renew Subscription"
             ),
             "payment_methods"
