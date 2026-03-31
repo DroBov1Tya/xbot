@@ -1,9 +1,9 @@
 use anyhow::{Context, Error, Result};
 use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
 use sqlx::Row;
 use sqlx::postgres::PgPool;
 use tracing::{error, info, warn};
-use rust_decimal::Decimal;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -504,18 +504,16 @@ pub async fn get_subscription_sub_url(tg_id: i64, pool: &PgPool) -> Result<Optio
 }
 
 pub async fn add_balance(user_uuid: &str, amount: Decimal, pool: &PgPool) -> Result<()> {
-    sqlx::query(
-        r#"UPDATE users SET balance = balance + $1 WHERE uuid = $2"#,
-    )
-    .bind(amount)
-    .bind(user_uuid)
-    .execute(pool)
-    .await
-    .map(|_| {
-        info!("✅ Баланс начислен uuid={} amount={}", user_uuid, amount);
-    })
-    .map_err(|e| {
-        error!("❌ add_balance uuid={} err={}", user_uuid, e);
-        Error::new(e)
-    })
+    sqlx::query(r#"UPDATE users SET balance = balance + $1 WHERE uuid = $2"#)
+        .bind(amount)
+        .bind(user_uuid)
+        .execute(pool)
+        .await
+        .map(|_| {
+            info!("✅ Баланс начислен uuid={} amount={}", user_uuid, amount);
+        })
+        .map_err(|e| {
+            error!("❌ add_balance uuid={} err={}", user_uuid, e);
+            Error::new(e)
+        })
 }

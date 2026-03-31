@@ -1,48 +1,33 @@
-use anyhow::{Context, Error, Result};
-use database::postgtes::init_new;
+use anyhow::{Error, Result};
 use sqlx::postgres::PgPool;
 use std::sync::Arc;
-use tokio::sync::broadcast;
 use tracing::info;
 
 pub mod bot;
 pub mod database;
 pub mod gateway;
 pub mod services;
-mod utils;
+pub mod utils;
 pub mod webapp;
 pub mod workers;
 
-use super::{config, logger};
-
-use utils::notify;
-use workers::crypto_rates;
-
-pub enum ShutdownMessage {
-    Countdown { seconds_left: u32 },
-    Complete,
-}
+use crate::{config, logger};
+use database::postgtes::init_new;
+use workers::{bot_manager, crypto_rates};
 
 pub struct Application {
-    shutdown_tx: broadcast::Sender<()>,
     pg_conn: Arc<PgPool>,
 }
 
 impl Application {
-    pub async fn build() -> Result<Self, Error> {
+    pub async fn build() -> Result<Self> {
         dotenv::dotenv().ok();
-        logger::init();
         config::init();
 
         tracing::info!("🔧 Building application...");
         let pg_conn = Arc::new(init_new().await.unwrap());
 
-        let (shutdown_tx, _) = broadcast::channel(1);
-
-        Ok(Self {
-            shutdown_tx,
-            pg_conn,
-        })
+        Ok(Self { pg_conn })
     }
 
     pub async fn run(self) -> Result<(), Error> {

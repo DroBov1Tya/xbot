@@ -44,8 +44,16 @@ pub struct Config {
     // Workers
     pub crypto_rate_interval: u64,
     pub invoices_w: u64,
-    
-    pub referal_pct: i32
+
+    pub referal_pct: i32,
+
+    // BOT TTL
+    pub users_to_bot: u64,
+
+    pub messages_per_sec_chat: u32,
+    pub messages_per_sec_overall: u32,
+    pub messages_per_min_chat: u32,
+    pub messages_per_min_channel_or_supergroup: u32,
 }
 
 static CONFIG: OnceLock<Config> = OnceLock::new();
@@ -107,8 +115,14 @@ impl Config {
 
             crypto_rate_interval: env_parse_or("CRYPTO_RATE_W", 1),
             invoices_w: env_parse_or("INVOICES_W", 30),
-            
-            referal_pct: 15
+
+            referal_pct: 15,
+
+            users_to_bot: 300, //ms
+            messages_per_sec_chat: 3,
+            messages_per_sec_overall: 3,
+            messages_per_min_chat: 40,
+            messages_per_min_channel_or_supergroup: 40,
         }
     }
 }

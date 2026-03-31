@@ -1,11 +1,11 @@
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Duration, Utc};
-use sqlx::PgPool;
-use tracing::{error, info};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::FromPrimitive;
+use sqlx::PgPool;
+use tracing::{error, info};
 
-use crate::app::database::{referrals, user as db, bot as db_bot};
+use crate::app::database::{bot as db_bot, referrals, user as db};
 use crate::app::gateway::remnawave::{CreateUserPayload, RemnaClient, UpdateUserPayload};
 use crate::config;
 use crate::config::cfg;
@@ -147,6 +147,7 @@ pub async fn activate_paid(
                         traffic_limit_bytes: config::cfg().remnawave_traffic_limit,
                         active_internal_squads: squads(),
                     },
+                    true,
                 )
                 .await?
         }
@@ -179,9 +180,8 @@ pub async fn activate_paid(
 
     if plan_id.is_some() {
         if let Some(ref_uuid) = referrals::get_referrer_uuid(tg_id, pool).await {
-            let ref_bonus = payment_amount
-                * Decimal::from(cfg().referal_pct)
-                / Decimal::from(100u32);
+            let ref_bonus =
+                payment_amount * Decimal::from(cfg().referal_pct) / Decimal::from(100u32);
 
             if let Err(e) = db::add_balance(&ref_uuid, ref_bonus, pool).await {
                 error!(
@@ -189,17 +189,13 @@ pub async fn activate_paid(
                     tg_id, ref_uuid, e
                 );
             } else {
-                info!(
-                    "💸 Реферальный бонус uuid={} +{}",
-                    ref_uuid, ref_bonus
-                );
+                info!("💸 Реферальный бонус uuid={} +{}", ref_uuid, ref_bonus);
             }
         }
 
         if let Some(owner) = db_bot::get_owner_info(bot_uuid.as_str(), pool).await {
-            let owner_bonus = payment_amount
-                * Decimal::from(owner.owner_pct as u32)
-                / Decimal::from(100u32);
+            let owner_bonus =
+                payment_amount * Decimal::from(owner.owner_pct as u32) / Decimal::from(100u32);
 
             if let Err(e) = db::add_balance(&owner.owner_uuid, owner_bonus, pool).await {
                 error!(
@@ -259,11 +255,13 @@ pub async fn activate_free(
         Err(e) if e.to_string().contains("User username already exists") => {
             let uuid = match current_sub {
                 Some((uuid, _)) => uuid.to_string(),
-                None => remna
-                    .get_user_by_username(&rw_username)
-                    .await
-                    .context("Пользователь есть в панели, но не найден по username")?
-                    .uuid,
+                None => {
+                    remna
+                        .get_user_by_username(&rw_username)
+                        .await
+                        .context("Пользователь есть в панели, но не найден по username")?
+                        .uuid
+                }
             };
 
             remna
@@ -276,6 +274,7 @@ pub async fn activate_free(
                         traffic_limit_bytes: config::cfg().remnawave_traffic_limit,
                         active_internal_squads: squads(),
                     },
+                    true,
                 )
                 .await?
         }
@@ -308,7 +307,6 @@ pub async fn activate_free(
         referrer_tg_id: None,
     })
 }
-
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -357,6 +355,7 @@ async fn apply_referral_bonus(tg_id: i64, pool: &PgPool) -> Option<i64> {
                     traffic_limit_bytes: config::cfg().remnawave_traffic_limit,
                     active_internal_squads: squads(),
                 },
+                true,
             )
             .await
             .map_err(|e| {

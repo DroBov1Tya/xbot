@@ -2,21 +2,20 @@ use std::sync::Arc;
 
 use anyhow::{Error, Result};
 use rust_decimal::prelude::ToPrimitive;
-use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup};
+use teloxide::types::InputFile;
 use teloxide::{
     prelude::*,
     types::{CallbackQuery, LabeledPrice, ParseMode},
 };
 use tracing::error;
 
-use crate::app::bot::handlers::buttons::payment;
+use crate::app::bot::handlers::buttons;
 use crate::app::bot::runner::AppState;
 use crate::app::bot::runner::MyBot;
 use crate::app::bot::utils::{register::resolve_callback, text};
 use crate::app::database::{plans, rates, user};
 use crate::app::services::payments_service;
 use crate::config;
-use super::menu::delete;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -82,7 +81,7 @@ pub async fn select_method(
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::payment_methods(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(payment::payment_methods(lang))
+        .reply_markup(buttons::payment::payment_methods(lang))
         .await?;
 
     bot.answer_callback_query(query.id).await?;
@@ -104,7 +103,7 @@ pub async fn select_stars(
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::stars_plans(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(payment::stars_plans(lang))
+        .reply_markup(buttons::payment::stars_plans(lang))
         .await?;
 
     bot.answer_callback_query(query.id).await?;
@@ -188,27 +187,14 @@ pub async fn create_stars_invoice(
 
     bot.answer_callback_query(query.id.clone()).await?;
 
-    let text_msg = match lang {
-        "ru" => {
-            "💳 <b>Оплата звездами</b>\n\nНажмите кнопку ниже, чтобы перейти к безопасной оплате через Telegram Stars."
-        }
-        _ => {
-            "💳 <b>Pay with Stars</b>\n\nClick the button below to proceed with secure Telegram Stars payment."
-        }
-    };
-
-    let keyboard = InlineKeyboardMarkup::new(vec![vec![InlineKeyboardButton::url(
-        match lang {
-            "ru" => format!("Оплатить ⭐️ {}", price_stars),
-            _ => format!("Pay ⭐️ {}", price_stars),
-        },
-        invoice_link.parse()?,
-    )]]);
-
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
-        .caption(text_msg)
+        .caption(text::stars_invoice(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(keyboard)
+        .reply_markup(buttons::payment::invoice_stars(
+            lang,
+            invoice_link,
+            price_stars,
+        ))
         .await?;
 
     let key = payment_key.clone();
@@ -236,19 +222,18 @@ pub async fn create_stars_invoice(
                         }
                     };
 
-                    let text = match lang_owned.as_str() {
-                        "ru" => format!(
-                            "✅ <b>Оплата получена, подписка активирована!</b>\n\n🔗 Ваша ссылка:\n<code>{}</code>",
-                            sub_url
-                        ),
-                        _ => format!(
-                            "✅ <b>Payment received, subscription activated!</b>\n\n🔗 Your link:\n<code>{}</code>",
-                            sub_url
-                        ),
+                    let image_filename = match plan_id {
+                        1 | 2 | 3 | 4 => format!("{}.jpg", plan_id),
+                        _ => "1.jpg".to_string(),
                     };
 
+                    let photo_path = format!("./images/{}", image_filename);
+                    let photo = InputFile::file(photo_path.clone());
+
                     if let Err(e) = bot_clone
-                        .send_message(chat_id, text)
+                        .send_photo(chat_id, photo)
+                        .reply_markup(buttons::payment::stars_done(lang_owned.as_str(), sub_url.as_str()))
+                        .caption(text::stars_done(lang_owned.as_str(), sub_url))
                         .parse_mode(ParseMode::Html)
                         .await
                     {
@@ -287,7 +272,7 @@ pub async fn select_crypto(
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::crypto_currencies(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(payment::crypto_currencies(lang))
+        .reply_markup(buttons::payment::crypto_currencies(lang))
         .await?;
 
     bot.answer_callback_query(query.id).await?;
@@ -321,7 +306,9 @@ pub async fn select_crypto_plan(
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::crypto_plan(lang, currency, one, three, six, year))
         .parse_mode(ParseMode::Html)
-        .reply_markup(payment::crypto_plans(lang, currency, one, three, six, year))
+        .reply_markup(buttons::payment::crypto_plans(
+            lang, currency, one, three, six, year,
+        ))
         .await?;
 
     bot.answer_callback_query(query.id).await?;
@@ -371,7 +358,7 @@ pub async fn create_crypto_invoice(
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::invoice(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(payment::invoice(lang, &invoice.pay_url))
+        .reply_markup(buttons::payment::invoice(lang, &invoice.pay_url))
         .await?;
 
     bot.answer_callback_query(query.id).await?;

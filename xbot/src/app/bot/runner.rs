@@ -20,6 +20,7 @@ use tracing::info;
 
 use super::handlers::{callbacks, commands};
 use crate::app::{database::bot::TgBot, utils::notify};
+use crate::config;
 
 pub type MyBot = Throttle<Bot>;
 pub type HandlerResult = Result<(), Error>;
@@ -30,6 +31,9 @@ pub enum State {
     #[default]
     Idle,
     WaitingForVoucher,
+    AwaitingBotLogo { bot_uuid: String },
+    AwaitingBotStartText { bot_uuid: String },
+    AwaitingBotBroadcast { bot_uuid: String },
 }
 
 #[derive(BotCommands, Clone)]
@@ -62,7 +66,7 @@ impl AppState {
             pool,
             bot_info,
             rate_limit_cache: Cache::builder()
-                .time_to_live(Duration::from_millis(1000))
+                .time_to_live(Duration::from_millis(config::cfg().users_to_bot))
                 .build(),
         }
     }
@@ -107,14 +111,15 @@ pub async fn start_bot(
     notify::spawn_notification_worker(bot.clone(), pool.clone(), notify_rx);
 
     let custom_limits = Limits {
-        messages_per_sec_chat: 1,
-        messages_per_sec_overall: 1,
-        messages_per_min_chat: 20,
-        messages_per_min_channel_or_supergroup: 20,
+        messages_per_sec_chat: config::cfg().messages_per_sec_chat,
+        messages_per_sec_overall: config::cfg().messages_per_sec_overall,
+        messages_per_min_chat: config::cfg().messages_per_min_chat,
+        messages_per_min_channel_or_supergroup: config::cfg()
+            .messages_per_min_channel_or_supergroup,
     };
     let throttled_bot = bot.throttle(custom_limits);
 
-    if let Err(e) = commands::set_commands(&throttled_bot).await {
+    if let Err(e) = commands::idle::set_commands(&throttled_bot).await {
         eprintln!("set_commands failed: {e}");
     }
 
@@ -143,28 +148,40 @@ fn message_handler() -> UpdateHandler<Error> {
             filter_command::<Command, _>()
                 .branch(
                     case![State::Idle]
-                        .branch(case![Command::Start].endpoint(commands::handle_start)),
+                        .branch(case![Command::Start].endpoint(commands::idle::handle_start)),
                 )
                 .branch(
-                    case![State::Idle].branch(case![Command::Menu].endpoint(commands::handle_menu)),
+                    case![State::Idle].branch(case![Command::Menu].endpoint(commands::idle::handle_menu)),
                 )
                 .branch(
-                    case![State::Idle].branch(case![Command::Help].endpoint(commands::handle_help)),
-                )
-                .branch(
-                    case![State::Idle]
-                        .branch(case![Command::Voucher].endpoint(commands::handle_voucher)),
+                    case![State::Idle].branch(case![Command::Help].endpoint(commands::idle::handle_help)),
                 )
                 .branch(
                     case![State::Idle]
-                        .branch(case![Command::Admin].endpoint(commands::handle_admin)),
+                        .branch(case![Command::Voucher].endpoint(commands::idle::handle_voucher)),
                 )
                 .branch(
                     case![State::Idle]
-                        .branch(case![Command::Createbot].endpoint(commands::create_bot)),
+                        .branch(case![Command::Admin].endpoint(commands::idle::handle_admin)),
+                )
+                .branch(
+                    case![State::Idle]
+                        .branch(case![Command::Createbot].endpoint(commands::idle::create_bot)),
                 ),
         )
-        .branch(case![State::WaitingForVoucher].endpoint(commands::receive_voucher))
+        .branch(case![State::WaitingForVoucher].endpoint(commands::voucher::receive_voucher))
+        .branch(
+                    case![State::AwaitingBotLogo { bot_uuid }]
+                        .endpoint(commands::bot_management::handle_awaiting_logo),
+                )
+                .branch(
+                    case![State::AwaitingBotStartText { bot_uuid }]
+                        .endpoint(commands::bot_management::handle_awaiting_start_text),
+                )
+                .branch(
+                    case![State::AwaitingBotBroadcast { bot_uuid }]
+                        .endpoint(commands::bot_management::handle_awaiting_broadcast),
+                )
         .branch(
             dptree::filter(|msg: Message| msg.successful_payment().is_some())
                 .endpoint(callbacks::rw_controller::handle_successful_payment_stars),
@@ -176,14 +193,16 @@ fn message_handler() -> UpdateHandler<Error> {
 }
 
 fn callback_handler() -> UpdateHandler<Error> {
-    Update::filter_callback_query().endpoint(route_callback)
+    Update::filter_callback_query()
+        .enter_dialogue::<CallbackQuery, InMemStorage<State>, State>()
+        .endpoint(route_callback)
 }
 
 fn pre_checkout_handler() -> UpdateHandler<Error> {
     Update::filter_pre_checkout_query().endpoint(callbacks::rw_controller::handle_pre_checkout)
 }
 
-async fn route_callback(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) -> HandlerResult {
+async fn route_callback(bot: MyBot, query: CallbackQuery, dialogue: MyDialogue, state: Arc<AppState>) -> HandlerResult {
     let data = match &query.data {
         Some(d) => d.clone(),
         None => return Ok(()),
@@ -203,14 +222,24 @@ async fn route_callback(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) 
         ["delete"] => callbacks::menu::delete(bot, query, state).await,
 
         // ── Bot Manage Center ──────────────────────────────────────────────────────────
-        ["manage_my_bot"] => callbacks::menu::manage_my_bot(bot, query, state).await,
-        ["toggle_multi_bot"] => callbacks::menu::toggle_multi_bot(bot, query, state).await,
-        ["manage_bot_prices"] => callbacks::menu::manage_bot_prices(bot, query, state).await,
+        ["manage_my_bot"] => callbacks::bot_menu::manage_my_bot(bot, query, state).await,
+        ["toggle_multi_bot"] => callbacks::bot_menu::toggle_multi_bot(bot, query, state).await,
+        ["manage_bot_prices"] => callbacks::bot_menu::manage_bot_prices(bot, query, state).await,
+        ["manage_bot_stats"] => callbacks::bot_menu::manage_bot_stats(bot, query, state).await,
         ["edit_tariff", plan_id] => {
-            callbacks::menu::edit_bot_tariffs(bot, query, state, plan_id).await
+            callbacks::bot_menu::edit_bot_tariffs(bot, query, state, plan_id).await
         }
         ["adj_p", plan_id, delta] => {
-            callbacks::menu::adjust_bot_price(bot, query, state, plan_id, delta).await
+            callbacks::bot_menu::adjust_bot_price(bot, query, state, plan_id, delta).await
+        }
+        ["manage_bot_logo"] => {
+            callbacks::bot_menu::request_bot_logo(bot, query, dialogue, state).await
+        }
+        ["manage_bot_text"] => {
+            callbacks::bot_menu::request_bot_start_text(bot, query, dialogue, state).await
+        }
+        ["manage_bot_broadcast"] => {
+            callbacks::bot_menu::request_bot_broadcast(bot, query, dialogue, state).await
         }
 
         // ── Language ──────────────────────────────────────────────────────────
@@ -233,9 +262,6 @@ async fn route_callback(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) 
         // ── Stars plans: "stars_buy month" | "stars_buy six" | "stars_buy year"
         ["stars_buy", duration] => {
             callbacks::payment::create_stars_invoice(bot, query, state, duration).await
-        }
-        ["test_activate_stars", duration] => {
-            callbacks::rw_controller::handle_test_stars(bot, query, state, duration).await
         }
 
         // ── Crypto currency: "crypto_plans USDT" | "crypto_plans BTC" | ...

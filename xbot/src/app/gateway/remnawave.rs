@@ -120,17 +120,30 @@ impl RemnaClient {
         Self::parse(resp, "remnawave: create_user").await
     }
 
-    pub async fn update_user(&self, uuid: &str, payload: UpdateUserPayload) -> Result<RemnaUser> {
+    pub async fn update_user(
+        &self,
+        uuid: &str,
+        payload: UpdateUserPayload,
+        reset_traffic: bool,
+    ) -> Result<RemnaUser> {
         let resp = self
             .http
-            .patch(self.url(&format!("/api/users")))
+            .patch(self.url("/api/users"))
             .header("Authorization", self.auth())
             .json(&payload)
             .send()
             .await
             .context("remnawave: update_user")?;
 
-        Self::parse(resp, "remnawave: update_user").await
+        let user = Self::parse(resp, "remnawave: update_user").await?;
+
+        if reset_traffic {
+            if let Err(e) = self.reset_user_traffic(uuid).await {
+                tracing::error!("Failed to reset traffic for user {}: {:?}", uuid, e);
+            }
+        }
+
+        Ok(user)
     }
 
     pub async fn get_user_by_username(&self, username: &str) -> Result<RemnaUser> {
@@ -160,6 +173,23 @@ impl RemnaClient {
             bail!("delete_user failed [{status}]: {body}");
         }
 
+        Ok(())
+    }
+
+    pub async fn reset_user_traffic(&self, uuid: &str) -> Result<()> {
+        let resp = self
+            .http
+            .post(self.url(&format!("/api/users/{uuid}/reset-traffic")))
+            .header("Authorization", self.auth())
+            .send()
+            .await
+            .context("remnawave: reset_user_traffic")?;
+
+        let status = resp.status();
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            bail!("reset_user_traffic failed [{status}]: {body}");
+        }
         Ok(())
     }
 }

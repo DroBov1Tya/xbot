@@ -27,6 +27,7 @@ sqlx = { version = "0.8.3", features = ["chrono", "postgres", "runtime-tokio-nat
 teloxide = { version = "0.17.0", features = ["macros", "throttle"] }
 tokio = { version = "1.44.1", features = ["full"] }
 tracing = "0.1.41"
+tracing-appender = "0.2.4"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter", "ansi"] }
 url = "2.5.4"
 uuid = "1.16.0"

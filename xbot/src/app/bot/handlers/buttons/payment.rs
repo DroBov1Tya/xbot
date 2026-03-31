@@ -28,31 +28,19 @@ pub fn payment_methods(lang: &str) -> InlineKeyboardMarkup {
 pub fn stars_plans(lang: &str) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![Btn::callback(
-            format!(
-                "{} ⭐",
-                t(lang, "1 месяц", "1 month")
-            ),
+            format!("{} ⭐", t(lang, "1 месяц", "1 month")),
             "stars_buy:month",
         )],
         vec![Btn::callback(
-            format!(
-                "{} ⭐",
-                t(lang, "3 месяца", "3 months")
-            ),
+            format!("{} ⭐", t(lang, "3 месяца", "3 months")),
             "stars_buy:three",
         )],
         vec![Btn::callback(
-            format!(
-                "{} ⭐",
-                t(lang, "6 месяцев", "6 months")
-            ),
+            format!("{} ⭐", t(lang, "6 месяцев", "6 months")),
             "stars_buy:six",
         )],
         vec![Btn::callback(
-            format!(
-                "{} ⭐",
-                t(lang, "1 год", "1 year"),
-            ),
+            format!("{} ⭐", t(lang, "1 год", "1 year"),),
             "stars_buy:year",
         )],
         nav(lang, "payment_methods"),
@@ -87,13 +75,23 @@ pub fn crypto_plans(
     }
     if three > 0.0 {
         rows.push(vec![Btn::callback(
-            format!("{} - {} {}", t(lang, "3 месяца", "3 months"), three, currency),
+            format!(
+                "{} - {} {}",
+                t(lang, "3 месяца", "3 months"),
+                three,
+                currency
+            ),
             format!("sub_buy:three:{}:{}", currency, three),
         )]);
     }
     if six > 0.0 {
         rows.push(vec![Btn::callback(
-            format!("{} - {} {}", t(lang, "6 месяцев", "6 months"), six, currency),
+            format!(
+                "{} - {} {}",
+                t(lang, "6 месяцев", "6 months"),
+                six,
+                currency
+            ),
             format!("sub_buy:six:{}:{}", currency, six),
         )]);
     }
@@ -109,12 +107,31 @@ pub fn crypto_plans(
     InlineKeyboardMarkup::new(rows)
 }
 
-
 pub fn invoice(lang: &str, link: &str) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![Btn::url(
             t(lang, "💸 Оплатить", "💸 Pay Now"),
             Url::parse(link).unwrap(),
+        )],
+        nav(lang, "pay_with_crypto"),
+    ])
+}
+
+pub fn invoice_stars(lang: &str, invoice_link: String, price: i64) -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![
+        vec![Btn::url(
+            t(lang, "💸 Оплатить", "💸 Pay Now"),
+            Url::parse(invoice_link.as_str()).unwrap(),
+        )],
+        nav(lang, "pay_with_crypto"),
+    ])
+}
+
+pub fn stars_done(lang: &str, sub_link: &str) -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![
+        vec![Btn::url(
+            t(lang, "🔗 Подключиться", "🔗 Connect"),
+            Url::parse(sub_link).unwrap(),
         )],
         nav(lang, "pay_with_crypto"),
     ])

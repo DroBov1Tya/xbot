@@ -1,11 +1,11 @@
 use anyhow::{Context, Result};
+use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use sqlx::PgPool;
-use rust_decimal::Decimal;
 use tokio::sync::mpsc::Sender;
 use tracing::{error, info};
 
-use super::{subscription_service, payments_service};
+use super::{payments_service, subscription_service};
 use crate::app::database::bot::TgBot;
 use crate::app::database::{invoices, plans, rates};
 use crate::app::gateway::cryptobot;
@@ -268,7 +268,6 @@ pub async fn process_pending_invoices(
         }
     }
 }
-
 
 pub async fn save_transaction_info(
     pool: &PgPool,

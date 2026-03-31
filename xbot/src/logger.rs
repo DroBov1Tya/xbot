@@ -2,21 +2,20 @@ use owo_colors::OwoColorize;
 use std::fmt;
 use tracing::Level;
 use tracing::{Event, Subscriber};
+use tracing_appender::non_blocking::WorkerGuard;
 use tracing_subscriber::fmt::layer;
 use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::{
     EnvFilter,
     fmt::{
         FmtContext,
-        format::FmtSpan,
         format::{FormatEvent, FormatFields, Writer},
     },
     layer::SubscriberExt,
     util::SubscriberInitExt,
 };
 
-pub fn init() {
-    // ANSI на Windows
+pub fn init() -> WorkerGuard {
     #[cfg(windows)]
     let _ = enable_ansi_support::enable_ansi_support();
 
@@ -32,25 +31,16 @@ pub fn init() {
         }
     });
 
-    if is_debug {
-        tracing_subscriber::registry()
-            .with(filter)
-            .with(
-                layer()
-                    .pretty()
-                    .with_file(true)
-                    .with_line_number(true)
-                    .with_target(true)
-                    .with_span_events(FmtSpan::CLOSE)
-                    .with_ansi(true),
-            )
-            .init();
-    } else {
-        tracing_subscriber::registry()
-            .with(filter)
-            .with(layer().event_format(PrettyFormat).with_ansi(true))
-            .init();
-    }
+    let file_appender = tracing_appender::rolling::daily("logs", "app.log");
+    let (file_writer, guard) = tracing_appender::non_blocking(file_appender);
+
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(layer().event_format(PrettyFormat).with_ansi(true))
+        .with(layer().with_ansi(false).with_writer(file_writer))
+        .init();
+
+    guard
 }
 
 struct PrettyFormat;
@@ -68,10 +58,8 @@ where
     ) -> fmt::Result {
         let now = chrono::Local::now().format("%H:%M:%S").to_string();
 
-        // Время - приглушённое
         write!(writer, "{} ", now.dimmed())?;
 
-        // Уровень - цветной через owo-colors
         match *event.metadata().level() {
             Level::ERROR => write!(writer, "{} ", "ERROR".red().bold())?,
             Level::WARN => write!(writer, "{} ", " WARN".yellow().bold())?,
@@ -80,7 +68,6 @@ where
             Level::TRACE => write!(writer, "{} ", "TRACE".purple().bold())?,
         }
 
-        // Само сообщение
         ctx.format_fields(writer.by_ref(), event)?;
         writeln!(writer)
     }

@@ -31,7 +31,7 @@ CREATE TABLE tg_bots (
     owner_uid    TEXT REFERENCES users(uuid) ON DELETE SET NULL,
     owner_pct   INT NOT NULL DEFAULT 50, --Процент с продаж владельцу
     allow_multiple_bot BOOLEAN NOT NULL DEFAULT true,
-    settings    TEXT NOT NULL DEFAULT '{}',
+    settings    JSONB,
     is_banned   BOOLEAN NOT NULL DEFAULT false,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

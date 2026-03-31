@@ -43,26 +43,26 @@ services:
     networks:
       - main_network
 
-  analytics:
-    build:
-      context: ../dashboard
-      dockerfile: Dockerfile
-    container_name: vpn-analytics
-    hostname: vpn-analytics
-    restart: always
-    ports:
-      - "${ANALYTICS_PORT:-8050}:8050"
-    environment:
-      POSTGRES_DSN: "postgresql://postgres:${POSTGRES_PASSWD}@psql:5432/${POSTGRES_DB}"
-      ANALYTICS_ADMIN_USER: ${ANALYTICS_ADMIN_USER:-admin}
-      ANALYTICS_ADMIN_PASS: ${ANALYTICS_ADMIN_PASS}
-      ANALYTICS_SECRET_KEY: ${ANALYTICS_SECRET_KEY}
-    env_file:
-      - .env
-    depends_on:
-      - psql
-    networks:
-      - main_network
+  # analytics:
+  #   build:
+  #     context: ../dashboard
+  #     dockerfile: Dockerfile
+  #   container_name: vpn-analytics
+  #   hostname: vpn-analytics
+  #   restart: always
+  #   ports:
+  #     - "${ANALYTICS_PORT:-8050}:8050"
+  #   environment:
+  #     POSTGRES_DSN: "postgresql://postgres:${POSTGRES_PASSWD}@psql:5432/${POSTGRES_DB}"
+  #     ANALYTICS_ADMIN_USER: ${ANALYTICS_ADMIN_USER:-admin}
+  #     ANALYTICS_ADMIN_PASS: ${ANALYTICS_ADMIN_PASS}
+  #     ANALYTICS_SECRET_KEY: ${ANALYTICS_SECRET_KEY}
+  #   env_file:
+  #     - .env
+  #   depends_on:
+  #     - psql
+  #   networks:
+  #     - main_network
 
 volumes:
   psql-data:

@@ -40,35 +40,31 @@ pub async fn create(
         .map(|dt| dt.with_timezone(&chrono::Utc));
 
     sqlx::query(sql)
-    .bind(tg_id)
-    .bind(bot_uuid)
-    .bind(plan_id)
-    .bind(&invoice.invoice_id)
-    .bind(amount)
-    .bind(&invoice.asset)
-    .bind(expires_at)
-    .execute(pool)
-    .await
-    .map(|_| {
-        info!(
-            "✅ Сохранение инвойса ID={} tg_id={} plan_id={}",
-            invoice.invoice_id, tg_id, plan_id
-        );
-    })
-    .map_err(|e| {
-        error!(
-            "❌ Сохранение инвойса ID={} tg_id={} err={}",
-            invoice.invoice_id, tg_id, e
-        );
-        Error::new(e)
-    })
+        .bind(tg_id)
+        .bind(bot_uuid)
+        .bind(plan_id)
+        .bind(&invoice.invoice_id)
+        .bind(amount)
+        .bind(&invoice.asset)
+        .bind(expires_at)
+        .execute(pool)
+        .await
+        .map(|_| {
+            info!(
+                "✅ Сохранение инвойса ID={} tg_id={} plan_id={}",
+                invoice.invoice_id, tg_id, plan_id
+            );
+        })
+        .map_err(|e| {
+            error!(
+                "❌ Сохранение инвойса ID={} tg_id={} err={}",
+                invoice.invoice_id, tg_id, e
+            );
+            Error::new(e)
+        })
 }
 
-pub async fn set_status_if_pending(
-    invoice_id: &str,
-    status: &str,
-    pool: &PgPool,
-) -> Result<bool> {
+pub async fn set_status_if_pending(invoice_id: &str, status: &str, pool: &PgPool) -> Result<bool> {
     let result = sqlx::query(
         r#"
         UPDATE invoices
@@ -90,20 +86,18 @@ pub async fn set_status_if_pending(
 }
 
 pub async fn get_pending(pool: &PgPool) -> Result<Vec<String>> {
-    sqlx::query(
-        r#"SELECT provider_invoice_id FROM invoices WHERE status = 'pending'"#,
-    )
-    .fetch_all(pool)
-    .await
-    .map(|rows| {
-        rows.iter()
-            .map(|r| r.get::<String, _>("provider_invoice_id"))
-            .collect()
-    })
-    .map_err(|e| {
-        error!("❌ Получение pending инвойсов err={}", e);
-        Error::new(e)
-    })
+    sqlx::query(r#"SELECT provider_invoice_id FROM invoices WHERE status = 'pending'"#)
+        .fetch_all(pool)
+        .await
+        .map(|rows| {
+            rows.iter()
+                .map(|r| r.get::<String, _>("provider_invoice_id"))
+                .collect()
+        })
+        .map_err(|e| {
+            error!("❌ Получение pending инвойсов err={}", e);
+            Error::new(e)
+        })
 }
 
 pub async fn get_details(invoice_id: &str, pool: &PgPool) -> Result<Option<InvoiceDetails>> {

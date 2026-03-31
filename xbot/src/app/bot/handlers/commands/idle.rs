@@ -1,4 +1,4 @@
-use anyhow::Error;
+use anyhow::{Error, Result};
 use base64::{Engine, engine::general_purpose};
 use std::sync::Arc;
 use teloxide::{
@@ -12,14 +12,16 @@ use crate::app::bot::runner::MyBot;
 use crate::app::bot::runner::{AppState, HandlerResult, MyDialogue, State};
 use crate::app::bot::utils::{register::resolve_message, text};
 use crate::app::database::{referrals, user as db};
-use crate::app::services::{bot_service, user_service, vouchers_service};
+use crate::app::services::{bot_service, user_service};
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-fn decode_logo(state: Arc<AppState>) -> anyhow::Result<Vec<u8>> {
-    let bot_settings = state.bot_info.get_settings();
+async fn decode_logo(state: Arc<AppState>) -> Result<Vec<u8>> {
+    let pool = &state.pool;
+    let bot_uuid = &state.bot_info.bot_uuid;
+    let bot_settings = bot_service::get_bot_settings(pool, bot_uuid).await?;
 
-    let bytes = if let Some(base64_str) = bot_settings.logo_base64 {
+    let bytes = if let Some(base64_str) = bot_settings.bot_logo_base64 {
         general_purpose::STANDARD.decode(base64_str)?
     } else {
         general_purpose::STANDARD.decode(text::STONERIDER_LOGO)?
@@ -59,7 +61,7 @@ pub async fn handle_start(bot: MyBot, msg: Message, state: Arc<AppState>) -> Res
         let _ = referrals::create_referral(referrer_tg_id, user.tg_id, &state.pool).await;
     }
 
-    bot.send_photo(user.chat_id, InputFile::memory(decode_logo(state.clone())?))
+    bot.send_photo(user.chat_id, InputFile::memory(decode_logo(state.clone()).await?))
         .caption(text::language())
         .parse_mode(ParseMode::Html)
         .reply_markup(menu::choose_language())
@@ -73,7 +75,9 @@ pub async fn handle_menu(bot: MyBot, msg: Message, state: Arc<AppState>) -> Resu
         return Ok(());
     };
     let lang = user.language.as_str();
-
+    let pool = &state.pool;
+    let bot_uuid = &state.bot_info.bot_uuid;
+    let bot_settings = bot_service::get_bot_settings(pool, bot_uuid).await?;
     let user_info = match db::get_user_info(user.tg_id, &state.pool).await {
         Ok(Some(info)) => info,
         Ok(None) => return Err(anyhow::anyhow!("User not found in DB")),
@@ -83,12 +87,18 @@ pub async fn handle_menu(bot: MyBot, msg: Message, state: Arc<AppState>) -> Resu
     let trial_used = user_info.trial_used;
     let mut is_owner = false;
 
-    if &state.bot_info.owner_uid == &user_info.uuid {
+    if &state.bot_info.owner_uid.as_deref().unwrap() == &user_info.uuid {
         is_owner = true
     }
 
-    bot.send_photo(user.chat_id, InputFile::memory(decode_logo(state.clone())?))
-        .caption(text::menu(lang, &state.bot_info.bot_name))
+    let caption = bot_settings
+        .start_text
+        .as_deref()
+        .map(str::to_owned)
+        .unwrap_or_else(|| text::menu(lang, &state.bot_info.bot_name));
+    
+    bot.send_photo(user.chat_id, InputFile::memory(decode_logo(state.clone()).await?))
+        .caption(caption)
         .parse_mode(ParseMode::Html)
         .reply_markup(menu::main_menu(lang, trial_used, is_owner))
         .await?;
@@ -124,7 +134,7 @@ pub async fn handle_admin(bot: MyBot, msg: Message, state: Arc<AppState>) -> Res
         }
     }
 
-    bot.send_photo(user.chat_id, InputFile::memory(decode_logo(state.clone())?))
+    bot.send_photo(user.chat_id, InputFile::memory(decode_logo(state.clone()).await?))
         .caption(text::admin_menu(&user.language))
         .parse_mode(ParseMode::Html)
         .reply_markup(admin::admin_menu())
@@ -175,15 +185,16 @@ pub async fn create_bot(bot: MyBot, msg: Message, state: Arc<AppState>) -> Resul
             .await?;
         }
         Err(e) => {
-            bot.send_message(user.chat_id, format!("❌ Ошибка: Вероятно данный филиал уже был открыт", ))
-                .await?;
+            bot.send_message(
+                user.chat_id,
+                format!("❌ Ошибка: Вероятно данный филиал уже был открыт",),
+            )
+            .await?;
         }
     }
 
     Ok(())
 }
-
-// ─── Voucher Flow ─────────────────────────────────────────────────────────────
 
 pub async fn handle_voucher(
     bot: MyBot,
@@ -207,70 +218,5 @@ pub async fn handle_voucher(
     .await?;
 
     dialogue.update(State::WaitingForVoucher).await?;
-    Ok(())
-}
-
-pub async fn receive_voucher(
-    bot: MyBot,
-    msg: Message,
-    state: Arc<AppState>,
-    dialogue: MyDialogue,
-) -> HandlerResult {
-    let Some(user) = resolve_message(&msg, &state).await else {
-        dialogue.update(State::Idle).await?;
-        return Ok(());
-    };
-
-    let lang = user.language.as_str();
-
-    let code = match msg.text() {
-        Some(t) => t.to_string(),
-        None => {
-            bot.send_message(user.chat_id, text::voucher_invalid(lang))
-                .await?;
-            dialogue.update(State::Idle).await?;
-            return Ok(());
-        }
-    };
-
-    match vouchers_service::check_voucher_status(code.clone(), &state.pool).await {
-        Ok(Some(false)) => {
-            vouchers_service::activate_voucher(user.tg_id, code.clone(), &state.pool).await?;
-
-            let expires =
-                match user_service::get_user_subscription_info(user.tg_id, &state.pool).await {
-                    Ok(Some(dt)) => dt.format("%d.%m.%Y").to_string(),
-                    Ok(None) => "-".to_string(),
-                    Err(e) => {
-                        error!("get_subscription tg_id={} err={}", user.tg_id, e);
-                        dialogue.update(State::Idle).await?;
-                        return Ok(());
-                    }
-                };
-
-            bot.send_message(user.chat_id, text::voucher_activated(lang, &expires))
-                .parse_mode(ParseMode::Html)
-                .await?;
-
-            bot.send_photo(user.chat_id, InputFile::memory(decode_logo(state.clone())?))
-                .caption(text::help(lang))
-                .parse_mode(ParseMode::Html)
-                .reply_markup(menu::back(lang))
-                .await?;
-        }
-        Ok(Some(true)) => {
-            bot.send_message(user.chat_id, text::voucher_expired(lang))
-                .await?;
-        }
-        Ok(None) => {
-            bot.send_message(user.chat_id, text::voucher_invalid(lang))
-                .await?;
-        }
-        Err(e) => {
-            error!("check_voucher code={} err={}", code, e);
-        }
-    }
-
-    dialogue.update(State::Idle).await?;
     Ok(())
 }

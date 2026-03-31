@@ -103,3 +103,4 @@ flake.lock
 
 xbot/target
 xbot/.env
+xbot/logs

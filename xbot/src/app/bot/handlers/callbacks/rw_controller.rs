@@ -1,18 +1,18 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use rust_decimal::{Decimal, prelude::FromPrimitive};
 use teloxide::{
     prelude::*,
     types::{Message, ParseMode, PreCheckoutQuery},
 };
 use tracing::{error, info};
-use rust_decimal::Decimal;
 
 use crate::app::bot::runner::MyBot;
 use crate::app::bot::utils::register::resolve_callback;
 use crate::app::bot::{runner::AppState, utils::register::resolve_message};
 use crate::app::database::plans;
-use crate::app::database::user as db;
+use crate::app::database::{rates, user as db};
 use crate::app::services::payments_service;
 use crate::app::services::subscription_service::{self, activate_trial};
 use crate::config;
@@ -165,12 +165,33 @@ pub async fn handle_successful_payment_stars(
     .await
     {
         Ok(r) => {
-            let amount = Decimal::from(payment.total_amount);
+            let stars_amount = Decimal::from(payment.total_amount);
+
+            let usd_amount = match rates::get_xtr_rate(&state.pool).await {
+                Some(rate) if rate > 0.0 => match Decimal::from_f64(rate) {
+                    Some(rate_decimal) => stars_amount * rate_decimal,
+                    None => {
+                        error!(
+                            "❌ Failed to convert xtr_rate f64={} to Decimal for tg_id={}",
+                            rate, ctx.tg_id
+                        );
+                        stars_amount
+                    }
+                },
+                Some(_) | None => {
+                    error!(
+                        "❌ Failed to get xtr_rate (Stars → USD) for tg_id={}. Rate is None or zero. Using raw stars count as fallback.",
+                        ctx.tg_id
+                    );
+                    stars_amount
+                }
+            };
+
             if let Err(e) = payments_service::save_transaction_info(
                 &state.pool,
                 ctx.tg_id,
                 bot_uuid.to_string(),
-                amount,
+                usd_amount,
                 "TelegramStars",
                 payment_key,
             )
@@ -187,20 +208,22 @@ pub async fn handle_successful_payment_stars(
             }
 
             info!(
-                "✅ Stars подписка активирована tg_id={} bot_uuid={} plan={}",
-                ctx.tg_id, bot_uuid, plan_id
+                "✅ Stars subscription activated | tg_id={} bot_uuid={} plan={} stars={} usd={}",
+                ctx.tg_id, bot_uuid, plan_id, payment.total_amount, usd_amount
             );
         }
         Err(e) => {
             error!("❌ activate_paid stars tg_id={} err={}", ctx.tg_id, e);
-            bot.send_message(
-                msg.chat.id,
-                match lang {
-                    "ru" => "❌ Ошибка активации. Обратитесь в поддержку.",
-                    _ => "❌ Activation error. Please contact support.",
-                },
-            )
-            .await?;
+
+            let _ = bot
+                .send_message(
+                    msg.chat.id,
+                    match lang {
+                        "ru" => "❌ Ошибка активации. Обратитесь в поддержку.",
+                        _ => "❌ Activation error. Please contact support.",
+                    },
+                )
+                .await;
         }
     }
 
@@ -251,101 +274,5 @@ pub async fn handle_get_sub_link(
         }
     }
 
-    Ok(())
-}
-
-// ─── Test Stars ───────────────────────────────────────────────────────────────
-
-pub async fn handle_test_stars(
-    bot: MyBot,
-    query: CallbackQuery,
-    state: Arc<AppState>,
-    duration: &str,
-) -> Result<()> {
-    let Some(ctx) = resolve_callback(&query, &state).await else {
-        return Ok(());
-    };
-    let lang = ctx.user.language.as_str();
-
-    let plan_id: i32 = match duration {
-        "month" => 1,
-        "three" => 2,
-        "six" => 3,
-        "year" => 4,
-        other => {
-            error!("test_activate_stars unknown duration={}", other);
-            return Ok(());
-        }
-    };
-
-    let bot_plans =
-        match plans::get_plans_with_bot_prices(&state.bot_info.bot_uuid, &state.pool).await {
-            Ok(plans) => plans,
-            Err(e) => {
-                error!(
-                    "get_plans_with_bot_prices bot_uuid={} err={}",
-                    state.bot_info.bot_uuid, e
-                );
-                return Ok(());
-            }
-        };
-
-    let plan = match bot_plans.iter().find(|p| p.id == plan_id) {
-        Some(p) => p,
-        None => {
-            error!(
-                "plan id={} not found for bot_uuid={}",
-                plan_id, state.bot_info.bot_uuid
-            );
-            return Ok(());
-        }
-    };
-
-    match subscription_service::activate_paid(
-        ctx.user.tg_id,
-        plan.duration_days as i64,
-        plan.traffic_bytes,
-        Some(plan_id),
-        state.bot_info.bot_uuid.clone(),
-        plan.bot_price,
-        &state.pool,
-    )
-    .await
-    {
-        Ok(r) => {
-            bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
-                .caption(match lang {
-                    "ru" => format!(
-                        "🧪 <b>[TEST] Подписка активирована!</b>\n\n📅 До: <b>{}</b>\n\n🔗 Ваша ссылка:\n<code>{}</code>",
-                        r.expire_at.format("%d.%m.%Y"), r.subscription_url
-                    ),
-                    _ => format!(
-                        "🧪 <b>[TEST] Subscription activated!</b>\n\n📅 Until: <b>{}</b>\n\n🔗 Your link:\n<code>{}</code>",
-                        r.expire_at.format("%d.%m.%Y"), r.subscription_url
-                    ),
-                })
-                .parse_mode(ParseMode::Html)
-                .await?;
-
-            if let Some(referrer_id) = r.referrer_tg_id {
-                notify_referrer(&bot, referrer_id, &state.pool).await;
-            }
-
-            info!(
-                "🧪 TEST Stars активация tg_id={} plan={}",
-                ctx.user.tg_id, plan_id
-            );
-        }
-        Err(e) => {
-            error!("🧪 TEST activate_paid err={}", e);
-            bot.answer_callback_query(query.id)
-                .text("❌ Ошибка активации")
-                .show_alert(true)
-                .await?;
-            return Ok(());
-        }
-    }
-
-    bot.answer_callback_query(query.id).await?;
     Ok(())
 }

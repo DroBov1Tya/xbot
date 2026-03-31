@@ -1,14 +1,16 @@
 use sqlx::PgPool;
 use std::sync::Arc;
 use teloxide::Bot;
+use teloxide::RequestError;
 use teloxide::prelude::*;
+use teloxide::types::InputFile;
 use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup, ParseMode};
 use tokio::sync::mpsc::{self, Receiver, Sender};
+use tokio::time::{Duration, sleep};
 use tracing::error;
-use teloxide::types::InputFile;
-use teloxide::RequestError;
-use tokio::time::{sleep, Duration};
 
+use crate::app::bot::handlers::buttons::payment::stars_done;
+use crate::app::bot::utils::text;
 use crate::app::database::{bot as db_bot, user};
 
 #[derive(Debug)]
@@ -54,48 +56,13 @@ async fn handle_payment_notification(pool: &PgPool, event: PaymentNotification) 
     let lang = user::get_user_language(event.tg_id, pool)
         .await
         .unwrap_or_else(|_| "ru".to_string());
-    
+
     let image_filename = match event.plan_name {
         1 | 2 | 3 | 4 => format!("{}.jpg", event.plan_name),
         _ => "1.jpg".to_string(),
     };
-    
+
     let photo_path = format!("./images/{}", image_filename);
-
-    let (text, btn) = if lang == "ru" {
-        (
-            format!(
-                "✅ <b>Оплата прошла успешно!</b>\n\n\
-                 📦 План: <b>{}</b>\n\
-                 📅 Активна до: <b>{}</b>\n\n\
-                 Ваша ссылка для подключения 👇",
-                event.plan_name, event.expire_at
-            ),
-            "🔗 Подключиться",
-        )
-    } else {
-        (
-            format!(
-                "✅ <b>Payment successful!</b>\n\n\
-                 📦 Plan: <b>{}</b>\n\
-                 📅 Active until: <b>{}</b>\n\n\
-                 Your connection link 👇",
-                event.plan_name, event.expire_at
-            ),
-            "🔗 Connect",
-        )
-    };
-
-    let keyboard = InlineKeyboardMarkup::new(vec![vec![InlineKeyboardButton::url(
-        btn,
-        match event.subscription_url.parse() {
-            Ok(url) => url,
-            Err(e) => {
-                error!("❌ invalid subscription_url tg_id={} err={}", event.tg_id, e);
-                return;
-            }
-        },
-    )]]);
 
     let mut attempts = 0;
     loop {
@@ -103,9 +70,13 @@ async fn handle_payment_notification(pool: &PgPool, event: PaymentNotification) 
 
         match bot
             .send_photo(ChatId(event.tg_id), photo)
-            .caption(&text)
+            .caption(text::cryptobot_done(
+                lang.as_str(),
+                event.plan_name.clone(),
+                event.expire_at.clone(),
+            ))
             .parse_mode(ParseMode::Html)
-            .reply_markup(keyboard.clone()) 
+            .reply_markup(stars_done(lang.as_str(), event.subscription_url.as_str()))
             .await
         {
             Ok(_) => {
@@ -113,15 +84,24 @@ async fn handle_payment_notification(pool: &PgPool, event: PaymentNotification) 
             }
             Err(e) => {
                 attempts += 1;
-                error!("❌ Ошибка отправки фото tg_id={} (попытка {}): {}", event.tg_id, attempts, e);
+                error!(
+                    "❌ Ошибка отправки фото tg_id={} (попытка {}): {}",
+                    event.tg_id, attempts, e
+                );
 
                 if let RequestError::Api(api_err) = &e {
-                    error!("🛑 API Telegram вернул ошибку: {:?}. Прерываем повторы.", api_err);
+                    error!(
+                        "🛑 API Telegram вернул ошибку: {:?}. Прерываем повторы.",
+                        api_err
+                    );
                     break;
                 }
 
                 if attempts >= 15 {
-                    error!("🛑 Достигнут лимит попыток отправки для tg_id={}", event.tg_id);
+                    error!(
+                        "🛑 Достигнут лимит попыток отправки для tg_id={}",
+                        event.tg_id
+                    );
                     break;
                 }
 
@@ -147,7 +127,10 @@ async fn handle_payment_notification(pool: &PgPool, event: PaymentNotification) 
                 Ok(_) => break,
                 Err(e) => {
                     ref_attempts += 1;
-                    error!("❌ Ошибка рефереру tg_id={} (попытка {}): {}", referrer_id, ref_attempts, e);
+                    error!(
+                        "❌ Ошибка рефереру tg_id={} (попытка {}): {}",
+                        referrer_id, ref_attempts, e
+                    );
 
                     if let RequestError::Api(_) = &e {
                         break;

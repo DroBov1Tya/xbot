@@ -8,8 +8,8 @@ use tracing::{error, info};
 
 use super::cryptobot_invoices;
 use crate::app::bot::runner;
-use crate::app::notify;
 use crate::app::services::bot_service;
+use crate::app::utils::notify;
 
 pub async fn bot_manager_worker(pool: Arc<PgPool>) {
     let mut running_bots: HashSet<String> = HashSet::new();

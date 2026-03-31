@@ -16,13 +16,13 @@ fn t<'a>(lang: &str, ru: &'a str, en: &'a str) -> &'a str {
 pub fn main_menu(lang: &str, trial_used: bool, is_owner: bool) -> InlineKeyboardMarkup {
     let mut rows: Vec<Vec<Btn>> = vec![
         vec![cb!(
-            t(lang, "🛂 Личное дело (Кабинет)", "👤 My Account"),
+            t(lang, "🛂 Личное дело", "👤 My Account"),
             "account_menu"
         )],
         vec![cb!(
             t(
                 lang,
-                "🧾 Уплатить госпошлину (Купить VPN)",
+                "🧾 Уплатить госпошлину",
                 "💳 Buy Subscription"
             ),
             "payment_methods"
@@ -50,7 +50,7 @@ pub fn main_menu(lang: &str, trial_used: bool, is_owner: bool) -> InlineKeyboard
     rows.push(vec![cb!(
         t(
             lang,
-            "🤝 Программа вербовки (Рефералка)",
+            "🤝 Программа вербовки",
             "🤝 Referral Program"
         ),
         "referral_menu"
@@ -71,11 +71,7 @@ pub fn account_menu(lang: &str, allow_multibot: bool) -> InlineKeyboardMarkup {
             "get_sub_link"
         )],
         vec![cb!(
-            t(
-                lang,
-                "🧾 Продлить действие талона",
-                "💳 Renew Subscription"
-            ),
+            t(lang, "🧾 Продлить действие талона", "💳 Renew Subscription"),
             "payment_methods"
         )],
     ];
@@ -84,7 +80,7 @@ pub fn account_menu(lang: &str, allow_multibot: bool) -> InlineKeyboardMarkup {
         rows.push(vec![cb!(
             t(
                 lang,
-                "🏢 Зарегистрировать филиал (Свой бот)",
+                "🏢 Зарегистрировать филиал",
                 "🤖 Create your own Bot"
             ),
             "create_bot_info"
@@ -92,7 +88,7 @@ pub fn account_menu(lang: &str, allow_multibot: bool) -> InlineKeyboardMarkup {
     }
 
     rows.push(vec![cb!(
-        t(lang, "← В Реестр (Меню)", "← Menu"),
+        t(lang, "← В Реестр ёё", "← Menu"),
         "back_to_menu"
     )]);
 
@@ -101,7 +97,7 @@ pub fn account_menu(lang: &str, allow_multibot: bool) -> InlineKeyboardMarkup {
 
 pub fn create_bot_menu(lang: &str) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![vec![cb!(
-        t(lang, "← В Реестр (Меню)", "← Menu"),
+        t(lang, "← В Реестр", "← Menu"),
         "back_to_menu"
     )]])
 }
@@ -130,7 +126,7 @@ pub fn referral_menu(lang: &str, tg_id: i64, bot_username: &str) -> InlineKeyboa
             ),
             "withdraw_funds"
         )],
-        vec![cb!(t(lang, "← В Реестр (Меню)", "← Menu"), "back_to_menu")],
+        vec![cb!(t(lang, "← В Реестр", "← Menu"), "back_to_menu")],
     ])
 }
 
@@ -154,22 +150,22 @@ pub fn bot_management_menu(lang: &str) -> InlineKeyboardMarkup {
             ),
             "toggle_multi_bot"
         )],
-        // vec![
-        //     cb!(
-        //         t(lang, "🖼 Утвердить герб (Лого)", "🖼 Change Logo"),
-        //         "manage_bot_logo"
-        //     ),
-        //     cb!(
-        //         t(lang, "📝 Директива /start", "📝 Start Text"),
-        //         "manage_bot_text"
-        //     ),
-        // ],
+        vec![
+            cb!(
+                t(lang, "🖼 Утвердить герб", "🖼 Change Logo"),
+                "manage_bot_logo"
+            ),
+            cb!(
+                t(lang, "📝 Директива /start", "📝 Start Text"),
+                "manage_bot_text"
+            ),
+        ],
         vec![cb!(
-            t(lang, "📢 Радиовещание (Рассылка)", "📢 Broadcast"),
+            t(lang, "📢 Радиовещание", "📢 Broadcast"),
             "manage_bot_broadcast"
         )],
         vec![cb!(
-            t(lang, "← В Реестр (Меню)", "← Main Menu"),
+            t(lang, "← В Реестр ", "← Main Menu"),
             "back_to_menu"
         )],
     ])
