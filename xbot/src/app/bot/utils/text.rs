@@ -1,5 +1,4 @@
 use chrono::{DateTime, Utc};
-
 use crate::app::database::bot::BotOwnerStats;
 use rust_decimal::prelude::ToPrimitive;
 
@@ -12,83 +11,77 @@ fn t(lang: &str, ru: &str, en: &str) -> String {
 }
 
 pub fn language() -> String {
-    "🇷🇺 Гражданин, вы обратились в Министерство.\n\
-     Укажите родной язык для занесения в реестр..\n\n\
-     🇬🇧 Choose your language.".to_string()
+    "🇷🇺 Пожалуйста, выберите язык интерфейса.\n\n\
+     🇬🇧 Please choose your interface language.".to_string()
 }
 
 pub fn menu(lang: &str, bot_name: &str) -> String {
-    let stripped_name = bot_name.strip_suffix("_bot").unwrap_or(bot_name);
-
+    let name = bot_name.strip_suffix("_bot").unwrap_or(bot_name);
     match lang {
         "ru" => format!(
-            r#"<b>МИНИСТЕРСТВО ЦИФРОВЫХ ПУТЕЙ СООБЩЕНИЯ</b>
-<i>Единый портал выдачи талонов на доступ к глобальной сети {}.</i>
+            r#"<b>{}</b>
+<i>Быстрый и надёжный VPN</i>
 
-В соответствии с постановлением №404-ФЗ, вам одобрен временный коридор для маршрутизации TCP-пакетов за пределы внутреннего интранета.
+🌐 Высокая скорость
+🔐 Сильное шифрование
+📦 Доступ без ограничений
 
-🛂 <b>Цель обращения:</b> Восстановление утраченного доступа к глобальной сети.
-
-<i>Если картинка сверху не загрузилась, значит, ваш провайдер уже перешел на берестяные кабели. Оформите талончик по кнопке ниже.</i>"#,
-            stripped_name
+Выберите действие в меню ниже:"#,
+            name
         ),
         _ => format!(
-            r#"<b>{}</b> - secure VPN service.
+            r#"<b>{}</b> — secure VPN service
 🌐 Fast connection on any device
 🔐 Reliable traffic encryption
 📦 Access to any content without restrictions
 
 <i>Choose an action from the menu below:</i>"#,
-            stripped_name
+            name
         ),
     }
 }
 
 pub fn help(lang: &str) -> String {
     match lang {
-        "ru" => r#"📜 <b>ГОСТ по настройке соединения</b>
+        "ru" => r#"📜 <b>Как подключиться</b>
 
-1️⃣ Откройте <b>Личное дело (Кабинет)</b>
-2️⃣ Нажмите на выданный талон (ссылку)
-3️⃣ Выберите тип вашей ЭВМ (iPhone, Android, Windows, Mac)
+1️⃣ Откройте <b>Личный кабинет</b>
+2️⃣ Нажмите на вашу ссылку с подпиской
+3️⃣ Выберите ваше устройство (iPhone, Android, Windows или Mac)
 
-<i>По ссылке вы найдёте утверждённое ПО и инструкцию по прокладке виртуального кабеля. При смене устройства просто откройте талон на новой ЭВМ.</i>
+По ссылке вы найдёте все необходимые приложения и пошаговые инструкции.
 
-<b>⚠️ Важно для владельцев iPhone (iOS):</b>
-В российском регионе App Store многие приложения (V2Box, Hiddify, FoXray, Streisand, Happ и др.) удалены или недоступны.
+<b>⚠️ Важно для пользователей iPhone</b>
+В российском App Store многие популярные VPN-приложения недоступны.
 
-Чтобы скачать их:
-1. Зайдите на сайт <b>https://usaddressgenerator.com</b>
-2. Сгенерируйте американский адрес (улица, город, штат, индекс, телефон)
-3. Выйдите из текущей учётной записи в App Store
-4. Создайте <b>новый Apple ID</b> с регионом <b>United States</b>
-5. Используйте сгенерированный американский адрес при регистрации
-6. Скачайте нужное VPN-приложение из американского App Store
-7. После установки можно вернуться на свой основной Apple ID (приложения останутся)
+Как скачать:
+1. Перейдите на сайт https://usaddressgenerator.com
+2. Сгенерируйте американский адрес
+3. Выйдите из текущей учётной записи App Store
+4. Создайте новый Apple ID с регионом United States
+5. Используйте сгенерированный адрес при регистрации
+6. Скачайте нужное приложение
+7. После установки можно вернуться на свой основной Apple ID"#.to_string(),
 
-<i>Рекомендуется создать отдельный Apple ID специально для VPN-приложений.</i>"#.to_string(),
+        _ => r#"❓ <b>How to connect</b>
 
-        _ => r#"❓ <b>How to set up the connection?</b>
-
-1️⃣ Open your <b>Profile</b>
+1️⃣ Open <b>My Account</b>
 2️⃣ Tap your subscription link
-3️⃣ Choose your device (iPhone, Android, Windows, Mac)
+3️⃣ Choose your device (iPhone, Android, Windows or Mac)
 
-<i>There you will find the necessary apps and step-by-step guides. If you change your device — just open the link on the new one.</i>
+You will find all the necessary apps and step-by-step guides there.
 
-<b>⚠️ Important for iPhone users:</b>
-In the Russian App Store region, many popular VPN clients (V2Box, Hiddify, FoXray, Happ, etc.) are unavailable or removed.
+<b>⚠️ Important for iPhone users</b>
+Many popular VPN apps are unavailable in the Russian App Store region.
 
-To download them:
-1. Go to <b>https://usaddressgenerator.com</b>
-2. Generate a US address (street, city, state, ZIP code, phone)
-3. Sign out of your current Apple ID in the App Store
-4. Create a <b>new Apple ID</b> with region <b>United States</b>
-5. Use the generated American address during registration
-6. Download the desired VPN app from the US App Store
-7. You can switch back to your main Apple ID afterwards (the apps will remain installed)
-
-<i>It is recommended to create a separate Apple ID just for VPN applications.</i>"#.to_string(),
+How to download:
+1. Go to https://usaddressgenerator.com
+2. Generate a US address
+3. Sign out of your current Apple ID
+4. Create a new Apple ID with region United States
+5. Use the generated address during registration
+6. Download the desired VPN app
+7. You can switch back to your main Apple ID afterwards"#.to_string(),
     }
 }
 
@@ -96,23 +89,23 @@ pub fn account(lang: &str, expires_at: Option<DateTime<Utc>>) -> String {
     match lang {
         "ru" => {
             let status = match expires_at {
-                Some(dt) => dt.format("%d.%m.%Y").to_string(),
-                None => "🛑 В доступе отказано.\nПричина: Отсутствует действующий талон.".to_string(),
+                Some(dt) => format!("активна до {}", dt.format("%d.%m.%Y")),
+                None => "❌ Нет активной подписки".to_string(),
             };
             format!(
-                r#"🛂 <b>Личное дело гражданина</b>
-Текущий статус: <code>{}</code>"#,
+                r#"👤 <b>Личный кабинет</b>
+Статус подписки: <code>{}</code>"#,
                 status
             )
         }
         _ => {
             let status = match expires_at {
                 Some(dt) => dt.format("%d.%m.%Y").to_string(),
-                None => "⚠️ You have no active subscription.".to_string(),
+                None => "No active subscription".to_string(),
             };
             format!(
                 r#"👤 <b>My Account</b>
-Subscription active until: <code>{}</code>"#,
+Subscription status: <code>{}</code>"#,
                 status
             )
         }
@@ -122,70 +115,60 @@ Subscription active until: <code>{}</code>"#,
 pub fn create_bot_info(lang: &str) -> String {
     t(
         lang,
-        r#"<b>УВЕДОМЛЕНИЕ О РЕГИСТРАЦИИ ФИЛИАЛА</b>
-Вы имеете право открыть собственный филиал по выдаче VPN-талонов гражданам.
+        r#"<b>Создайте свой VPN-бот и зарабатывайте</b>
 
-<b>Условия концессии:</b>
-• Вы забираете <b>50% от суммы уплаченных пошлин</b> в вашем филиале.
-• Вы сами устанавливаете размер пошлин на талоны.
-• Выдача ключей и содержание серверов осуществляется Главным Управлением.
+Подключите собственного бота к нашей сети и получайте <b>50% от всех платежей</b> ваших пользователей.
 
-<b>Порядок регистрации:</b>
-1. Обратитесь к @BotFather для получения регистрационного токена.
-2. Скопируйте токен.
-3. Нажмите на команду ниже (чтобы скопировать её) и отправьте нам вместе с токеном через пробел:
-<code>/createbot </code>"#,
+<b>Преимущества:</b>
+• Вы сами устанавливаете цены
+• Пользователи не знают, что используют нашу инфраструктуру
+• Мы полностью занимаемся серверами и технической частью
 
-        r#"<b>🤖 Create your own VPN bot and earn money!</b>
-You can connect your own bot to our network and get <b>50%</b> of every purchase made by your users.
+<b>Как подключить бота:</b>
+1. Откройте @BotFather и создайте нового бота
+2. Скопируйте токен
+3. Отправьте нам команду:
+/createbot ваш_токен"#,
 
-<b>Terms:</b>
-• Your users won't know they are using our network.
-• You can set your own custom prices for plans.
-• We handle all the technical stuff (servers, key generation).
+        r#"<b>🤖 Create your own VPN bot and earn money</b>
 
-<b>How to start:</b>
-1. Go to @BotFather and create a new bot.
-2. Copy the token (e.g., <code>12345:ABCdef...</code>).
-3. Tap the command below to copy it, and send it to us with your token:
-<code>/createbot </code>"#,
+Connect your bot to our network and get <b>50%</b> of every payment from your users.
+
+<b>Benefits:</b>
+• You set your own prices
+• Your users won't know they are using our infrastructure
+• We handle all servers and technical work
+
+<b>How to connect:</b>
+1. Open @BotFather and create a new bot
+2. Copy the token
+3. Send us the command:
+/createbot your_token"#
     )
 }
 
 pub fn manage_my_bot(lang: &str, multibot_enabled: bool) -> String {
     let base = t(
         lang,
-        r#"⚙️ <b>ПУЛЬТ УПРАВЛЕНИЯ ФИЛИАЛОМ</b>
-Добро пожаловать в кабинет начальника узла связи. Здесь вы можете управлять вашим персональным VPN-ботом, настраивать размер пошлин и вести учет граждан.
-"#,
-        r#"⚙️ <b>Bot Management Panel</b>
-Welcome to your bot's dashboard. Here you can manage your personal VPN bot, set prices, and track statistics.
-"#,
+        "⚙️ <b>Управление ботом</b>\n\nЗдесь вы можете настраивать цены, смотреть статистику и управлять своим VPN-ботом.",
+        "⚙️ <b>Bot Management</b>\n\nHere you can set prices, view statistics and manage your VPN bot."
     );
 
     let multibot_status = if multibot_enabled {
-        if lang == "ru" {
-            "🌐 <b>Филиальная сеть:</b> <code>ВКЛЮЧЕНА</code>\n\
-Вы можете разрешать пользователям запускать собственные копии вашего бота.\n\n"
-        } else {
-            "🌐 <b>Branch network:</b> <code>ENABLED</code>\n\
-Users can create their own copies (branches) of your bot.\n\n"
-        }
+        t(
+            lang,
+            "\n\n🌐 <b>Сеть филиалов:</b> <code>Включена</code>\nПользователи могут создавать свои копии вашего бота.\n\n",
+            "\n\n🌐 <b>Branch network:</b> <code>ENABLED</code>\nUsers can create copies of your bot.\n\n"
+        )
     } else {
-        if lang == "ru" {
-            "🌐 <b>Филиальная сеть:</b> <code>ВЫКЛЮЧЕНА</code>\n\
-Новые филиалы создавать нельзя, только основной бот.\n\n"
-        } else {
-            "🌐 <b>Branch network:</b> <code>DISABLED</code>\n\
-New branches cannot be created, only the main bot is active.\n\n"
-        }
+        t(
+            lang,
+            "\n\n🌐 <b>Сеть филиалов:</b> <code>Отключена</code>\nСоздание новых копий бота недоступно.\n\n",
+            "\n\n🌐 <b>Branch network:</b> <code>DISABLED</code>\nCreating new copies of the bot is not available.\n\n"
+        )
     };
 
-    let footer = t(
-        lang,
-        "<i>Выберите необходимую директиву:</i>",
-        "<i>Choose an action below:</i>",
-    );
+    let footer = t(lang, "<i>Выберите действие:</i>", "<i>Choose an action:</i>");
 
     format!("{base}{multibot_status}{footer}")
 }
@@ -193,40 +176,35 @@ New branches cannot be created, only the main bot is active.\n\n"
 pub fn manage_bot_plans_text(lang: &str) -> String {
     t(
         lang,
-        "⚙️ <b>НАСТРОЙКА ТАРИФОВ</b>\n\n\
-Выберите период, для которого хотите изменить стоимость подписки.\n\
-<i>Ваши пользователи будут видеть именно те цены, которые вы здесь установите.</i>",
-        "⚙️ <b>PLAN CONFIGURATION</b>\n\n\
-Select the subscription period you want to change the price for.\n\
-<i>Your users will see the exact prices you set here.</i>",
+        "⚙️ <b>Настройка тарифов</b>\n\nВыберите период подписки, цену которого хотите изменить.\n\n<i>Пользователи будут видеть цены, которые вы установите.</i>",
+        "⚙️ <b>Plan Configuration</b>\n\nSelect the subscription period you want to change the price for.\n\n<i>Your users will see the prices you set.</i>"
     )
 }
 
 pub fn manage_bot_stats_text(lang: &str, stats: &BotOwnerStats) -> String {
     match lang {
         "ru" => format!(
-            r#"📊 <b>Статистика филиала</b>
+            r#"📊 <b>Статистика бота</b>
 
-👥 <b>Пользователи:</b>
-• Всего пользователей: <code>{}</code>
+👥 <b>Пользователи</b>
+• Всего: <code>{}</code>
 • Активны за 30 дней: <code>{}</code>
 • Купили подписку: <code>{}</code>
-• Активных подписок сейчас: <code>{}</code>
+• Активных подписок: <code>{}</code>
 
-💰 <b>Финансы:</b>
-• Общая выручка филиала: <b>${:.2}</b>
-• Твоя доля: <b>{}%</b>
-• Ты заработал всего: <b>${:.2}</b>
+💰 <b>Финансы</b>
+• Общая выручка: <b>${:.2}</b>
+• Ваша доля: <b>{}%</b>
+• Вы заработали: <b>${:.2}</b>
 • Доступно к выводу: <b>${:.2}</b>
 
-🤝 <b>Реферальная программа:</b>
-• Привлечено рефералов: <code>{}</code>
-• Из них оплатили: <code>{}</code>
+🤝 <b>Рефералы</b>
+• Приглашено: <code>{}</code>
+• Оплатили: <code>{}</code>
 
-📈 <b>Дополнительно:</b>
+📈 <b>Дополнительно</b>
 • Средний чек: <b>${:.2}</b>
-• Последняя продажа: <i>{}</i>
-"#,
+• Последняя продажа: <i>{}</i>"#,
             stats.total_users,
             stats.active_users_30d,
             stats.users_with_subscription,
@@ -237,35 +215,33 @@ pub fn manage_bot_stats_text(lang: &str, stats: &BotOwnerStats) -> String {
             stats.your_balance_usd,
             stats.total_referrals,
             stats.paid_referrals,
-            stats.avg_order_value.unwrap().to_f64().unwrap(),
+            stats.avg_order_value.and_then(|v| v.to_f64()).unwrap_or(0.0),
             stats.last_sale_at
                 .map(|dt| dt.format("%d.%m.%Y %H:%M").to_string())
                 .unwrap_or_else(|| "—".to_string())
         ),
-
-        _ => format!(  // English version
+        _ => format!(
             r#"📊 <b>Bot Statistics</b>
 
-👥 <b>Users:</b>
-• Total users: <code>{}</code>
+👥 <b>Users</b>
+• Total: <code>{}</code>
 • Active last 30 days: <code>{}</code>
 • Purchased subscription: <code>{}</code>
-• Active subscriptions now: <code>{}</code>
+• Active subscriptions: <code>{}</code>
 
-💰 <b>Finances:</b>
+💰 <b>Finances</b>
 • Total revenue: <b>${:.2}</b>
 • Your share: <b>{}%</b>
-• You earned total: <b>${:.2}</b>
+• You earned: <b>${:.2}</b>
 • Available for withdrawal: <b>${:.2}</b>
 
-🤝 <b>Referral Program:</b>
-• Invited users: <code>{}</code>
-• Of them paid: <code>{}</code>
+🤝 <b>Referrals</b>
+• Invited: <code>{}</code>
+• Paid: <code>{}</code>
 
-📈 <b>Additional:</b>
+📈 <b>Additional</b>
 • Average order value: <b>${:.2}</b>
-• Last sale: <i>{}</i>
-"#,
+• Last sale: <i>{}</i>"#,
             stats.total_users,
             stats.active_users_30d,
             stats.users_with_subscription,
@@ -276,7 +252,7 @@ pub fn manage_bot_stats_text(lang: &str, stats: &BotOwnerStats) -> String {
             stats.your_balance_usd,
             stats.total_referrals,
             stats.paid_referrals,
-            stats.avg_order_value.unwrap().to_f64().unwrap(),
+            stats.avg_order_value.and_then(|v| v.to_f64()).unwrap_or(0.0),
             stats.last_sale_at
                 .map(|dt| dt.format("%d.%m.%Y %H:%M").to_string())
                 .unwrap_or_else(|| "—".to_string())
@@ -292,22 +268,24 @@ pub fn edit_plan_price_text(
 ) -> String {
     if lang == "ru" {
         format!(
-            "📄 <b>ДИРЕКТИВА: ИЗМЕНЕНИЕ ПОШЛИНЫ</b>\n\n\
-<b>Тариф:</b> {}\n\
-<b>Базовый сбор сети:</b> {} USD <i>(минимально допустимое значение)</i>\n\
-<b>Текущая пошлина для граждан:</b> {} USD\n\n\
-<i>Используйте пульт ниже для корректировки значения. \
-Система автоматически заблокирует попытку установить тариф ниже базового уровня.</i>",
+            r#"📄 <b>Изменение цены тарифа</b>
+
+<b>Тариф:</b> {}
+<b>Минимальная цена:</b> {} USD
+<b>Текущая цена для пользователей:</b> {} USD
+
+Используйте кнопки ниже для изменения цены."#,
             plan_name, base_price, current_price
         )
     } else {
         format!(
-            "📄 <b>MANAGE PLAN PRICE</b>\n\n\
-<b>Plan:</b> {}\n\
-<b>Network Base Price:</b> {} USD <i>(minimum allowed)</i>\n\
-<b>Current User Price:</b> {} USD\n\n\
-<i>Use the buttons below to adjust the price. \
-The system will prevent setting it below the base price.</i>",
+            r#"📄 <b>Edit Plan Price</b>
+
+<b>Plan:</b> {}
+<b>Minimum price:</b> {} USD
+<b>Current user price:</b> {} USD
+
+Use the buttons below to change the price."#,
             plan_name, base_price, current_price
         )
     }
@@ -316,56 +294,48 @@ The system will prevent setting it below the base price.</i>",
 pub fn payment_methods(lang: &str) -> String {
     t(
         lang,
-        r#"🧾 <b>Уплата госпошлины</b>
-<i>Талон будет выдан автоматически после поступления средств в казну.</i>"#,
-        r#"💳 <b>Payment Method</b>
-<i>Subscription activates automatically after payment confirmation.</i>"#,
+        "🧾 <b>Оплата подписки</b>\n\nПодписка активируется автоматически после успешной оплаты.",
+        "💳 <b>Payment Methods</b>\n\nSubscription activates automatically after payment."
     )
 }
 
 pub fn stars_plans(lang: &str) -> String {
     t(
         lang,
-        "⭐️ <b>Оплата Звездами (Telegram Stars)</b>\n\n<i>Выберите срок действия талона.</i>",
-        "⭐️ <b>Telegram Stars</b>\n\n<i>Choose a subscription period.</i>",
+        "⭐️ <b>Оплата через Telegram Stars</b>\n\nВыберите срок подписки:",
+        "⭐️ <b>Telegram Stars</b>\n\nChoose subscription period:"
     )
 }
 
 pub fn stars_invoice(lang: &str) -> String {
     t(
         lang,
-        "💳 <b>Оплата звездами</b>\n\nНажмите кнопку ниже, чтобы перейти к безопасной оплате через Telegram Stars.",
-        "💳 <b>Pay with Stars</b>\n\nClick the button below to proceed with secure Telegram Stars payment.",
+        "💳 <b>Оплата Telegram Stars</b>\n\nНажмите кнопку ниже для перехода к оплате.",
+        "💳 <b>Pay with Telegram Stars</b>\n\nTap the button below to proceed."
     )
 }
 
 pub fn stars_done(lang: &str, sub_url: String) -> String {
     match lang {
-        "ru" => format!(
-            "✅ <b>Оплата получена, подписка активирована!</b>\n\n🔗 Ваша ссылка:\n<code>{}</code>",
-            sub_url
-        ),
-        _ => format!(
-            "✅ <b>Payment received, subscription activated!</b>\n\n🔗 Your link:\n<code>{}</code>",
-            sub_url
-        ),
+        "ru" => format!("✅ <b>Оплата прошла успешно!</b>\n\n🔗 Ваша ссылка:\n<code>{}</code>", sub_url),
+        _ => format!("✅ <b>Payment successful!</b>\n\n🔗 Your link:\n<code>{}</code>", sub_url),
     }
 }
 
 pub fn cryptobot_done(lang: &str, plan: i32, expire_at: String) -> String {
     match lang {
         "ru" => format!(
-            "✅ <b>Оплата прошла успешно!</b>\n\n\
-📦 План: <b>{}</b>\n\
-📅 Активна до: <b>{}</b>\n\n\
-Ваша ссылка для подключения 👇",
+            "✅ <b>Оплата успешно прошла</b>\n\n\
+             📦 Тариф: <b>{} мес.</b>\n\
+             📅 Активно до: <b>{}</b>\n\n\
+             Ваша ссылка для подключения 👇",
             plan, expire_at
         ),
         _ => format!(
             "✅ <b>Payment successful!</b>\n\n\
-📦 Plan: <b>{}</b>\n\
-📅 Active until: <b>{}</b>\n\n\
-Your connection link 👇",
+             📦 Plan: <b>{} months</b>\n\
+             📅 Active until: <b>{}</b>\n\n\
+             Your connection link 👇",
             plan, expire_at
         ),
     }
@@ -374,8 +344,8 @@ Your connection link 👇",
 pub fn crypto_currencies(lang: &str) -> String {
     t(
         lang,
-        "🪙 <b>Оплата иностранной крипто-валютой</b>\n\n<i>Укажите тип вражеского актива для конвертации.</i>",
-        "🪙 <b>Cryptocurrency</b>\n\n<i>Choose a currency to pay with.</i>",
+        "🪙 <b>Оплата криптовалютой</b>\n\nВыберите валюту для оплаты:",
+        "🪙 <b>Cryptocurrency Payment</b>\n\nChoose a currency:"
     )
 }
 
@@ -393,22 +363,21 @@ pub fn crypto_plan(
         "TON" => "💎",
         _ => "🪙",
     };
-
     match lang {
         "ru" => format!(
-            r#"🧾 <b>Госпошлина в {} {}</b>
-1 месяц - <code>{} {}</code>
-3 месяца - <code>{} {}</code>
-6 месяцев - <code>{} {}</code>
-1 год - <code>{} {}</code>"#,
+            r#"🧾 <b>Оплата в {} {}</b>
+1 месяц — <code>{} {}</code>
+3 месяца — <code>{} {}</code>
+6 месяцев — <code>{} {}</code>
+1 год — <code>{} {}</code>"#,
             icon, currency, one, currency, three, currency, six, currency, year, currency
         ),
         _ => format!(
             r#"💳 <b>Pay in {} {}</b>
-1 month - <code>{} {}</code>
-3 months - <code>{} {}</code>
-6 months - <code>{} {}</code>
-1 year - <code>{} {}</code>"#,
+1 month — <code>{} {}</code>
+3 months — <code>{} {}</code>
+6 months — <code>{} {}</code>
+1 year — <code>{} {}</code>"#,
             icon, currency, one, currency, three, currency, six, currency, year, currency
         ),
     }
@@ -417,30 +386,24 @@ pub fn crypto_plan(
 pub fn invoice(lang: &str) -> String {
     t(
         lang,
-        r#"🧾 <b>Квитанция на оплату</b>
-
-Нажмите на кнопку ниже для внесения средств.
-<i>Талон будет выдан автоматически после штампа об оплате.</i>"#,
-        r#"🧾 <b>Invoice</b>
-
-Tap the button below to proceed to payment.
-<i>Subscription activates automatically after confirmation.</i>"#,
+        "🧾 <b>Оплата подписки</b>\n\nНажмите кнопку ниже, чтобы оплатить.",
+        "🧾 <b>Invoice</b>\n\nTap the button below to pay."
     )
 }
 
 pub fn subscription_activated(lang: &str, expires: &str, link: &str) -> String {
     match lang {
         "ru" => format!(
-            r#"✅ <b>Талон успешно оформлен!</b>
-⏳ Одобрен доступ до: <code>{}</code>
-🔗 Ссылка для прокладки виртуального кабеля:
+            r#"✅ <b>Подписка активирована!</b>
+⏳ Действует до: <code>{}</code>
+🔗 Ваша ссылка для подключения:
 <code>{}</code>"#,
             expires, link
         ),
         _ => format!(
             r#"✅ <b>Subscription activated!</b>
 ⏳ Active until: <code>{}</code>
-🔗 Connection link:
+🔗 Your connection link:
 <code>{}</code>"#,
             expires, link
         ),
@@ -450,17 +413,17 @@ pub fn subscription_activated(lang: &str, expires: &str, link: &str) -> String {
 pub fn trial_activated(lang: &str, link: &str) -> String {
     match lang {
         "ru" => format!(
-            r#"🎫 <b>Выдан льготный талон!</b>
-⏳ Срок действия: 1 сутки
-📦 Лимит: 1 ГБ
-🔗 Ссылка для прокладки кабеля:
+            r#"🎁 <b>Пробный период активирован!</b>
+⏳ Действует: 3 дня
+📦 Лимит трафика: 5 ГБ
+🔗 Ссылка для подключения:
 <code>{}</code>"#,
             link
         ),
         _ => format!(
-            r#"🎁 <b>Trial period activated!</b>
-⏳ Duration: 1 day
-📦 Traffic: 1 GB
+            r#"🎁 <b>Trial activated!</b>
+⏳ Duration: 3 days
+📦 Traffic limit: 5 GB
 🔗 Connection link:
 <code>{}</code>"#,
             link
@@ -468,7 +431,8 @@ pub fn trial_activated(lang: &str, link: &str) -> String {
     }
 }
 
-// ─── Referral ─────────────────────────────────────────────────────────────────
+// ─── Referral ────────────────────────────────────────────────────────────────
+
 pub fn referral_menu(
     lang: &str,
     ref_count: i32,
@@ -478,18 +442,18 @@ pub fn referral_menu(
 ) -> String {
     match lang {
         "ru" => format!(
-            r#"🤝 <b>Программа вербовки граждан</b>
+            r#"🤝 <b>Реферальная программа</b>
 
-Привлекайте новых товарищей и получайте поощрения от Министерства!
+Приглашайте друзей и получайте бонусы:
 
-• За каждого завербованного, кто впервые оплатит талон: <b>+7 дней</b> к вашему талону.
-• За каждую уплату пошлины вашим товарищем: <b>15%</b> кешбэка на ваш счёт.
+• За первого оплатившего друга — <b>+7 дней</b> к вашей подписке
+• 15% кешбэка с каждой оплаты ваших рефералов
 
-👥 Завербовано: <b>{}</b>
-🎁 Накоплено бонусных дней: <b>{} дн.</b>
-💸 На счёте: <b>${:.2}</b>
+👥 Приглашено: <b>{}</b>
+🎁 Бонусных дней: <b>{}</b>
+💸 Баланс: <b>${:.2}</b>
 
-💳 Вывод средств (через CryptoBot) доступен при накоплении от 20$.
+🫰По вопросам выводов писать сюда: <b>@talon_admin</b>
 
 🔗 Ваша реферальная ссылка:
 <code>{}</code>"#,
@@ -498,16 +462,14 @@ pub fn referral_menu(
         _ => format!(
             r#"🤝 <b>Referral Program</b>
 
-Invite friends and earn rewards!
+Invite friends and earn rewards:
 
-• For every invited friend who makes their **first payment**: <b>+7 days</b> added to your subscription.
-• For every purchase your friend makes: <b>15%</b> cashback to your balance.
+• +7 days to your subscription for every friend who makes their first payment
+• 15% cashback from every payment of your referrals
 
 👥 Invited: <b>{}</b>
-🎁 Earned bonus days: <b>{} days</b>
-💸 Your balance: <b>${:.2}</b>
-
-💳 Withdrawals via CryptoBot available from $20+.
+🎁 Bonus days: <b>{}</b>
+💸 Balance: <b>${:.2}</b>
 
 🔗 Your referral link:
 <code>{}</code>"#,
@@ -519,88 +481,78 @@ Invite friends and earn rewards!
 pub fn referral_reward_credited(lang: &str, days: i32) -> String {
     t(
         lang,
-        &format!("🎁 Начислено {} суток. Ваш товарищ приобрел талон.", days),
-        &format!("🎁 +{} days. Your friend just subscribed.", days),
+        &format!("🎁 +{} дней к подписке. Ваш друг оформил платную подписку.", days),
+        &format!("🎁 +{} days added to your subscription. Your friend subscribed.", days)
     )
 }
 
 pub fn referral_bonus_received(lang: &str, days: i32) -> String {
     t(
         lang,
-        &format!("🎁 К вашему талону добавлено {} суток за вербовку.", days),
-        &format!("🎁 +{} days added to your subscription.", days),
+        &format!("🎁 К вашей подписке добавлено {} дней.", days),
+        &format!("🎁 +{} days have been added to your subscription.", days)
     )
 }
 
-// ─── Voucher ──────────────────────────────────────────────────────────────────
+// ─── Voucher ─────────────────────────────────────────────────────────────────
+
 pub fn voucher_created(code: &str, days: i32) -> String {
     let duration = match days {
         1 => "1 день".to_string(),
         7 => "7 дней".to_string(),
         30 => "30 дней".to_string(),
         180 => "180 дней".to_string(),
-        365 => "365 дней".to_string(),
+        365 => "1 год".to_string(),
         d => format!("{} дней", d),
     };
-
-    format!(
-        "📝 <b>Выписан накладной лист!</b>\n\nКод: <code>{}</code>\nСрок: {}",
-        code, duration
-    )
+    format!("📝 <b>Ваучер создан</b>\n\nКод: <code>{}</code>\nСрок действия: {}", code, duration)
 }
 
 pub fn voucher_activated(lang: &str, expires: &str) -> String {
     t(
         lang,
-        &format!("✅ <b>Накладной лист применен!</b>\n\nВаш талон продлен до <code>{}</code>.", expires),
-        &format!("✅ <b>Voucher activated!</b>\n\nSubscription is active until <code>{}</code>.", expires),
+        &format!("✅ <b>Ваучер успешно активирован!</b>\n\nПодписка действительна до <code>{}</code>.", expires),
+        &format!("✅ <b>Voucher activated successfully!</b>\n\nSubscription is active until <code>{}</code>.", expires)
     )
 }
 
 pub fn voucher_expired(lang: &str) -> String {
-    t(
-        lang,
-        "❌ Данный накладной лист уже был погашен или просрочен.",
-        "❌ This voucher has already been used.",
+    t(lang,
+        "❌ Этот ваучер уже использован или срок его действия истёк.",
+        "❌ This voucher has already been used or has expired."
     )
 }
 
 pub fn voucher_invalid(lang: &str) -> String {
-    t(
-        lang,
-        "❌ Ошибка 404: Накладной лист не найден или подделан.",
-        "❌ Invalid voucher code. Please check and try again.",
+    t(lang,
+        "❌ Неверный код ваучера.",
+        "❌ Invalid voucher code."
     )
 }
 
-// ─── Admin ────────────────────────────────────────────────────────────────────
+// ─── Admin ───────────────────────────────────────────────────────────────────
+
 pub fn admin_menu(lang: &str) -> String {
-    t(
-        lang,
-        "⚙️ <b>Пульт Управления Министерством</b>",
-        "⚙️ <b>Admin Panel</b>",
-    )
+    t(lang, "⚙️ <b>Админ-панель</b>", "⚙️ <b>Admin Panel</b>")
 }
 
 pub fn admin_create_voucher(lang: &str) -> String {
-    t(
-        lang,
-        "📝 <b>Выписать накладной лист</b>\n\nВыберите срок действия талона:",
-        "🎫 <b>Create a voucher</b>\n\nChoose the duration of the voucher:",
+    t(lang,
+        "📝 <b>Создать ваучер</b>\n\nВыберите срок действия:",
+        "🎫 <b>Create Voucher</b>\n\nChoose duration:"
     )
 }
 
 pub fn request_change_bot_logo(lang: &str) -> String {
     t(
         lang,
-        "🖼 Отправьте новое изображение для герба филиала.\nВы можете добавить подпись (caption), она будет показана сверху изображения.",
-        "🖼 Send a new logo image for your branch.\nYou can add a caption that will be shown above the image.",
+        "🖼 Отправьте новое изображение для логотипа бота.\nМожно добавить подпись.",
+        "🖼 Send a new logo image for your bot.\nYou can add a caption."
     )
 }
 
 pub fn change_bot_logo(lang: &str) -> String {
-    t(
-        lang,
+    t(lang,
         "Пожалуйста, отправьте изображение (фото).",
         "Please send an image (photo)."
     )
@@ -609,46 +561,40 @@ pub fn change_bot_logo(lang: &str) -> String {
 pub fn request_start_text(lang: &str) -> String {
     t(
         lang,
-        "📝 Отправьте новый текст для приветственного сообщения (/start).\n\nПоддерживается HTML-форматирование.\n\nПример для копирования:\n<code>&lt;b&gt;Добро пожаловать!&lt;/b&gt;\n&lt;i&gt;VPN уже ждёт вас&lt;/i&gt;\n&lt;a href=&quot;https://t.me/support&quot;&gt;Поддержка&lt;/a&gt;</code>",
-        "📝 Send new text for the welcome message (/start).\n\nHTML formatting is supported.\n\nCopy example:\n<code>&lt;b&gt;Welcome!&lt;/b&gt;\n&lt;i&gt;Your VPN is ready&lt;/i&gt;\n&lt;a href=&quot;https://t.me/support&quot;&gt;Support&lt;/a&gt;</code>",
+        "📝 Отправьте новый текст для приветственного сообщения (/start).\nПоддерживается HTML-форматирование.",
+        "📝 Send new text for the /start welcome message.\nHTML formatting is supported."
     )
 }
 
 pub fn start_text(lang: &str) -> String {
     t(
         lang,
-        "📝 Пожалуйста, отправьте текст для приветственного сообщения.\n\nПример:\n<code>&lt;b&gt;Добро пожаловать!&lt;/b&gt;\n&lt;i&gt;Здесь будет ваш текст&lt;/i&gt;\n&lt;a href=&quot;https://t.me/support&quot;&gt;Поддержка&lt;/a&gt;</code>",
-        "📝 Please send the welcome text.\n\nExample:\n<code>&lt;b&gt;Welcome!&lt;/b&gt;\n&lt;i&gt;Your text goes here&lt;/i&gt;\n&lt;a href=&quot;https://t.me/support&quot;&gt;Support&lt;/a&gt;</code>",
+        "📝 Отправьте текст для команды /start.\nПоддерживается HTML.",
+        "📝 Send the text for the /start command.\nHTML is supported."
     )
 }
 
 pub fn request_bot_broadcast(lang: &str) -> String {
     t(
         lang,
-        "📢 Отправьте сообщение, которое будет разослано всем пользователям вашего филиала.\nМожно отправить текст, фото, видео, документ и т.д.",
-        "📢 Send the message that will be broadcast to all users of your branch.\nYou can send text, photo, video, document, etc.",
+        "📢 Отправьте сообщение, которое нужно разослать всем пользователям вашего бота.",
+        "📢 Send the message you want to broadcast to all users of your bot."
     )
 }
 
 pub fn bot_broadcast(lang: &str) -> String {
     t(
         lang,
-    "В вашем филиале пока нет пользователей для рассылки.",
-    "There are no users in your branch to send broadcast to."
+        "У вашего бота пока нет пользователей для рассылки.",
+        "Your bot has no users to send a broadcast to yet."
     )
 }
 
 pub fn starting_bot_broadcast(lang: &str, user_count: usize) -> String {
     t(
         lang,
-        &format!(
-            "📢 Начинаю рассылку {} пользователям...\nЭто может занять некоторое время.",
-            user_count
-        ),
-        &format!(
-            "📢 Starting broadcast to {} users...\nThis may take some time.",
-            user_count
-        ),
+        &format!("📢 Начинаю рассылку {} пользователям...", user_count),
+        &format!("📢 Starting broadcast to {} users...", user_count)
     )
 }
 
@@ -656,19 +602,19 @@ pub fn broadcast_completed(lang: &str, success: usize, failed: usize, total: usi
     t(
         lang,
         &format!(
-            "✅ Рассылка успешно завершена!\n\n\
-             Отправлено: <b>{}</b>\n\
+            "✅ Рассылка завершена!\n\n\
+             Успешно отправлено: <b>{}</b>\n\
              Не удалось отправить: <b>{}</b>\n\
              Всего пользователей: <b>{}</b>",
             success, failed, total
         ),
         &format!(
-            "✅ Broadcast completed successfully!\n\n\
-             Sent: <b>{}</b>\n\
-             Failed: <b>{}</b>\n\
+            "✅ Broadcast completed!\n\n\
+             Sent successfully: <b>{}</b>\n\
+             Failed to send: <b>{}</b>\n\
              Total users: <b>{}</b>",
             success, failed, total
-        ),
+        )
     )
 }
 

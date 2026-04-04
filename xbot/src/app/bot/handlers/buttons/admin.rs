@@ -14,7 +14,7 @@ pub fn admin_menu() -> InlineKeyboardMarkup {
 pub fn admin_voucher_duration() -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![
-            Btn::callback("1 день", "admin_voucher_new:1"),
+            Btn::callback("3 деня", "admin_voucher_new:1"),
             Btn::callback("7 дней", "admin_voucher_new:7"),
         ],
         vec![

@@ -118,15 +118,10 @@ pub async fn account(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) -> 
 
     let expires_at = user_service::get_user_subscription_info(ctx.user.tg_id, &state.pool).await?;
 
-    let allow_multiple_bot =
-        bot_service::select_multiple_bot(&state.pool, &state.bot_info.bot_uuid)
-            .await
-            .unwrap_or(true);
-
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::account(lang, expires_at))
         .parse_mode(ParseMode::Html)
-        .reply_markup(menu::account_menu(lang, allow_multiple_bot))
+        .reply_markup(menu::account_menu(lang))
         .await?;
 
     bot.answer_callback_query(query.id).await?;
@@ -258,6 +253,11 @@ pub async fn referrals(
             return Ok(());
         }
     };
+    
+    let allow_multiple_bot =
+        bot_service::select_multiple_bot(&state.pool, &state.bot_info.bot_uuid)
+            .await
+            .unwrap_or(true);
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::referral_menu(
@@ -268,7 +268,7 @@ pub async fn referrals(
             user_info.balance.to_f64().unwrap_or(0.0),
         ))
         .parse_mode(ParseMode::Html)
-        .reply_markup(menu::referral_menu(lang, ctx.user.tg_id, bot_username))
+        .reply_markup(menu::referral_menu(lang, ctx.user.tg_id, bot_username, allow_multiple_bot))
         .await?;
 
     bot.answer_callback_query(query.id).await?;

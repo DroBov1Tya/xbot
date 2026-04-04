@@ -27,6 +27,18 @@ pub async fn handle_awaiting_logo(
     let pool = &state.pool;
     let bot_uuid = &state.bot_info.bot_uuid;
     
+    let owner_uuid = &state.bot_info.owner_uid.as_deref().unwrap();
+
+    if !bot_service::check_bot_ownership(
+        pool,
+        bot_uuid,
+        owner_uuid,
+    )
+    .await?
+    {
+        return Ok(());
+    }
+    
     let photos = msg.photo();
     let photo = match photos.and_then(|p| p.last()) {
         Some(p) => p,
@@ -65,6 +77,17 @@ pub async fn handle_awaiting_start_text(
     let lang = user.language.as_str();
     let pool = &state.pool;
     let bot_uuid = &state.bot_info.bot_uuid;
+    let bot_owner = &state.bot_info.owner_uid.as_deref().unwrap();
+    
+    if !bot_service::check_bot_ownership(
+        pool,
+        bot_uuid,
+        bot_owner,
+    )
+    .await?
+    {
+        return Ok(());
+    }
     
     let text = match msg.text() {
         Some(t) if !t.trim().is_empty() => t.trim().to_string(),
@@ -89,59 +112,73 @@ pub async fn handle_awaiting_broadcast(
     bot: MyBot,
     dialogue: MyDialogue,
     msg: Message,
-    state: Arc<AppState>
+    state: Arc<AppState>,
 ) -> HandlerResult {
     let Some(user) = resolve_message(&msg, &state).await else {
         return Ok(());
     };
+
     let lang = user.language.as_str();
     let pool = &state.pool;
     let bot_uuid = &state.bot_info.bot_uuid;
-    
+    let bot_owner = state.bot_info.owner_uid.as_deref().unwrap_or("");
+
+    if !bot_service::check_bot_ownership(pool, bot_uuid, bot_owner).await? {
+        return Ok(());
+    }
+
     let bot_users = bot_service::get_bot_users(pool, bot_uuid).await?;
     if bot_users.is_empty() {
-        bot.send_message(msg.chat.id, text::bot_broadcast(lang))
-            .await?;
+        bot.send_message(msg.chat.id, text::bot_broadcast(lang)).await?;
         dialogue.update(State::Idle).await?;
         return Ok(());
     }
-    
+
     let total = bot_users.len();
-    let mut success = 0;
-    let mut failed = 0;
-    
+
     let start_message = bot.send_message(
-            msg.chat.id,
-            text::starting_bot_broadcast(lang, total)
-        ).await?;
-    
-    for (i, tg_id) in bot_users.into_iter().enumerate() {
-        let recipient = Recipient::from(ChatId(tg_id));
-        match bot.copy_message(recipient, msg.chat.id, msg.id).await {
-            Ok(_) => success += 1,
-            Err(e) => {
-                failed += 1;
-                tracing::warn!("Failed to send broadcast to user {}: {}", tg_id, e);
-            }
-        }
-
-        if i < total - 1 {
-            tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
-        }
-    }
-
-    tracing::info!(
-        "Broadcast completed for bot {}. Total: {}, Success: {}, Failed: {}",
-        bot_uuid, total, success, failed
-    );
-    
-    if let Err(e) = bot.delete_message(start_message.chat.id, start_message.id).await {
-            tracing::warn!("Failed to delete start broadcast message: {}", e);
-        }
-        
-    bot.send_message(msg.chat.id, text::broadcast_completed(lang, success, failed, total)
+        msg.chat.id,
+        text::starting_bot_broadcast(lang, total)
     ).await?;
 
     dialogue.update(State::Idle).await?;
+
+    let bot_clone = bot.clone();
+    let bot_uuid_clone = bot_uuid.clone();
+    let lang_clone = lang.to_string();
+
+    tokio::spawn(async move {
+        let mut success = 0;
+        let mut failed = 0;
+
+        for (i, tg_id) in bot_users.into_iter().enumerate() {
+            let recipient = Recipient::from(ChatId(tg_id));
+
+            match bot_clone.copy_message(recipient, msg.chat.id, msg.id).await {
+                Ok(_) => success += 1,
+                Err(e) => {
+                    failed += 1;
+                    tracing::warn!("Failed to send broadcast to user {}: {}", tg_id, e);
+                }
+            }
+
+            if i < total - 1 {
+                tokio::time::sleep(tokio::time::Duration::from_millis(400)).await;
+            }
+        }
+
+        tracing::info!(
+            "Broadcast completed for bot {}. Total: {}, Success: {}, Failed: {}",
+            bot_uuid_clone, total, success, failed
+        );
+        
+        let _ = bot_clone.delete_message(start_message.chat.id, start_message.id).await;
+
+        let _ = bot_clone.send_message(
+            msg.chat.id,
+            text::broadcast_completed(&lang_clone, success, failed, total)
+        ).await;
+    });
+
     Ok(())
 }

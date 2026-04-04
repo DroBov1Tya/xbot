@@ -50,7 +50,7 @@ pub async fn activate_trial(tg_id: i64, pool: &PgPool) -> Result<ActivationResul
             username: rw_username,
             expire_at,
             traffic_limit_bytes: config::cfg().remnawave_trial_traffic_limit,
-            hwid_device_limit: 3,
+            hwid_device_limit: config::cfg().device_limit,
             active_user_inbounds: None,
             internal_squad_uuids: squads(),
         })
@@ -118,7 +118,7 @@ pub async fn activate_paid(
             username: rw_username.clone(),
             expire_at,
             traffic_limit_bytes: traffic_bytes,
-            hwid_device_limit: 3,
+            hwid_device_limit: config::cfg().device_limit,
             active_user_inbounds: None,
             internal_squad_uuids: squads(),
         })
@@ -245,7 +245,7 @@ pub async fn activate_free(
             username: rw_username.clone(),
             expire_at,
             traffic_limit_bytes: traffic_bytes,
-            hwid_device_limit: 3,
+            hwid_device_limit: config::cfg().device_limit,
             active_user_inbounds: None,
             internal_squad_uuids: squads(),
         })

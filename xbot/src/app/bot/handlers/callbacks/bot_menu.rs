@@ -213,6 +213,22 @@ pub async fn adjust_bot_price(
 
     let plan_id: i32 = plan_id_str.parse().unwrap_or(0);
     let delta: f64 = delta_str.parse().unwrap_or(0.0);
+    
+    let owner_uuid = &state.bot_info.owner_uid.as_deref().unwrap();
+
+    if !bot_service::check_bot_ownership(
+        pool,
+        state.bot_info.bot_uuid.as_str(),
+        owner_uuid,
+    )
+    .await?
+    {
+        bot.answer_callback_query(query.id)
+            .text("У вас нет прав на управление этим ботом.")
+            .show_alert(true)
+            .await?;
+        return Ok(());
+    }
 
     match bot_service::adjust_bot_plan_price(pool, &state.bot_info.bot_uuid, plan_id, delta).await {
         Ok(adj_result) => {

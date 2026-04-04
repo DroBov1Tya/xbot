@@ -30,6 +30,7 @@ pub struct Config {
     // Trial & Referral
     pub trial_days: i64,
     pub referral_bonus_days: i32,
+    pub device_limit: i32,
 
     // CryptoBot
     pub cryptobot_token: String,
@@ -102,6 +103,7 @@ impl Config {
 
             trial_days: env_parse("TRIAL_DAYS"),
             referral_bonus_days: env_parse("REFERRAL_BONUS_DAYS"),
+            device_limit: env_parse("DEVICE_LIMIT"),
 
             webapp_url: env_or("WEBAPP_URL", "https://example.com"),
 

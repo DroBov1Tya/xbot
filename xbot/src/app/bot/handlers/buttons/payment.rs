@@ -1,8 +1,6 @@
 use teloxide::types::{InlineKeyboardButton as Btn, InlineKeyboardMarkup};
 use url::Url;
 
-use crate::config;
-
 fn t<'a>(lang: &str, ru: &'a str, en: &'a str) -> &'a str {
     if lang == "ru" { ru } else { en }
 }
@@ -10,7 +8,7 @@ fn t<'a>(lang: &str, ru: &'a str, en: &'a str) -> &'a str {
 fn nav(lang: &str, back_data: &str) -> Vec<Btn> {
     vec![
         Btn::callback(t(lang, "← Назад", "← Back"), back_data),
-        Btn::callback(t(lang, "← Меню", "← Menu"), "back_to_menu"),
+        Btn::callback(t(lang, "← Главное меню", "← Main Menu"), "back_to_menu"),
     ]
 }
 
@@ -18,29 +16,29 @@ pub fn payment_methods(lang: &str) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![Btn::callback("⭐ Telegram Stars", "pay_with_stars")],
         vec![Btn::callback(
-            t(lang, "💰 Криптовалюта", "💰 Cryptocurrency"),
+            t(lang, "🪙 Криптовалюта", "🪙 Cryptocurrency"),
             "pay_with_crypto",
         )],
         nav(lang, "account_menu"),
     ])
 }
 
-pub fn stars_plans(lang: &str) -> InlineKeyboardMarkup {
+pub fn stars_plans(lang: &str, prices_stars: [i64; 4]) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![Btn::callback(
-            format!("{} ⭐", t(lang, "1 месяц", "1 month")),
+            format!("{} - {} ⭐", t(lang, "1 месяц", "1 month"), prices_stars[0]),
             "stars_buy:month",
         )],
         vec![Btn::callback(
-            format!("{} ⭐", t(lang, "3 месяца", "3 months")),
+            format!("{} - {} ⭐", t(lang, "3 месяца", "3 months"), prices_stars[1]),
             "stars_buy:three",
         )],
         vec![Btn::callback(
-            format!("{} ⭐", t(lang, "6 месяцев", "6 months")),
+            format!("{} - {} ⭐", t(lang, "6 месяцев", "6 months"), prices_stars[2]),
             "stars_buy:six",
         )],
         vec![Btn::callback(
-            format!("{} ⭐", t(lang, "1 год", "1 year"),),
+            format!("{} - {} ⭐", t(lang, "1 год", "1 year"), prices_stars[3]),
             "stars_buy:year",
         )],
         nav(lang, "payment_methods"),
@@ -69,59 +67,48 @@ pub fn crypto_plans(
 
     if one > 0.0 {
         rows.push(vec![Btn::callback(
-            format!("{} - {} {}", t(lang, "1 месяц", "1 month"), one, currency),
+            format!("1 месяц — {} {}", one, currency),
             format!("sub_buy:month:{}:{}", currency, one),
         )]);
     }
     if three > 0.0 {
         rows.push(vec![Btn::callback(
-            format!(
-                "{} - {} {}",
-                t(lang, "3 месяца", "3 months"),
-                three,
-                currency
-            ),
+            format!("3 месяца — {} {}", three, currency),
             format!("sub_buy:three:{}:{}", currency, three),
         )]);
     }
     if six > 0.0 {
         rows.push(vec![Btn::callback(
-            format!(
-                "{} - {} {}",
-                t(lang, "6 месяцев", "6 months"),
-                six,
-                currency
-            ),
+            format!("6 месяцев — {} {}", six, currency),
             format!("sub_buy:six:{}:{}", currency, six),
         )]);
     }
     if year > 0.0 {
         rows.push(vec![Btn::callback(
-            format!("{} - {} {}", t(lang, "1 год", "1 year"), year, currency),
+            format!("1 год — {} {}", year, currency),
             format!("sub_buy:year:{}:{}", currency, year),
         )]);
     }
 
     rows.push(nav(lang, "pay_with_crypto"));
-
     InlineKeyboardMarkup::new(rows)
 }
 
 pub fn invoice(lang: &str, link: &str) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![Btn::url(
-            t(lang, "💸 Оплатить", "💸 Pay Now"),
+            t(lang, "💸 Оплатить сейчас", "💸 Pay Now"),
             Url::parse(link).unwrap(),
         )],
         nav(lang, "pay_with_crypto"),
     ])
 }
 
-pub fn invoice_stars(lang: &str, invoice_link: String, price: i64) -> InlineKeyboardMarkup {
+pub fn invoice_stars(lang: &str, invoice_link: String, _price: i64) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![Btn::url(
-            t(lang, "💸 Оплатить", "💸 Pay Now"),
-            Url::parse(invoice_link.as_str()).unwrap(),
+            t(lang, "💸 Оплатить сейчас", "💸 Pay Now"),
+            Url::parse(&invoice_link).unwrap(),
         )],
         nav(lang, "pay_with_crypto"),
     ])
@@ -130,9 +117,9 @@ pub fn invoice_stars(lang: &str, invoice_link: String, price: i64) -> InlineKeyb
 pub fn stars_done(lang: &str, sub_link: &str) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![Btn::url(
-            t(lang, "🔗 Подключиться", "🔗 Connect"),
+            t(lang, "🔗 Подключиться к VPN", "🔗 Connect to VPN"),
             Url::parse(sub_link).unwrap(),
         )],
-        nav(lang, "pay_with_crypto"),
+        nav(lang, "payment_methods"),
     ])
 }

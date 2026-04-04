@@ -54,8 +54,8 @@ pub async fn handle_trial(bot: MyBot, query: CallbackQuery, state: Arc<AppState>
             bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
                 .caption(format!(
                     "✅ <b>Пробный период активирован!</b>\n\n\
-                     ⏳ Срок: <b>1 день</b>\n\
-                     📦 Трафик: <b>1 ГБ</b>\n\n\
+                     ⏳ Срок: <b>3 дня</b>\n\
+                     📦 Трафик: <b>5 ГБ</b>\n\n\
                      🔗 Ваша ссылка:\n<code>{}</code>",
                     r.subscription_url
                 ))
