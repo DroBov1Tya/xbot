@@ -1,5 +1,3 @@
-// database/voucher.rs
-
 use anyhow::{Error, Result};
 use sqlx::{PgPool, Row};
 use tracing::{error, info};

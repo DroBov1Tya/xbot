@@ -12,7 +12,7 @@ pub mod webapp;
 pub mod workers;
 
 use crate::{config, logger};
-use database::postgtes::init_new;
+use database::postgres::init_new;
 use workers::{bot_manager, crypto_rates};
 
 pub struct Application {
