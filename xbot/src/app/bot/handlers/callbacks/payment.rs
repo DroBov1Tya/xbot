@@ -17,7 +17,7 @@ use crate::app::database::{plans, rates, user};
 use crate::app::services::payments_service;
 use crate::config;
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 fn duration_to_days(duration: &str) -> Option<(i64, u32)> {
     // (days, stars_price)
@@ -66,7 +66,7 @@ async fn fetch_prices(ticker: &str, state: &Arc<AppState>) -> Option<(f64, f64, 
     }
 }
 
-// ─── Payment Methods ─────────────────────────────────────────────────────────
+// Payment Methods
 
 pub async fn select_method(
     bot: MyBot,
@@ -88,7 +88,7 @@ pub async fn select_method(
     Ok(())
 }
 
-// ─── Stars ────────────────────────────────────────────────────────────────────
+// Stars
 
 pub async fn select_stars(
     bot: MyBot,
@@ -298,7 +298,7 @@ pub async fn create_stars_invoice(
     Ok(())
 }
 
-// ─── Crypto ───────────────────────────────────────────────────────────────────
+// Crypto
 
 pub async fn select_crypto(
     bot: MyBot,

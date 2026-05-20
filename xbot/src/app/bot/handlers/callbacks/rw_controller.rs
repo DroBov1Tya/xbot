@@ -17,7 +17,7 @@ use crate::app::services::payments_service;
 use crate::app::services::subscription_service::{self, activate_trial};
 use crate::config;
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 async fn notify_referrer(bot: &MyBot, referrer_tg_id: i64, pool: &sqlx::PgPool) {
     let lang = db::get_user_language(referrer_tg_id, pool)
@@ -42,7 +42,7 @@ async fn notify_referrer(bot: &MyBot, referrer_tg_id: i64, pool: &sqlx::PgPool) 
         .map_err(|e| error!("❌ Уведомление рефереру tg_id={} err={}", referrer_tg_id, e));
 }
 
-// ─── Trial ────────────────────────────────────────────────────────────────────
+// Trial
 
 pub async fn handle_trial(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) -> Result<()> {
     let Some(ctx) = resolve_callback(&query, &state).await else {

@@ -15,7 +15,7 @@ use crate::app::bot::utils::{register::resolve_callback, text};
 use crate::app::database::{referrals, user as db};
 use crate::app::services::{bot_service, user_service};
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 async fn edit_main_menu(
     bot: &MyBot,
@@ -55,7 +55,7 @@ async fn edit_main_menu(
     Ok(())
 }
 
-// ─── Handlers ─────────────────────────────────────────────────────────────────
+// Handlers
 
 pub async fn open(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) -> Result<(), Error> {
     let Some(ctx) = resolve_callback(&query, &state).await else {

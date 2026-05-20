@@ -52,16 +52,15 @@ pub fn help(lang: &str) -> String {
 По ссылке вы найдёте все необходимые приложения и пошаговые инструкции.
 
 <b>⚠️ Важно для пользователей iPhone</b>
-В российском App Store многие популярные VPN-приложения недоступны.
+В российском App Store некоторые VPN-приложения могут быть недоступны.
 
 Как скачать:
-1. Перейдите на сайт https://usaddressgenerator.com
-2. Сгенерируйте американский адрес
-3. Выйдите из текущей учётной записи App Store
-4. Создайте новый Apple ID с регионом United States
-5. Используйте сгенерированный адрес при регистрации
-6. Скачайте нужное приложение
-7. После установки можно вернуться на свой основной Apple ID"#.to_string(),
+1. Откройте App Store и перейдите в настройки своего профиля (нажмите на иконку справа вверху).
+2. Нажмите на свое имя/Apple ID, выберите раздел «Страна или регион» ➔ «Изменить страну или регион».
+3. Выберите любую другую страну (например, США или Турцию).
+4. В способах оплаты выберите «Нет» (None), а в качестве адреса и телефона укажите любые случайные данные.
+5. Найдите и скачайте нужное приложение.
+6. После установки вы можете вернуть свой прежний регион тем же способом."#.to_string(),
 
         _ => r#"❓ <b>How to connect</b>
 
@@ -72,16 +71,15 @@ pub fn help(lang: &str) -> String {
 You will find all the necessary apps and step-by-step guides there.
 
 <b>⚠️ Important for iPhone users</b>
-Many popular VPN apps are unavailable in the Russian App Store region.
+Some VPN apps may be unavailable in the Russian App Store region.
 
 How to download:
-1. Go to https://usaddressgenerator.com
-2. Generate a US address
-3. Sign out of your current Apple ID
-4. Create a new Apple ID with region United States
-5. Use the generated address during registration
-6. Download the desired VPN app
-7. You can switch back to your main Apple ID afterwards"#.to_string(),
+1. Open the App Store and tap your profile icon in the top right corner.
+2. Tap your name/Apple ID, then select "Country/Region" ➔ "Change Country or Region".
+3. Choose any other country (e.g., United States or Turkey).
+4. Select "None" as the payment method, and enter a random address and phone number.
+5. Search for and download the desired app.
+6. After installation, you can switch back to your original region using the same steps."#.to_string(),
     }
 }
 
@@ -89,23 +87,25 @@ pub fn account(lang: &str, expires_at: Option<DateTime<Utc>>) -> String {
     match lang {
         "ru" => {
             let status = match expires_at {
-                Some(dt) => format!("активна до {}", dt.format("%d.%m.%Y")),
+                Some(dt) => format!("✅ Активна до {}", dt.format("%d.%m.%Y")),
                 None => "❌ Нет активной подписки".to_string(),
             };
             format!(
                 r#"👤 <b>Личный кабинет</b>
-Статус подписки: <code>{}</code>"#,
+
+Статус подписки: <b>{}</b>"#,
                 status
             )
         }
         _ => {
             let status = match expires_at {
-                Some(dt) => dt.format("%d.%m.%Y").to_string(),
-                None => "No active subscription".to_string(),
+                Some(dt) => format!("✅ Active until {}", dt.format("%d.%m.%Y")),
+                None => "❌ No active subscription".to_string(),
             };
             format!(
                 r#"👤 <b>My Account</b>
-Subscription status: <code>{}</code>"#,
+
+Subscription status: <b>{}</b>"#,
                 status
             )
         }
@@ -115,56 +115,56 @@ Subscription status: <code>{}</code>"#,
 pub fn create_bot_info(lang: &str) -> String {
     t(
         lang,
-        r#"<b>Создайте свой VPN-бот и зарабатывайте</b>
+        r#"<b>🤖 Создайте свой VPN-бот и зарабатывайте!</b>
 
-Подключите собственного бота к нашей сети и получайте <b>50% от всех платежей</b> ваших пользователей.
+Подключите собственного бота к нашей сети и получайте <b>50% от платежей</b> ваших пользователей.
 
-<b>Преимущества:</b>
-• Вы сами устанавливаете цены
-• Пользователи не знают, что используют нашу инфраструктуру
-• Мы полностью занимаемся серверами и технической частью
+<b>Наши преимущества:</b>
+• 💰 Вы сами устанавливаете цены и тарифы.
+• 🤫 Полный White Label: пользователи не знают, чью сеть они используют.
+• ⚙️ Всё техническое обслуживание и поддержка серверов — на нас.
 
-<b>Как подключить бота:</b>
-1. Откройте @BotFather и создайте нового бота
-2. Скопируйте токен
+<b>Как запустить своего бота:</b>
+1. Перейдите в @BotFather и создайте нового бота.
+2. Скопируйте полученный API токен.
 3. Отправьте нам команду:
-/createbot ваш_токен"#,
+<code>/createbot ваш_токен</code>"#,
 
-        r#"<b>🤖 Create your own VPN bot and earn money</b>
+        r#"<b>🤖 Create your own VPN bot and start earning!</b>
 
-Connect your bot to our network and get <b>50%</b> of every payment from your users.
+Connect your own bot to our network and get <b>50% of all payments</b> from your users.
 
 <b>Benefits:</b>
-• You set your own prices
-• Your users won't know they are using our infrastructure
-• We handle all servers and technical work
+• 💰 You set your own prices and plans.
+• 🤫 White Label: users won't know you are using our infrastructure.
+• ⚙️ We fully manage the servers and all technical aspects.
 
-<b>How to connect:</b>
-1. Open @BotFather and create a new bot
-2. Copy the token
+<b>How to connect your bot:</b>
+1. Go to @BotFather and create a new bot.
+2. Copy the API token.
 3. Send us the command:
-/createbot your_token"#
+<code>/createbot your_token</code>"#
     )
 }
 
 pub fn manage_my_bot(lang: &str, multibot_enabled: bool) -> String {
     let base = t(
         lang,
-        "⚙️ <b>Управление ботом</b>\n\nЗдесь вы можете настраивать цены, смотреть статистику и управлять своим VPN-ботом.",
-        "⚙️ <b>Bot Management</b>\n\nHere you can set prices, view statistics and manage your VPN bot."
+        "⚙️ <b>Управление ботом</b>\n\nВ этом меню вы можете настраивать тарифы, просматривать статистику и управлять своим VPN-ботом.",
+        "⚙️ <b>Bot Management</b>\n\nHere you can set prices, view statistics, and manage your VPN bot."
     );
 
     let multibot_status = if multibot_enabled {
         t(
             lang,
-            "\n\n🌐 <b>Сеть филиалов:</b> <code>Включена</code>\nПользователи могут создавать свои копии вашего бота.\n\n",
-            "\n\n🌐 <b>Branch network:</b> <code>ENABLED</code>\nUsers can create copies of your bot.\n\n"
+            "\n\n🌐 <b>Сеть филиалов:</b> <code>Включена</code>\nВаши пользователи могут создавать копии вашего бота.\n\n",
+            "\n\n🌐 <b>Branch network:</b> <code>Enabled</code>\nUsers can create copies of your bot.\n\n"
         )
     } else {
         t(
             lang,
-            "\n\n🌐 <b>Сеть филиалов:</b> <code>Отключена</code>\nСоздание новых копий бота недоступно.\n\n",
-            "\n\n🌐 <b>Branch network:</b> <code>DISABLED</code>\nCreating new copies of the bot is not available.\n\n"
+            "\n\n🌐 <b>Сеть филиалов:</b> <code>Отключена</code>\nСоздание новых копий бота отключено.\n\n",
+            "\n\n🌐 <b>Branch network:</b> <code>Disabled</code>\nCreating new copies of the bot is unavailable.\n\n"
         )
     };
 
@@ -176,8 +176,8 @@ pub fn manage_my_bot(lang: &str, multibot_enabled: bool) -> String {
 pub fn manage_bot_plans_text(lang: &str) -> String {
     t(
         lang,
-        "⚙️ <b>Настройка тарифов</b>\n\nВыберите период подписки, цену которого хотите изменить.\n\n<i>Пользователи будут видеть цены, которые вы установите.</i>",
-        "⚙️ <b>Plan Configuration</b>\n\nSelect the subscription period you want to change the price for.\n\n<i>Your users will see the prices you set.</i>"
+        "⚙️ <b>Настройка тарифов</b>\n\nВыберите тариф, чтобы изменить его цену.\n\n<i>Ваши пользователи будут видеть установленные вами цены.</i>",
+        "⚙️ <b>Plan Configuration</b>\n\nSelect a plan to change its price.\n\n<i>Your users will see the prices you set.</i>"
     )
 }
 
@@ -186,23 +186,23 @@ pub fn manage_bot_stats_text(lang: &str, stats: &BotOwnerStats) -> String {
         "ru" => format!(
             r#"📊 <b>Статистика бота</b>
 
-👥 <b>Пользователи</b>
-• Всего: <code>{}</code>
-• Активны за 30 дней: <code>{}</code>
-• Купили подписку: <code>{}</code>
+👥 <b>Пользователи:</b>
+• Всего пользователей: <code>{}</code>
+• Активно за 30 дней: <code>{}</code>
+• Оплативших подписку: <code>{}</code>
 • Активных подписок: <code>{}</code>
 
-💰 <b>Финансы</b>
+💰 <b>Финансы:</b>
 • Общая выручка: <b>${:.2}</b>
 • Ваша доля: <b>{}%</b>
 • Вы заработали: <b>${:.2}</b>
 • Доступно к выводу: <b>${:.2}</b>
 
-🤝 <b>Рефералы</b>
+🤝 <b>Рефералы:</b>
 • Приглашено: <code>{}</code>
-• Оплатили: <code>{}</code>
+• С оплатой: <code>{}</code>
 
-📈 <b>Дополнительно</b>
+📈 <b>Дополнительно:</b>
 • Средний чек: <b>${:.2}</b>
 • Последняя продажа: <i>{}</i>"#,
             stats.total_users,
@@ -223,23 +223,23 @@ pub fn manage_bot_stats_text(lang: &str, stats: &BotOwnerStats) -> String {
         _ => format!(
             r#"📊 <b>Bot Statistics</b>
 
-👥 <b>Users</b>
+👥 <b>Users:</b>
 • Total: <code>{}</code>
-• Active last 30 days: <code>{}</code>
-• Purchased subscription: <code>{}</code>
+• Active (30 days): <code>{}</code>
+• Subscribed: <code>{}</code>
 • Active subscriptions: <code>{}</code>
 
-💰 <b>Finances</b>
+💰 <b>Finances:</b>
 • Total revenue: <b>${:.2}</b>
 • Your share: <b>{}%</b>
-• You earned: <b>${:.2}</b>
+• Total earned: <b>${:.2}</b>
 • Available for withdrawal: <b>${:.2}</b>
 
-🤝 <b>Referrals</b>
+🤝 <b>Referrals:</b>
 • Invited: <code>{}</code>
 • Paid: <code>{}</code>
 
-📈 <b>Additional</b>
+📈 <b>Details:</b>
 • Average order value: <b>${:.2}</b>
 • Last sale: <i>{}</i>"#,
             stats.total_users,
@@ -268,24 +268,24 @@ pub fn edit_plan_price_text(
 ) -> String {
     if lang == "ru" {
         format!(
-            r#"📄 <b>Изменение цены тарифа</b>
+            r#"⚙️ <b>Изменение цены тарифа</b>
 
-<b>Тариф:</b> {}
-<b>Минимальная цена:</b> {} USD
-<b>Текущая цена для пользователей:</b> {} USD
+• <b>Тариф:</b> {}
+• <b>Минимальная цена:</b> {} USD
+• <b>Текущая цена:</b> {} USD
 
-Используйте кнопки ниже для изменения цены."#,
+Используйте кнопки ниже, чтобы настроить стоимость тарифа для ваших пользователей."#,
             plan_name, base_price, current_price
         )
     } else {
         format!(
-            r#"📄 <b>Edit Plan Price</b>
+            r#"⚙️ <b>Edit Plan Price</b>
 
-<b>Plan:</b> {}
-<b>Minimum price:</b> {} USD
-<b>Current user price:</b> {} USD
+• <b>Plan:</b> {}
+• <b>Minimum price:</b> {} USD
+• <b>Current price:</b> {} USD
 
-Use the buttons below to change the price."#,
+Use the buttons below to set the price for your users."#,
             plan_name, base_price, current_price
         )
     }
@@ -294,8 +294,8 @@ Use the buttons below to change the price."#,
 pub fn payment_methods(lang: &str) -> String {
     t(
         lang,
-        "🧾 <b>Оплата подписки</b>\n\nПодписка активируется автоматически после успешной оплаты.",
-        "💳 <b>Payment Methods</b>\n\nSubscription activates automatically after payment."
+        "💳 <b>Оплата подписки</b>\n\nВыберите удобный способ оплаты. После подтверждения платежа подписка активируется автоматически.",
+        "💳 <b>Payment Methods</b>\n\nChoose a convenient payment method. Your subscription will activate automatically once the payment is confirmed."
     )
 }
 
@@ -317,25 +317,37 @@ pub fn stars_invoice(lang: &str) -> String {
 
 pub fn stars_done(lang: &str, sub_url: String) -> String {
     match lang {
-        "ru" => format!("✅ <b>Оплата прошла успешно!</b>\n\n🔗 Ваша ссылка:\n<code>{}</code>", sub_url),
-        _ => format!("✅ <b>Payment successful!</b>\n\n🔗 Your link:\n<code>{}</code>", sub_url),
+        "ru" => format!(
+            "✅ <b>Оплата прошла успешно!</b>\n\n\
+             🔗 Ваша персональная ссылка для подключения:\n\
+             <code>{}</code>\n\n\
+             Скопируйте её и вставьте в приложение VPN.",
+            sub_url
+        ),
+        _ => format!(
+            "✅ <b>Payment successful!</b>\n\n\
+             🔗 Your personal connection link:\n\
+             <code>{}</code>\n\n\
+             Copy and paste it into your VPN app.",
+            sub_url
+        ),
     }
 }
 
 pub fn cryptobot_done(lang: &str, plan: i32, expire_at: String) -> String {
     match lang {
         "ru" => format!(
-            "✅ <b>Оплата успешно прошла</b>\n\n\
-             📦 Тариф: <b>{} мес.</b>\n\
-             📅 Активно до: <b>{}</b>\n\n\
-             Ваша ссылка для подключения 👇",
+            "✅ <b>Оплата прошла успешно!</b>\n\n\
+             📦 <b>Тариф:</b> {} мес.\n\
+             📅 <b>Активен до:</b> {}\n\n\
+             Ваша персональная ссылка для подключения 👇",
             plan, expire_at
         ),
         _ => format!(
             "✅ <b>Payment successful!</b>\n\n\
-             📦 Plan: <b>{} months</b>\n\
-             📅 Active until: <b>{}</b>\n\n\
-             Your connection link 👇",
+             📦 <b>Plan:</b> {} months\n\
+             📅 <b>Active until:</b> {}\n\n\
+             Your personal connection link 👇",
             plan, expire_at
         ),
     }
@@ -365,19 +377,23 @@ pub fn crypto_plan(
     };
     match lang {
         "ru" => format!(
-            r#"🧾 <b>Оплата в {} {}</b>
-1 месяц — <code>{} {}</code>
-3 месяца — <code>{} {}</code>
-6 месяцев — <code>{} {}</code>
-1 год — <code>{} {}</code>"#,
+            r#"💳 <b>Оплата в {} {}</b>
+
+Выберите желаемый период подписки:
+• <b>1 месяц</b> — <code>{} {}</code>
+• <b>3 месяца</b> — <code>{} {}</code>
+• <b>6 месяцев</b> — <code>{} {}</code>
+• <b>1 год</b> — <code>{} {}</code>"#,
             icon, currency, one, currency, three, currency, six, currency, year, currency
         ),
         _ => format!(
             r#"💳 <b>Pay in {} {}</b>
-1 month — <code>{} {}</code>
-3 months — <code>{} {}</code>
-6 months — <code>{} {}</code>
-1 year — <code>{} {}</code>"#,
+
+Select the desired subscription period:
+• <b>1 month</b> — <code>{} {}</code>
+• <b>3 months</b> — <code>{} {}</code>
+• <b>6 months</b> — <code>{} {}</code>
+• <b>1 year</b> — <code>{} {}</code>"#,
             icon, currency, one, currency, three, currency, six, currency, year, currency
         ),
     }
@@ -386,25 +402,31 @@ pub fn crypto_plan(
 pub fn invoice(lang: &str) -> String {
     t(
         lang,
-        "🧾 <b>Оплата подписки</b>\n\nНажмите кнопку ниже, чтобы оплатить.",
-        "🧾 <b>Invoice</b>\n\nTap the button below to pay."
+        "💳 <b>Оплата подписки</b>\n\nНажмите кнопку ниже, чтобы перейти к безопасной оплате.",
+        "💳 <b>Invoice</b>\n\nTap the button below to proceed to secure payment."
     )
 }
 
 pub fn subscription_activated(lang: &str, expires: &str, link: &str) -> String {
     match lang {
         "ru" => format!(
-            r#"✅ <b>Подписка активирована!</b>
-⏳ Действует до: <code>{}</code>
-🔗 Ваша ссылка для подключения:
-<code>{}</code>"#,
+            r#"✅ <b>Подписка успешно активирована!</b>
+
+⏳ <b>Действует до:</b> <code>{}</code>
+🔗 <b>Ваша ссылка для подключения:</b>
+<code>{}</code>
+
+Скопируйте ссылку и вставьте её в ваше VPN-приложение."#,
             expires, link
         ),
         _ => format!(
-            r#"✅ <b>Subscription activated!</b>
-⏳ Active until: <code>{}</code>
-🔗 Your connection link:
-<code>{}</code>"#,
+            r#"✅ <b>Subscription activated successfully!</b>
+
+⏳ <b>Active until:</b> <code>{}</code>
+🔗 <b>Your connection link:</b>
+<code>{}</code>
+
+Copy the link above and paste it into your VPN app."#,
             expires, link
         ),
     }
@@ -414,18 +436,24 @@ pub fn trial_activated(lang: &str, link: &str) -> String {
     match lang {
         "ru" => format!(
             r#"🎁 <b>Пробный период активирован!</b>
-⏳ Действует: 3 дня
-📦 Лимит трафика: 5 ГБ
-🔗 Ссылка для подключения:
-<code>{}</code>"#,
+
+⏳ <b>Длительность:</b> 3 дня
+📦 <b>Лимит трафика:</b> 5 ГБ
+🔗 <b>Ссылка для подключения:</b>
+<code>{}</code>
+
+Скопируйте ссылку и вставьте её в ваше VPN-приложение."#,
             link
         ),
         _ => format!(
             r#"🎁 <b>Trial activated!</b>
-⏳ Duration: 3 days
-📦 Traffic limit: 5 GB
-🔗 Connection link:
-<code>{}</code>"#,
+
+⏳ <b>Duration:</b> 3 days
+📦 <b>Traffic limit:</b> 5 GB
+🔗 <b>Connection link:</b>
+<code>{}</code>
+
+Copy the link above and paste it into your VPN app."#,
             link
         ),
     }
@@ -444,16 +472,16 @@ pub fn referral_menu(
         "ru" => format!(
             r#"🤝 <b>Реферальная программа</b>
 
-Приглашайте друзей и получайте бонусы:
+Приглашайте друзей и получайте приятные бонусы:
 
-• За первого оплатившего друга — <b>+7 дней</b> к вашей подписке
-• 15% кешбэка с каждой оплаты ваших рефералов
+• За первого приглашенного друга с активной подпиской — <b>+7 дней подписки</b> на ваш баланс.
+• <b>15% кэшбэк</b> с каждого платежа ваших рефералов.
 
-👥 Приглашено: <b>{}</b>
-🎁 Бонусных дней: <b>{}</b>
-💸 Баланс: <b>${:.2}</b>
+👥 Приглашено друзей: <b>{}</b>
+🎁 Начислено бонусных дней: <b>{}</b>
+💸 Ваш баланс: <b>${:.2}</b>
 
-🫰По вопросам выводов писать сюда: <b>@talon_admin</b>
+💬 По вопросам вывода средств обращайтесь в поддержку: <b>@talon_admin</b>
 
 🔗 Ваша реферальная ссылка:
 <code>{}</code>"#,
@@ -464,12 +492,14 @@ pub fn referral_menu(
 
 Invite friends and earn rewards:
 
-• +7 days to your subscription for every friend who makes their first payment
-• 15% cashback from every payment of your referrals
+• <b>+7 days</b> to your subscription for every friend who makes their first payment.
+• <b>15% cashback</b> from every payment of your referrals.
 
-👥 Invited: <b>{}</b>
-🎁 Bonus days: <b>{}</b>
+👥 Friends invited: <b>{}</b>
+🎁 Bonus days earned: <b>{}</b>
 💸 Balance: <b>${:.2}</b>
+
+💬 For withdrawal inquiries, please contact support: <b>@talon_admin</b>
 
 🔗 Your referral link:
 <code>{}</code>"#,
@@ -481,16 +511,16 @@ Invite friends and earn rewards:
 pub fn referral_reward_credited(lang: &str, days: i32) -> String {
     t(
         lang,
-        &format!("🎁 +{} дней к подписке. Ваш друг оформил платную подписку.", days),
-        &format!("🎁 +{} days added to your subscription. Your friend subscribed.", days)
+        &format!("🎁 Начислено +{} дней к вашей подписке за приглашенного друга!", days),
+        &format!("🎁 +{} days added to your subscription for inviting a friend!", days)
     )
 }
 
 pub fn referral_bonus_received(lang: &str, days: i32) -> String {
     t(
         lang,
-        &format!("🎁 К вашей подписке добавлено {} дней.", days),
-        &format!("🎁 +{} days have been added to your subscription.", days)
+        &format!("🎁 Бонус: к вашей подписке добавлено {} дней.", days),
+        &format!("🎁 Bonus: +{} days have been added to your subscription.", days)
     )
 }
 
@@ -505,13 +535,13 @@ pub fn voucher_created(code: &str, days: i32) -> String {
         365 => "1 год".to_string(),
         d => format!("{} дней", d),
     };
-    format!("📝 <b>Ваучер создан</b>\n\nКод: <code>{}</code>\nСрок действия: {}", code, duration)
+    format!("📝 <b>Ваучер успешно создан!</b>\n\nКод: <code>{}</code>\nСрок действия: <b>{}</b>", code, duration)
 }
 
 pub fn voucher_activated(lang: &str, expires: &str) -> String {
     t(
         lang,
-        &format!("✅ <b>Ваучер успешно активирован!</b>\n\nПодписка действительна до <code>{}</code>.", expires),
+        &format!("✅ <b>Ваучер успешно активирован!</b>\n\nПодписка активна до <code>{}</code>.", expires),
         &format!("✅ <b>Voucher activated successfully!</b>\n\nSubscription is active until <code>{}</code>.", expires)
     )
 }
@@ -577,7 +607,7 @@ pub fn start_text(lang: &str) -> String {
 pub fn request_bot_broadcast(lang: &str) -> String {
     t(
         lang,
-        "📢 Отправьте сообщение, которое нужно разослать всем пользователям вашего бота.",
+        "📢 Отправьте сообщение для рассылки всем пользователям вашего бота.",
         "📢 Send the message you want to broadcast to all users of your bot."
     )
 }
