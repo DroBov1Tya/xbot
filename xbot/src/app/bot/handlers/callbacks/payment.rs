@@ -22,6 +22,8 @@ use crate::config;
 fn duration_to_days(duration: &str) -> Option<(i64, u32)> {
     // (days, stars_price)
     match duration {
+        "3day" => Some((3, config::cfg().stars_3day)),
+        "week" => Some((7, config::cfg().stars_week)),
         "month" => Some((30, config::cfg().stars_month)),
         "three" => Some((90, config::cfg().stars_three)),
         "six" => Some((180, config::cfg().stars_six)),
@@ -32,6 +34,10 @@ fn duration_to_days(duration: &str) -> Option<(i64, u32)> {
 
 fn duration_label(duration: &str, lang: &str) -> &'static str {
     match (duration, lang) {
+        ("3day", "ru") => "📱 Подписка на 3 дня",
+        ("3day", _) => "📱 3-Day Subscription",
+        ("week", "ru") => "📱 Подписка на неделю",
+        ("week", _) => "📱 1-Week Subscription",
         ("month", "ru") => "⏳ Подписка на 1 месяц",
         ("month", _) => "⏳ 1 Month Subscription",
         ("three", "ru") => "🗓️ Подписка на 3 месяца",
@@ -46,6 +52,8 @@ fn duration_label(duration: &str, lang: &str) -> &'static str {
 
 fn plan_id_for_duration(duration: &str) -> Option<i32> {
     match duration {
+        "3day" => Some(5),
+        "week" => Some(6),
         "month" => Some(1),
         "three" => Some(2),
         "six" => Some(3),
@@ -54,11 +62,11 @@ fn plan_id_for_duration(duration: &str) -> Option<i32> {
     }
 }
 
-async fn fetch_prices(ticker: &str, state: &Arc<AppState>) -> Option<(f64, f64, f64, f64)> {
+async fn fetch_prices(ticker: &str, state: &Arc<AppState>) -> Option<(f64, f64, f64, f64, f64, f64)> {
     match payments_service::get_subscription_prices(ticker, &state.pool, &state.bot_info.bot_uuid)
         .await
     {
-        Ok(p) => Some((p.month, p.three, p.six, p.year)),
+        Ok(p) => Some((p.day3, p.week, p.month, p.three, p.six, p.year)),
         Err(e) => {
             error!("fetch_prices ticker={} err={}", ticker, e);
             None
@@ -109,30 +117,36 @@ pub async fn select_stars(
         0.013
     });
 
-    let mut prices_stars: [i64; 4] = [0; 4];
+    let mut price_stars = |plan_id: i32| -> i64 {
+        bot_plans
+            .iter()
+            .find(|p| p.id == plan_id)
+            .and_then(|p| {
+                let usd = p.bot_price.to_f64()?;
+                let stars = if xtr_rate > 0.0 {
+                    (usd / xtr_rate).ceil() as i64
+                } else {
+                    (usd / 0.013).ceil() as i64
+                };
+                Some(stars.max(1))
+            })
+            .unwrap_or(0)
+    };
 
-    for plan_id in 1..=4 {
-        if let Some(plan) = bot_plans.iter().find(|p| p.id == plan_id) {
-            let price_usd = plan.bot_price.to_f64().unwrap_or(0.0);
+    let price_3days = price_stars(5);
+    let price_1_week = price_stars(6);
+    let price_1_month = price_stars(1);
+    let price_3_months = price_stars(2);
+    let price_6_months = price_stars(3);
+    let price_1_year = price_stars(4);
 
-            let price_stars = if xtr_rate > 0.0 {
-                (price_usd / xtr_rate).ceil() as i64
-            } else {
-                (price_usd / 0.013).ceil() as i64
-            };
-
-            prices_stars[(plan_id - 1) as usize] = price_stars.max(1);
-        } else {
-            tracing::warn!("Plan with id={} not found", plan_id);
-        }
-    }
-
-    let price_1_month = prices_stars[0];
-    let price_3_months = prices_stars[1];
-    let price_6_months = prices_stars[2];
-    let price_1_year = prices_stars[3];
-
-    if price_1_month <= 0 && price_3_months <= 0 && price_6_months <= 0 && price_1_year <= 0 {
+    if price_3days <= 0
+        && price_1_week <= 0
+        && price_1_month <= 0
+        && price_3_months <= 0
+        && price_6_months <= 0
+        && price_1_year <= 0
+    {
         bot.answer_callback_query(query.id)
             .text("❌ Ошибка получения цен. Обратитесь в поддержку.")
             .show_alert(true)
@@ -143,7 +157,17 @@ pub async fn select_stars(
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::stars_plans(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(buttons::payment::stars_plans(lang, prices_stars))
+        .reply_markup(buttons::payment::stars_plans(
+            lang,
+            [
+                price_3days,
+                price_1_week,
+                price_1_month,
+                price_3_months,
+                price_6_months,
+                price_1_year,
+            ],
+        ))
         .await?;
 
     bot.answer_callback_query(query.id).await?;
@@ -329,7 +353,7 @@ pub async fn select_crypto_plan(
     };
     let lang = ctx.user.language.as_str();
 
-    let Some((one, three, six, year)) = fetch_prices(currency, &state).await else {
+    let Some((day3, week, one, three, six, year)) = fetch_prices(currency, &state).await else {
         bot.answer_callback_query(query.id)
             .text("❌ Не удалось загрузить цены, попробуйте позже.")
             .await?;
@@ -337,16 +361,19 @@ pub async fn select_crypto_plan(
     };
 
     let round4 = |v: f64| (v * 10_000.0).round() / 10_000.0;
-    let (one, three, six, year) = (round4(one), round4(three), round4(six), round4(year));
+    let (day3, week, one, three, six, year) = (
+        round4(day3), round4(week),
+        round4(one), round4(three), round4(six), round4(year),
+    );
 
     let is_btc = currency.eq_ignore_ascii_case("BTC");
-    let (one, three) = if is_btc { (0.0, 0.0) } else { (one, three) };
+    let (day3, week, one, three) = if is_btc { (0.0, 0.0, 0.0, 0.0) } else { (day3, week, one, three) };
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
-        .caption(text::crypto_plan(lang, currency, one, three, six, year))
+        .caption(text::crypto_plan(lang, currency, day3, week, one, three, six, year))
         .parse_mode(ParseMode::Html)
         .reply_markup(buttons::payment::crypto_plans(
-            lang, currency, one, three, six, year,
+            lang, currency, day3, week, one, three, six, year,
         ))
         .await?;
 

@@ -37,6 +37,8 @@ pub struct Config {
     pub cryptobot_url: String,
 
     // Stars pricing
+    pub stars_3day: u32,
+    pub stars_week: u32,
     pub stars_month: u32,
     pub stars_three: u32,
     pub stars_six: u32,
@@ -110,6 +112,8 @@ impl Config {
             cryptobot_token: env("CRYPTOBOT_TOKEN"),
             cryptobot_url: env_or("CRYPTOBOT_URL", "https://pay.crypt.bot"),
 
+            stars_3day: env_parse("STARS_3DAY"),
+            stars_week: env_parse("STARS_WEEK"),
             stars_month: env_parse("STARS_MONTH"),
             stars_three: env_parse("STARS_THREE"),
             stars_six: env_parse("STARS_SIX"),

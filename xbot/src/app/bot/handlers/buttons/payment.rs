@@ -23,22 +23,30 @@ pub fn payment_methods(lang: &str) -> InlineKeyboardMarkup {
     ])
 }
 
-pub fn stars_plans(lang: &str, prices_stars: [i64; 4]) -> InlineKeyboardMarkup {
+pub fn stars_plans(lang: &str, prices_stars: [i64; 6]) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![Btn::callback(
-            format!("1 месяц — {} ⭐", prices_stars[0]),
+            format!("3 дня - {} ⭐", prices_stars[0]),
+            "stars_buy:3day",
+        )],
+        vec![Btn::callback(
+            format!("1 неделя - {} ⭐", prices_stars[1]),
+            "stars_buy:week",
+        )],
+        vec![Btn::callback(
+            format!("1 месяц - {} ⭐", prices_stars[2]),
             "stars_buy:month",
         )],
         vec![Btn::callback(
-            format!("3 месяца — {} ⭐", prices_stars[1]),
+            format!("3 месяца - {} ⭐", prices_stars[3]),
             "stars_buy:three",
         )],
         vec![Btn::callback(
-            format!("6 месяцев — {} ⭐", prices_stars[2]),
+            format!("6 месяцев - {} ⭐", prices_stars[4]),
             "stars_buy:six",
         )],
         vec![Btn::callback(
-            format!("1 год — {} ⭐", prices_stars[3]),
+            format!("1 год - {} ⭐", prices_stars[5]),
             "stars_buy:year",
         )],
         nav(lang, "payment_methods"),
@@ -58,6 +66,8 @@ pub fn crypto_currencies(lang: &str) -> InlineKeyboardMarkup {
 pub fn crypto_plans(
     lang: &str,
     currency: &str,
+    day3: f64,
+    week: f64,
     one: f64,
     three: f64,
     six: f64,
@@ -65,27 +75,39 @@ pub fn crypto_plans(
 ) -> InlineKeyboardMarkup {
     let mut rows = vec![];
 
+    if day3 > 0.0 {
+        rows.push(vec![Btn::callback(
+            format!("3 дня - {} {}", day3, currency),
+            format!("sub_buy:3day:{}:{}", currency, day3),
+        )]);
+    }
+    if week > 0.0 {
+        rows.push(vec![Btn::callback(
+            format!("1 неделя - {} {}", week, currency),
+            format!("sub_buy:week:{}:{}", currency, week),
+        )]);
+    }
     if one > 0.0 {
         rows.push(vec![Btn::callback(
-            format!("1 месяц — {} {}", one, currency),
+            format!("1 месяц - {} {}", one, currency),
             format!("sub_buy:month:{}:{}", currency, one),
         )]);
     }
     if three > 0.0 {
         rows.push(vec![Btn::callback(
-            format!("3 месяца — {} {}", three, currency),
+            format!("3 месяца - {} {}", three, currency),
             format!("sub_buy:three:{}:{}", currency, three),
         )]);
     }
     if six > 0.0 {
         rows.push(vec![Btn::callback(
-            format!("6 месяцев — {} {}", six, currency),
+            format!("6 месяцев - {} {}", six, currency),
             format!("sub_buy:six:{}:{}", currency, six),
         )]);
     }
     if year > 0.0 {
         rows.push(vec![Btn::callback(
-            format!("1 год — {} {}", year, currency),
+            format!("1 год - {} {}", year, currency),
             format!("sub_buy:year:{}:{}", currency, year),
         )]);
     }

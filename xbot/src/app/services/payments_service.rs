@@ -20,6 +20,8 @@ pub struct InvoiceInfo {
 
 #[derive(Debug, Clone)]
 pub struct SubscriptionPrices {
+    pub day3: f64,
+    pub week: f64,
     pub month: f64,
     pub three: f64,
     pub six: f64,
@@ -41,6 +43,8 @@ pub async fn get_subscription_prices(
         .with_context(|| format!("get_plans_with_bot_prices bot_uuid={}", bot_uuid))?;
 
     let mut base = SubscriptionPrices {
+        day3: 0.0,
+        week: 0.0,
         month: 0.0,
         three: 0.0,
         six: 0.0,
@@ -54,6 +58,8 @@ pub async fn get_subscription_prices(
             .ok_or_else(|| anyhow::anyhow!("cannot convert price to f64 for plan {}", p.id))?;
 
         match p.duration_days {
+            3 => base.day3 = price_f64,
+            7 => base.week = price_f64,
             30 => base.month = price_f64,
             90 => base.three = price_f64,
             180 => base.six = price_f64,
@@ -75,6 +81,8 @@ pub async fn get_subscription_prices(
     }
 
     Ok(SubscriptionPrices {
+        day3: round(base.day3 / usd_price, 5),
+        week: round(base.week / usd_price, 5),
         month: round(base.month / usd_price, 5),
         three: round(base.three / usd_price, 5),
         six: round(base.six / usd_price, 5),

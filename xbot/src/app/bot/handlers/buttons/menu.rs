@@ -211,7 +211,11 @@ pub fn help_platforms(lang: &str) -> InlineKeyboardMarkup {
             text: t(lang, "⬇️ Скачать Happ", "⬇️ Download Happ").to_string(),
             kind: InlineKeyboardButtonKind::Url(url("https://github.com/Happ-proxy")),
         }],
-        vec![cb!(t(lang, "← Назад", "← Back"), "help_menu")],
+        vec![Btn {
+            text: t(lang, "🙋 Поддержка", "🙋 Support").to_string(),
+            kind: InlineKeyboardButtonKind::Url(url("https://t.me/talon_admin")),
+        }],
+        vec![cb!(t(lang, "← В меню", "← Back to Menu"), "back_to_menu")],
     ])
 }
 
