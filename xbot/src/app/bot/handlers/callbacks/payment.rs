@@ -99,40 +99,39 @@ pub async fn select_stars(
         return Ok(());
     };
     let lang = ctx.user.language.as_str();
-    
+
     let bot_plans = plans::get_plans_with_bot_prices(&state.bot_info.bot_uuid, &state.pool)
         .await
         .map_err(|e| anyhow::anyhow!("failed to get plans for bot: {}", e))?;
-    
-    let xtr_rate = rates::get_xtr_rate(&state.pool).await
-        .unwrap_or_else(|| {
-            tracing::warn!("XTR rate not found in DB, using fallback 0.013");
-            0.013
-        });
-    
+
+    let xtr_rate = rates::get_xtr_rate(&state.pool).await.unwrap_or_else(|| {
+        tracing::warn!("XTR rate not found in DB, using fallback 0.013");
+        0.013
+    });
+
     let mut prices_stars: [i64; 4] = [0; 4];
-    
+
     for plan_id in 1..=4 {
         if let Some(plan) = bot_plans.iter().find(|p| p.id == plan_id) {
             let price_usd = plan.bot_price.to_f64().unwrap_or(0.0);
-            
+
             let price_stars = if xtr_rate > 0.0 {
                 (price_usd / xtr_rate).ceil() as i64
             } else {
                 (price_usd / 0.013).ceil() as i64
             };
-    
+
             prices_stars[(plan_id - 1) as usize] = price_stars.max(1);
         } else {
             tracing::warn!("Plan with id={} not found", plan_id);
         }
     }
-    
+
     let price_1_month = prices_stars[0];
     let price_3_months = prices_stars[1];
     let price_6_months = prices_stars[2];
     let price_1_year = prices_stars[3];
-    
+
     if price_1_month <= 0 && price_3_months <= 0 && price_6_months <= 0 && price_1_year <= 0 {
         bot.answer_callback_query(query.id)
             .text("❌ Ошибка получения цен. Обратитесь в поддержку.")
@@ -273,7 +272,6 @@ pub async fn create_stars_invoice(
 
                     if let Err(e) = bot_clone
                         .send_photo(chat_id, photo)
-                        .reply_markup(buttons::payment::stars_done(lang_owned.as_str(), sub_url.as_str()))
                         .caption(text::stars_done(lang_owned.as_str(), sub_url))
                         .parse_mode(ParseMode::Html)
                         .await

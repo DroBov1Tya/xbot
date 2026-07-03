@@ -56,7 +56,10 @@ pub async fn handle_trial(bot: MyBot, query: CallbackQuery, state: Arc<AppState>
                     "✅ <b>Пробный период активирован!</b>\n\n\
                      ⏳ Срок: <b>3 дня</b>\n\
                      📦 Трафик: <b>5 ГБ</b>\n\n\
-                     🔗 Ваша ссылка:\n<code>{}</code>",
+                     🔗 <b>Ваша ссылка для подключения:</b>\n\
+                     <code>{}</code>\n\n\
+                     💡 Скопируйте ссылку, откройте Happ и вставьте её — \
+                     всё настроится само.",
                     r.subscription_url
                 ))
                 .parse_mode(ParseMode::Html)
@@ -249,8 +252,18 @@ pub async fn handle_get_sub_link(
             bot.send_message(
                 ctx.user.chat_id,
                 match lang {
-                    "ru" => format!("🔗 <b>Ваша ссылка на подписку:</b>\n<code>{}</code>", url),
-                    _ => format!("🔗 <b>Your subscription link:</b>\n<code>{}</code>", url),
+                    "ru" => format!(
+                        "🔗 <b>Ваша ссылка на подписку:</b>\n\
+                         <code>{}</code>\n\n\
+                         💡 Скопируйте эту ссылку, откройте приложение Happ и вставьте её там.",
+                        url
+                    ),
+                    _ => format!(
+                        "🔗 <b>Your subscription link:</b>\n\
+                         <code>{}</code>\n\n\
+                         💡 Copy this link, open the Happ app, and paste it there.",
+                        url
+                    ),
                 },
             )
             .parse_mode(ParseMode::Html)

@@ -61,11 +61,14 @@ pub async fn handle_start(bot: MyBot, msg: Message, state: Arc<AppState>) -> Res
         let _ = referrals::create_referral(referrer_tg_id, user.tg_id, &state.pool).await;
     }
 
-    bot.send_photo(user.chat_id, InputFile::memory(decode_logo(state.clone()).await?))
-        .caption(text::language())
-        .parse_mode(ParseMode::Html)
-        .reply_markup(menu::choose_language())
-        .await?;
+    bot.send_photo(
+        user.chat_id,
+        InputFile::memory(decode_logo(state.clone()).await?),
+    )
+    .caption(text::language())
+    .parse_mode(ParseMode::Html)
+    .reply_markup(menu::choose_language())
+    .await?;
 
     Ok(())
 }
@@ -96,12 +99,15 @@ pub async fn handle_menu(bot: MyBot, msg: Message, state: Arc<AppState>) -> Resu
         .as_deref()
         .map(str::to_owned)
         .unwrap_or_else(|| text::menu(lang, &state.bot_info.bot_name));
-    
-    bot.send_photo(user.chat_id, InputFile::memory(decode_logo(state.clone()).await?))
-        .caption(caption)
-        .parse_mode(ParseMode::Html)
-        .reply_markup(menu::main_menu(lang, trial_used, is_owner))
-        .await?;
+
+    bot.send_photo(
+        user.chat_id,
+        InputFile::memory(decode_logo(state.clone()).await?),
+    )
+    .caption(caption)
+    .parse_mode(ParseMode::Html)
+    .reply_markup(menu::main_menu(lang, trial_used, is_owner))
+    .await?;
 
     Ok(())
 }
@@ -134,11 +140,14 @@ pub async fn handle_admin(bot: MyBot, msg: Message, state: Arc<AppState>) -> Res
         }
     }
 
-    bot.send_photo(user.chat_id, InputFile::memory(decode_logo(state.clone()).await?))
-        .caption(text::admin_menu(&user.language))
-        .parse_mode(ParseMode::Html)
-        .reply_markup(admin::admin_menu())
-        .await?;
+    bot.send_photo(
+        user.chat_id,
+        InputFile::memory(decode_logo(state.clone()).await?),
+    )
+    .caption(text::admin_menu(&user.language))
+    .parse_mode(ParseMode::Html)
+    .reply_markup(admin::admin_menu())
+    .await?;
 
     Ok(())
 }

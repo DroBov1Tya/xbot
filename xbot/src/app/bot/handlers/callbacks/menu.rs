@@ -8,12 +8,12 @@ use teloxide::{
 };
 use tracing::error;
 
-use crate::app::{bot::handlers::buttons::menu, services};
 use crate::app::bot::runner::AppState;
 use crate::app::bot::runner::MyBot;
 use crate::app::bot::utils::{register::resolve_callback, text};
 use crate::app::database::{referrals, user as db};
 use crate::app::services::{bot_service, user_service};
+use crate::app::{bot::handlers::buttons::menu, services};
 
 // Helpers
 
@@ -38,7 +38,6 @@ async fn edit_main_menu(
     if &state.bot_info.owner_uid.as_deref().unwrap() == &user_info.uuid {
         is_owner = true
     }
-    
 
     let caption = bot_settings
         .start_text
@@ -157,7 +156,91 @@ pub async fn help(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) -> Res
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::help(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(menu::back(lang))
+        .reply_markup(menu::help_platforms(lang))
+        .await?;
+
+    bot.answer_callback_query(query.id).await?;
+    Ok(())
+}
+
+pub async fn help_windows(
+    bot: MyBot,
+    query: CallbackQuery,
+    state: Arc<AppState>,
+) -> Result<(), Error> {
+    let Some(ctx) = resolve_callback(&query, &state).await else {
+        return Ok(());
+    };
+    let lang = ctx.user.language.as_str();
+
+    bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
+        .caption(text::help_windows(lang))
+        .parse_mode(ParseMode::Html)
+        .reply_markup(menu::help_platform_footer(
+            lang,
+            "https://github.com/Happ-proxy",
+        ))
+        .await?;
+
+    bot.answer_callback_query(query.id).await?;
+    Ok(())
+}
+
+pub async fn help_mac(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) -> Result<(), Error> {
+    let Some(ctx) = resolve_callback(&query, &state).await else {
+        return Ok(());
+    };
+    let lang = ctx.user.language.as_str();
+
+    bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
+        .caption(text::help_mac(lang))
+        .parse_mode(ParseMode::Html)
+        .reply_markup(menu::help_platform_footer(
+            lang,
+            "https://github.com/Happ-proxy",
+        ))
+        .await?;
+
+    bot.answer_callback_query(query.id).await?;
+    Ok(())
+}
+
+pub async fn help_ios(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) -> Result<(), Error> {
+    let Some(ctx) = resolve_callback(&query, &state).await else {
+        return Ok(());
+    };
+    let lang = ctx.user.language.as_str();
+
+    bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
+        .caption(text::help_ios(lang))
+        .parse_mode(ParseMode::Html)
+        .reply_markup(menu::help_platform_footer(
+            lang,
+            "https://apps.apple.com/us/app/happ-proxy-utility/id6504287215",
+        ))
+        .await?;
+
+    bot.answer_callback_query(query.id).await?;
+    Ok(())
+}
+
+pub async fn help_android(
+    bot: MyBot,
+    query: CallbackQuery,
+    state: Arc<AppState>,
+) -> Result<(), Error> {
+    let Some(ctx) = resolve_callback(&query, &state).await else {
+        return Ok(());
+    };
+    let lang = ctx.user.language.as_str();
+
+    bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
+        .caption(text::help_android(lang))
+        .parse_mode(ParseMode::Html)
+        .reply_markup(menu::help_platform_footer(
+            lang,
+            "https://play.google.com/store/apps/details?id=com.happproxy&hl=en-US",
+        ))
         .await?;
 
     bot.answer_callback_query(query.id).await?;
@@ -253,7 +336,7 @@ pub async fn referrals(
             return Ok(());
         }
     };
-    
+
     let allow_multiple_bot =
         bot_service::select_multiple_bot(&state.pool, &state.bot_info.bot_uuid)
             .await
@@ -268,7 +351,12 @@ pub async fn referrals(
             user_info.balance.to_f64().unwrap_or(0.0),
         ))
         .parse_mode(ParseMode::Html)
-        .reply_markup(menu::referral_menu(lang, ctx.user.tg_id, bot_username, allow_multiple_bot))
+        .reply_markup(menu::referral_menu(
+            lang,
+            ctx.user.tg_id,
+            bot_username,
+            allow_multiple_bot,
+        ))
         .await?;
 
     bot.answer_callback_query(query.id).await?;

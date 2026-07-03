@@ -5,7 +5,7 @@ pub fn admin_menu() -> InlineKeyboardMarkup {
         vec![Btn::callback("🎫 Создать ваучер", "admin_voucher_create")],
         vec![Btn::callback("📊 Статистика", "admin_stats")],
         vec![
-            Btn::callback("← Меню", "back_to_menu"),
+            Btn::callback("← В меню", "back_to_menu"),
             Btn::callback("✕ Закрыть", "delete"),
         ],
     ])
@@ -14,7 +14,7 @@ pub fn admin_menu() -> InlineKeyboardMarkup {
 pub fn admin_voucher_duration() -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![
-            Btn::callback("3 деня", "admin_voucher_new:1"),
+            Btn::callback("1 день", "admin_voucher_new:1"),
             Btn::callback("7 дней", "admin_voucher_new:7"),
         ],
         vec![

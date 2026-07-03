@@ -1,14 +1,14 @@
+use base64::{Engine, engine::general_purpose};
 use std::sync::Arc;
+use teloxide::net::Download;
+use teloxide::types::Recipient;
 use teloxide::{
     prelude::*,
     types::{InputFile, ParseMode},
 };
-use teloxide::net::Download;
 use tracing::error;
-use base64::{Engine, engine::general_purpose};
-use teloxide::types::Recipient;
 
-use crate::app::bot::handlers::buttons::{menu};
+use crate::app::bot::handlers::buttons::menu;
 use crate::app::bot::runner::MyBot;
 use crate::app::bot::runner::{AppState, HandlerResult, MyDialogue, State};
 use crate::app::bot::utils::{register::resolve_message, text};
@@ -18,7 +18,7 @@ pub async fn handle_awaiting_logo(
     bot: MyBot,
     dialogue: MyDialogue,
     msg: Message,
-    state: Arc<AppState>
+    state: Arc<AppState>,
 ) -> HandlerResult {
     let Some(user) = resolve_message(&msg, &state).await else {
         return Ok(());
@@ -26,19 +26,13 @@ pub async fn handle_awaiting_logo(
     let lang = user.language.as_str();
     let pool = &state.pool;
     let bot_uuid = &state.bot_info.bot_uuid;
-    
+
     let owner_uuid = &state.bot_info.owner_uid.as_deref().unwrap();
 
-    if !bot_service::check_bot_ownership(
-        pool,
-        bot_uuid,
-        owner_uuid,
-    )
-    .await?
-    {
+    if !bot_service::check_bot_ownership(pool, bot_uuid, owner_uuid).await? {
         return Ok(());
     }
-    
+
     let photos = msg.photo();
     let photo = match photos.and_then(|p| p.last()) {
         Some(p) => p,
@@ -48,17 +42,19 @@ pub async fn handle_awaiting_logo(
     };
 
     let file = bot.get_file(photo.file.id.clone()).await?;
-        let mut buf = Vec::new();
-        bot.download_file(&file.path, &mut buf).await?;
-        
+    let mut buf = Vec::new();
+    bot.download_file(&file.path, &mut buf).await?;
+
     let photo_base64 = general_purpose::STANDARD.encode(&buf);
 
     if let Err(e) = bot_service::save_bot_logo(pool, &bot_uuid, photo_base64.as_str()).await {
         error!("Failed to save logo: {}", e);
-        bot.send_message(msg.chat.id, "❌ Произошла ошибка при сохранении герба.").await?;
+        bot.send_message(msg.chat.id, "❌ Произошла ошибка при сохранении герба.")
+            .await?;
         dialogue.update(State::Idle).await?;
     } else {
-        bot.send_message(msg.chat.id, "✅ Герб филиала успешно обновлён!").await?;
+        bot.send_message(msg.chat.id, "✅ Герб филиала успешно обновлён!")
+            .await?;
     }
 
     dialogue.update(State::Idle).await?;
@@ -69,7 +65,7 @@ pub async fn handle_awaiting_start_text(
     bot: MyBot,
     dialogue: MyDialogue,
     msg: Message,
-    state: Arc<AppState>
+    state: Arc<AppState>,
 ) -> HandlerResult {
     let Some(user) = resolve_message(&msg, &state).await else {
         return Ok(());
@@ -78,30 +74,30 @@ pub async fn handle_awaiting_start_text(
     let pool = &state.pool;
     let bot_uuid = &state.bot_info.bot_uuid;
     let bot_owner = &state.bot_info.owner_uid.as_deref().unwrap();
-    
-    if !bot_service::check_bot_ownership(
-        pool,
-        bot_uuid,
-        bot_owner,
-    )
-    .await?
-    {
+
+    if !bot_service::check_bot_ownership(pool, bot_uuid, bot_owner).await? {
         return Ok(());
     }
-    
+
     let text = match msg.text() {
         Some(t) if !t.trim().is_empty() => t.trim().to_string(),
         _ => {
-            bot.send_message(msg.chat.id, text::start_text(lang)).await?;
+            bot.send_message(msg.chat.id, text::start_text(lang))
+                .await?;
             return Ok(());
         }
     };
 
     if let Err(e) = bot_service::save_bot_start_text(pool, &bot_uuid, &text).await {
         error!("Failed to save start text: {}", e);
-        bot.send_message(msg.chat.id, "❌ Ошибка при сохранении текста.").await?;
+        bot.send_message(msg.chat.id, "❌ Ошибка при сохранении текста.")
+            .await?;
     } else {
-        bot.send_message(msg.chat.id, "✅ Текст приветствия (/start) успешно обновлён!").await?;
+        bot.send_message(
+            msg.chat.id,
+            "✅ Текст приветствия (/start) успешно обновлён!",
+        )
+        .await?;
     }
 
     dialogue.update(State::Idle).await?;
@@ -129,17 +125,17 @@ pub async fn handle_awaiting_broadcast(
 
     let bot_users = bot_service::get_bot_users(pool, bot_uuid).await?;
     if bot_users.is_empty() {
-        bot.send_message(msg.chat.id, text::bot_broadcast(lang)).await?;
+        bot.send_message(msg.chat.id, text::bot_broadcast(lang))
+            .await?;
         dialogue.update(State::Idle).await?;
         return Ok(());
     }
 
     let total = bot_users.len();
 
-    let start_message = bot.send_message(
-        msg.chat.id,
-        text::starting_bot_broadcast(lang, total)
-    ).await?;
+    let start_message = bot
+        .send_message(msg.chat.id, text::starting_bot_broadcast(lang, total))
+        .await?;
 
     dialogue.update(State::Idle).await?;
 
@@ -169,15 +165,22 @@ pub async fn handle_awaiting_broadcast(
 
         tracing::info!(
             "Broadcast completed for bot {}. Total: {}, Success: {}, Failed: {}",
-            bot_uuid_clone, total, success, failed
+            bot_uuid_clone,
+            total,
+            success,
+            failed
         );
-        
-        let _ = bot_clone.delete_message(start_message.chat.id, start_message.id).await;
 
-        let _ = bot_clone.send_message(
-            msg.chat.id,
-            text::broadcast_completed(&lang_clone, success, failed, total)
-        ).await;
+        let _ = bot_clone
+            .delete_message(start_message.chat.id, start_message.id)
+            .await;
+
+        let _ = bot_clone
+            .send_message(
+                msg.chat.id,
+                text::broadcast_completed(&lang_clone, success, failed, total),
+            )
+            .await;
     });
 
     Ok(())

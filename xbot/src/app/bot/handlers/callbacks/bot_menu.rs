@@ -8,11 +8,11 @@ use teloxide::{
 };
 use tracing::error;
 
-use crate::app::{bot::handlers::buttons::menu, services};
-use crate::app::bot::runner::{AppState, State, MyBot, MyDialogue};
+use crate::app::bot::runner::{AppState, MyBot, MyDialogue, State};
 use crate::app::bot::utils::{register::resolve_callback, text};
 use crate::app::database::{referrals, user as db};
 use crate::app::services::{bot_service, user_service};
+use crate::app::{bot::handlers::buttons::menu, services};
 
 pub async fn manage_my_bot(
     bot: MyBot,
@@ -122,21 +122,17 @@ pub async fn manage_bot_stats(
     let bot_uuid = &state.bot_info.bot_uuid;
     let owner_uuid = &state.bot_info.owner_uid.as_deref().unwrap();
 
-    if !bot_service::check_bot_ownership(
-        pool,
-        bot_uuid,
-        owner_uuid,
-    )
-    .await?
-    {
+    if !bot_service::check_bot_ownership(pool, bot_uuid, owner_uuid).await? {
         bot.answer_callback_query(query.id)
             .text("У вас нет прав на управление этим ботом.")
             .show_alert(true)
             .await?;
         return Ok(());
     }
-    
-    let bot_stats = services::bot_service::get_bot_owner_stats(pool, owner_uuid, Some(bot_uuid.as_str())).await?;
+
+    let bot_stats =
+        services::bot_service::get_bot_owner_stats(pool, owner_uuid, Some(bot_uuid.as_str()))
+            .await?;
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::manage_bot_stats_text(lang, &bot_stats))
@@ -213,15 +209,10 @@ pub async fn adjust_bot_price(
 
     let plan_id: i32 = plan_id_str.parse().unwrap_or(0);
     let delta: f64 = delta_str.parse().unwrap_or(0.0);
-    
+
     let owner_uuid = &state.bot_info.owner_uid.as_deref().unwrap();
 
-    if !bot_service::check_bot_ownership(
-        pool,
-        state.bot_info.bot_uuid.as_str(),
-        owner_uuid,
-    )
-    .await?
+    if !bot_service::check_bot_ownership(pool, state.bot_info.bot_uuid.as_str(), owner_uuid).await?
     {
         bot.answer_callback_query(query.id)
             .text("У вас нет прав на управление этим ботом.")
@@ -278,13 +269,7 @@ pub async fn request_bot_logo(
     let bot_uuid = &state.bot_info.bot_uuid;
     let owner_uuid = &state.bot_info.owner_uid.as_deref().unwrap();
 
-    if !bot_service::check_bot_ownership(
-        pool,
-        bot_uuid,
-        owner_uuid,
-    )
-    .await?
-    {
+    if !bot_service::check_bot_ownership(pool, bot_uuid, owner_uuid).await? {
         bot.answer_callback_query(query.id)
             .text("У вас нет прав на управление этим ботом.")
             .show_alert(true)
@@ -292,14 +277,15 @@ pub async fn request_bot_logo(
         return Ok(());
     }
 
-    bot.send_message(query.from.id, text::change_bot_logo(lang)).await?;
+    bot.send_message(query.from.id, text::change_bot_logo(lang))
+        .await?;
 
     dialogue
-            .update(State::AwaitingBotLogo {
-                bot_uuid: bot_uuid.clone(),
-            })
-            .await?;
-    
+        .update(State::AwaitingBotLogo {
+            bot_uuid: bot_uuid.clone(),
+        })
+        .await?;
+
     if let Some(msg) = query.message {
         let _ = bot.delete_message(ctx.user.chat_id, ctx.message_id).await;
     }
@@ -321,13 +307,7 @@ pub async fn request_bot_start_text(
     let bot_uuid = &state.bot_info.bot_uuid;
     let owner_uuid = &state.bot_info.owner_uid.as_deref().unwrap();
 
-    if !bot_service::check_bot_ownership(
-        pool,
-        bot_uuid,
-        owner_uuid,
-    )
-    .await?
-    {
+    if !bot_service::check_bot_ownership(pool, bot_uuid, owner_uuid).await? {
         bot.answer_callback_query(query.id)
             .text("У вас нет прав на управление этим ботом.")
             .show_alert(true)
@@ -338,9 +318,9 @@ pub async fn request_bot_start_text(
     bot.send_message(query.from.id, text::request_start_text(lang))
         .parse_mode(ParseMode::Html)
         .await?;
-    
+
     dialogue
-        .update(State::AwaitingBotStartText { 
+        .update(State::AwaitingBotStartText {
             bot_uuid: bot_uuid.clone(),
         })
         .await?;
@@ -366,13 +346,7 @@ pub async fn request_bot_broadcast(
     let bot_uuid = &state.bot_info.bot_uuid;
     let owner_uuid = &state.bot_info.owner_uid.as_deref().unwrap();
 
-    if !bot_service::check_bot_ownership(
-        pool,
-        bot_uuid,
-        owner_uuid,
-    )
-    .await?
-    {
+    if !bot_service::check_bot_ownership(pool, bot_uuid, owner_uuid).await? {
         bot.answer_callback_query(query.id)
             .text("У вас нет прав на управление этим ботом.")
             .show_alert(true)
@@ -380,17 +354,18 @@ pub async fn request_bot_broadcast(
         return Ok(());
     }
 
-    bot.send_message(query.from.id, text::request_bot_broadcast(lang)).await?;
+    bot.send_message(query.from.id, text::request_bot_broadcast(lang))
+        .await?;
 
     dialogue
-            .update(State::AwaitingBotBroadcast {
-                bot_uuid: bot_uuid.clone(),
-            })
-            .await?;
+        .update(State::AwaitingBotBroadcast {
+            bot_uuid: bot_uuid.clone(),
+        })
+        .await?;
 
     if let Some(msg) = query.message {
         let _ = bot.delete_message(ctx.user.chat_id, ctx.message_id).await;
     }
-    
+
     Ok(())
 }

@@ -1,11 +1,11 @@
 use anyhow::{Error, Result};
+use chrono::{DateTime, Utc};
 use rust_decimal::{Decimal, prelude::FromPrimitive};
 use serde::{Deserialize, Serialize};
-use sqlx::{PgPool, FromRow, Row};
 use sqlx::types::Json;
+use sqlx::{FromRow, PgPool, Row};
 use std::collections::HashMap;
 use tracing::{error, info, warn};
-use chrono::{DateTime, Utc};
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct TgBot {
@@ -22,11 +22,11 @@ pub struct TgBot {
 
 impl TgBot {
     pub fn get_settings(&self) -> BotSettings {
-            self.settings
-                .as_ref()
-                .map(|j| j.0.clone())
-                .unwrap_or_default()
-        }
+        self.settings
+            .as_ref()
+            .map(|j| j.0.clone())
+            .unwrap_or_default()
+    }
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -322,7 +322,7 @@ pub async fn get_owner_info(bot_uuid: &str, pool: &PgPool) -> Option<BotOwnerInf
 pub async fn get_bot_owner_stats(
     pool: &PgPool,
     owner_uid: &str,
-    bot_uuid: Option<&str>,   // None = статистика по всем ботам владельца
+    bot_uuid: Option<&str>, // None = статистика по всем ботам владельца
 ) -> Result<BotOwnerStats> {
     let sql = r#"
         WITH bot_filter AS (
@@ -415,21 +415,17 @@ pub async fn get_owner_bots_summary(
         ORDER BY total_revenue DESC;
     "#;
 
-    let summaries: Vec<OwnerBotSummary> = sqlx::query_as(sql)
-        .bind(owner_uid)
-        .fetch_all(pool)
-        .await?;
+    let summaries: Vec<OwnerBotSummary> =
+        sqlx::query_as(sql).bind(owner_uid).fetch_all(pool).await?;
 
     Ok(summaries)
 }
 
 pub async fn get_owner_balance(pool: &PgPool, owner_uid: &str) -> Result<Decimal> {
-    let balance: Option<Decimal> = sqlx::query_scalar(
-        "SELECT balance FROM users WHERE uuid = $1"
-    )
-    .bind(owner_uid)
-    .fetch_optional(pool)
-    .await?;
+    let balance: Option<Decimal> = sqlx::query_scalar("SELECT balance FROM users WHERE uuid = $1")
+        .bind(owner_uid)
+        .fetch_optional(pool)
+        .await?;
 
     Ok(balance.unwrap_or_default())
 }
@@ -448,56 +444,41 @@ pub async fn save_bot_setting(
     WHERE bot_uuid = $1
     "#;
 
-    sqlx::query( sql)
-    .bind(bot_uuid)
-    .bind(key)
-    .bind(value)
-    .execute(pool)
-    .await?;
+    sqlx::query(sql)
+        .bind(bot_uuid)
+        .bind(key)
+        .bind(value)
+        .execute(pool)
+        .await?;
 
     Ok(())
 }
 
-pub async fn get_bot_logo_base64(
-    pool: &PgPool,
-    bot_uuid: &str,
-) -> Result<Option<String>> {
+pub async fn get_bot_logo_base64(pool: &PgPool, bot_uuid: &str) -> Result<Option<String>> {
     let sql = r#"
     SELECT settings->>'logo_base64' AS logo_base64
     FROM tg_bots 
     WHERE bot_uuid = $1
     "#;
-    
-    let row = sqlx::query(sql)
-    .bind(bot_uuid)
-    .fetch_optional(pool)
-    .await?;
+
+    let row = sqlx::query(sql).bind(bot_uuid).fetch_optional(pool).await?;
 
     Ok(row.and_then(|r| r.get("logo_base64")))
 }
 
-pub async fn get_bot_start_text(
-    pool: &PgPool,
-    bot_uuid: &str,
-) -> Result<Option<String>> {
+pub async fn get_bot_start_text(pool: &PgPool, bot_uuid: &str) -> Result<Option<String>> {
     let sql = r#"
     SELECT settings->>'start_text' AS start_text
     FROM tg_bots 
     WHERE bot_uuid = $1
     "#;
-    
-    let row = sqlx::query(sql)
-    .bind(bot_uuid)
-    .fetch_optional(pool)
-    .await?;
+
+    let row = sqlx::query(sql).bind(bot_uuid).fetch_optional(pool).await?;
 
     Ok(row.and_then(|r| r.get("start_text")))
 }
 
-pub async fn get_bot_settings(
-    pool: &PgPool,
-    bot_uuid: &str,
-) -> Result<BotSettings> {
+pub async fn get_bot_settings(pool: &PgPool, bot_uuid: &str) -> Result<BotSettings> {
     let sql = r#"
         SELECT settings
         FROM tg_bots

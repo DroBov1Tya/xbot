@@ -1,5 +1,5 @@
-use chrono::{DateTime, Utc};
 use crate::app::database::bot::BotOwnerStats;
+use chrono::{DateTime, Utc};
 use rust_decimal::prelude::ToPrimitive;
 
 fn t(lang: &str, ru: &str, en: &str) -> String {
@@ -12,7 +12,8 @@ fn t(lang: &str, ru: &str, en: &str) -> String {
 
 pub fn language() -> String {
     "🇷🇺 Пожалуйста, выберите язык интерфейса.\n\n\
-     🇬🇧 Please choose your interface language.".to_string()
+     🇬🇧 Please choose your interface language."
+        .to_string()
 }
 
 pub fn menu(lang: &str, bot_name: &str) -> String {
@@ -42,44 +43,155 @@ pub fn menu(lang: &str, bot_name: &str) -> String {
 }
 
 pub fn help(lang: &str) -> String {
+    t(
+        lang,
+        "📜 <b>Как подключиться</b>\n\nВыберите ваше устройство, чтобы получить инструкцию:",
+        "📜 <b>How to connect</b>\n\nChoose your device to get instructions:",
+    )
+}
+
+pub fn help_windows(lang: &str) -> String {
     match lang {
-        "ru" => r#"📜 <b>Как подключиться</b>
+        "ru" => r#"💻 <b>Windows — установка Happ</b>
 
-1️⃣ Откройте <b>Личный кабинет</b>
-2️⃣ Нажмите на вашу ссылку с подпиской
-3️⃣ Выберите ваше устройство (iPhone, Android, Windows или Mac)
+1️⃣ <b>Скачайте Happ</b>
+Нажмите на кнопку <b>«Скачать Happ»</b> под этим сообщением.
 
-По ссылке вы найдёте все необходимые приложения и пошаговые инструкции.
+2️⃣ <b>Установите программу</b>
+Запустите скачанный файл и нажимайте «Далее» — всё по умолчанию.
 
-<b>⚠️ Важно для пользователей iPhone</b>
-В российском App Store некоторые VPN-приложения могут быть недоступны.
+3️⃣ <b>Подключитесь</b>
+— Откройте Happ.
+— Нажмите «+» или «Добавить профиль».
+— Вставьте вашу ссылку из бота и нажмите «Подключить».
 
-Как скачать:
-1. Откройте App Store и перейдите в настройки своего профиля (нажмите на иконку справа вверху).
-2. Нажмите на свое имя/Apple ID, выберите раздел «Страна или регион» ➔ «Изменить страну или регион».
-3. Выберите любую другую страну (например, США или Турцию).
-4. В способах оплаты выберите «Нет» (None), а в качестве адреса и телефона укажите любые случайные данные.
-5. Найдите и скачайте нужное приложение.
-6. После установки вы можете вернуть свой прежний регион тем же способом."#.to_string(),
+Готово ✅"#
+            .to_string(),
+        _ => r#"💻 <b>Windows — Happ setup</b>
 
-        _ => r#"❓ <b>How to connect</b>
+1️⃣ <b>Download Happ</b>
+Tap the <b>«Download Happ»</b> button below.
 
-1️⃣ Open <b>My Account</b>
-2️⃣ Tap your subscription link
-3️⃣ Choose your device (iPhone, Android, Windows or Mac)
+2️⃣ <b>Install</b>
+Run the downloaded file and click «Next» — defaults are fine.
 
-You will find all the necessary apps and step-by-step guides there.
+3️⃣ <b>Connect</b>
+— Open Happ.
+— Click «+» or «Add Profile».
+— Paste your subscription link from the bot and click «Connect».
 
-<b>⚠️ Important for iPhone users</b>
-Some VPN apps may be unavailable in the Russian App Store region.
+Done ✅"#
+            .to_string(),
+    }
+}
 
-How to download:
-1. Open the App Store and tap your profile icon in the top right corner.
-2. Tap your name/Apple ID, then select "Country/Region" ➔ "Change Country or Region".
-3. Choose any other country (e.g., United States or Turkey).
-4. Select "None" as the payment method, and enter a random address and phone number.
-5. Search for and download the desired app.
-6. After installation, you can switch back to your original region using the same steps."#.to_string(),
+pub fn help_mac(lang: &str) -> String {
+    match lang {
+        "ru" => r#"🍏 <b>Mac — установка Happ</b>
+
+1️⃣ <b>Скачайте Happ</b>
+Нажмите на кнопку <b>«Скачать Happ»</b> под этим сообщением.
+
+2️⃣ <b>Установите программу</b>
+Откройте скачанный файл и перетащите Happ в папку «Программы».
+
+3️⃣ <b>Подключитесь</b>
+— Откройте Happ.
+— Нажмите «+» или «Добавить профиль».
+— Вставьте вашу ссылку из бота и нажмите «Подключить».
+
+Готово ✅"#
+            .to_string(),
+        _ => r#"🍏 <b>Mac — Happ setup</b>
+
+1️⃣ <b>Download Happ</b>
+Tap the <b>«Download Happ»</b> button below.
+
+2️⃣ <b>Install</b>
+Open the downloaded file and drag Happ into the «Applications» folder.
+
+3️⃣ <b>Connect</b>
+— Open Happ.
+— Click «+» or «Add Profile».
+— Paste your subscription link from the bot and click «Connect».
+
+Done ✅"#
+            .to_string(),
+    }
+}
+
+pub fn help_ios(lang: &str) -> String {
+    match lang {
+        "ru" => r#"📱 <b>iOS (iPhone/iPad) — установка Happ</b>
+
+1️⃣ <b>Скачайте Happ из App Store</b>
+Нажмите на кнопку <b>«Скачать Happ»</b> под этим сообщением.
+
+<b>⚠️ Если Happ нет в App Store (российский регион):</b>
+• Зайдите в App Store
+• Нажмите на иконку профиля (вверху справа)
+• Нажмите на своё имя → «Страна или регион» → «Изменить страну или регион»
+• Выберите <b>США</b> (или другую страну)
+• В способе оплаты выберите <b>«Нет»</b>
+• Адрес и телефон возьмите на сайте <b>usaddressgenerator.com</b> — он сгенерирует случайный настоящий адрес
+• Найдите в App Store <b>«Happ Proxy Utility»</b> и скачайте
+• После установки верните регион обратно тем же способом
+
+2️⃣ <b>Подключитесь</b>
+— Откройте Happ.
+— Вставьте вашу ссылку из бота.
+— Нажмите «Подключить».
+
+Готово ✅"#.to_string(),
+        _ => r#"📱 <b>iOS (iPhone/iPad) — Happ setup</b>
+
+1️⃣ <b>Download Happ from the App Store</b>
+Tap the <b>«Download Happ»</b> button below.
+
+<b>⚠️ If Happ is not available in your App Store region:</b>
+• Open the App Store and tap your profile icon (top right)
+• Tap your name → «Country/Region» → «Change Country or Region»
+• Select <b>United States</b> (or another country)
+• Choose <b>«None»</b> as payment method
+• Get a random address and phone number at <b>usaddressgenerator.com</b>
+• Search for <b>«Happ Proxy Utility»</b> in the App Store and download
+• After installation, switch back to your original region the same way
+
+2️⃣ <b>Connect</b>
+— Open Happ.
+— Paste your subscription link from the bot.
+— Tap «Connect».
+
+Done ✅"#.to_string(),
+    }
+}
+
+pub fn help_android(lang: &str) -> String {
+    match lang {
+        "ru" => r#"🤖 <b>Android — установка Happ</b>
+
+1️⃣ <b>Скачайте Happ из Google Play</b>
+Нажмите на кнопку <b>«Скачать Happ»</b> под этим сообщением.
+
+2️⃣ <b>Подключитесь</b>
+— Откройте Happ.
+— Вставьте вашу ссылку из бота.
+— Нажмите «Подключить».
+
+Готово ✅"#
+            .to_string(),
+        _ => r#"🤖 <b>Android — Happ setup</b>
+
+1️⃣ <b>Download Happ from Google Play</b>
+Tap the <b>«Download Happ»</b> button below.
+
+2️⃣ <b>Connect</b>
+— Open Happ.
+— Paste your subscription link from the bot.
+— Tap «Connect».
+
+Done ✅"#
+            .to_string(),
     }
 }
 
@@ -129,7 +241,6 @@ pub fn create_bot_info(lang: &str) -> String {
 2. Скопируйте полученный API токен.
 3. Отправьте нам команду:
 <code>/createbot ваш_токен</code>"#,
-
         r#"<b>🤖 Create your own VPN bot and start earning!</b>
 
 Connect your own bot to our network and get <b>50% of all payments</b> from your users.
@@ -144,6 +255,7 @@ Connect your own bot to our network and get <b>50% of all payments</b> from your
 2. Copy the API token.
 3. Send us the command:
 <code>/createbot your_token</code>"#
+<code>/createbot your_token</code>"#,
     )
 }
 
@@ -151,24 +263,28 @@ pub fn manage_my_bot(lang: &str, multibot_enabled: bool) -> String {
     let base = t(
         lang,
         "⚙️ <b>Управление ботом</b>\n\nВ этом меню вы можете настраивать тарифы, просматривать статистику и управлять своим VPN-ботом.",
-        "⚙️ <b>Bot Management</b>\n\nHere you can set prices, view statistics, and manage your VPN bot."
+        "⚙️ <b>Bot Management</b>\n\nHere you can set prices, view statistics, and manage your VPN bot.",
     );
 
     let multibot_status = if multibot_enabled {
         t(
             lang,
             "\n\n🌐 <b>Сеть филиалов:</b> <code>Включена</code>\nВаши пользователи могут создавать копии вашего бота.\n\n",
-            "\n\n🌐 <b>Branch network:</b> <code>Enabled</code>\nUsers can create copies of your bot.\n\n"
+            "\n\n🌐 <b>Branch network:</b> <code>Enabled</code>\nUsers can create copies of your bot.\n\n",
         )
     } else {
         t(
             lang,
             "\n\n🌐 <b>Сеть филиалов:</b> <code>Отключена</code>\nСоздание новых копий бота отключено.\n\n",
-            "\n\n🌐 <b>Branch network:</b> <code>Disabled</code>\nCreating new copies of the bot is unavailable.\n\n"
+            "\n\n🌐 <b>Branch network:</b> <code>Disabled</code>\nCreating new copies of the bot is unavailable.\n\n",
         )
     };
 
-    let footer = t(lang, "<i>Выберите действие:</i>", "<i>Choose an action:</i>");
+    let footer = t(
+        lang,
+        "<i>Выберите действие:</i>",
+        "<i>Choose an action:</i>",
+    );
 
     format!("{base}{multibot_status}{footer}")
 }
@@ -177,7 +293,7 @@ pub fn manage_bot_plans_text(lang: &str) -> String {
     t(
         lang,
         "⚙️ <b>Настройка тарифов</b>\n\nВыберите тариф, чтобы изменить его цену.\n\n<i>Ваши пользователи будут видеть установленные вами цены.</i>",
-        "⚙️ <b>Plan Configuration</b>\n\nSelect a plan to change its price.\n\n<i>Your users will see the prices you set.</i>"
+        "⚙️ <b>Plan Configuration</b>\n\nSelect a plan to change its price.\n\n<i>Your users will see the prices you set.</i>",
     )
 }
 
@@ -215,8 +331,12 @@ pub fn manage_bot_stats_text(lang: &str, stats: &BotOwnerStats) -> String {
             stats.your_balance_usd,
             stats.total_referrals,
             stats.paid_referrals,
-            stats.avg_order_value.and_then(|v| v.to_f64()).unwrap_or(0.0),
-            stats.last_sale_at
+            stats
+                .avg_order_value
+                .and_then(|v| v.to_f64())
+                .unwrap_or(0.0),
+            stats
+                .last_sale_at
                 .map(|dt| dt.format("%d.%m.%Y %H:%M").to_string())
                 .unwrap_or_else(|| "—".to_string())
         ),
@@ -252,8 +372,12 @@ pub fn manage_bot_stats_text(lang: &str, stats: &BotOwnerStats) -> String {
             stats.your_balance_usd,
             stats.total_referrals,
             stats.paid_referrals,
-            stats.avg_order_value.and_then(|v| v.to_f64()).unwrap_or(0.0),
-            stats.last_sale_at
+            stats
+                .avg_order_value
+                .and_then(|v| v.to_f64())
+                .unwrap_or(0.0),
+            stats
+                .last_sale_at
                 .map(|dt| dt.format("%d.%m.%Y %H:%M").to_string())
                 .unwrap_or_else(|| "—".to_string())
         ),
@@ -295,7 +419,7 @@ pub fn payment_methods(lang: &str) -> String {
     t(
         lang,
         "💳 <b>Оплата подписки</b>\n\nВыберите удобный способ оплаты. После подтверждения платежа подписка активируется автоматически.",
-        "💳 <b>Payment Methods</b>\n\nChoose a convenient payment method. Your subscription will activate automatically once the payment is confirmed."
+        "💳 <b>Payment Methods</b>\n\nChoose a convenient payment method. Your subscription will activate automatically once the payment is confirmed.",
     )
 }
 
@@ -303,7 +427,7 @@ pub fn stars_plans(lang: &str) -> String {
     t(
         lang,
         "⭐️ <b>Оплата через Telegram Stars</b>\n\nВыберите срок подписки:",
-        "⭐️ <b>Telegram Stars</b>\n\nChoose subscription period:"
+        "⭐️ <b>Telegram Stars</b>\n\nChoose subscription period:",
     )
 }
 
@@ -311,7 +435,7 @@ pub fn stars_invoice(lang: &str) -> String {
     t(
         lang,
         "💳 <b>Оплата Telegram Stars</b>\n\nНажмите кнопку ниже для перехода к оплате.",
-        "💳 <b>Pay with Telegram Stars</b>\n\nTap the button below to proceed."
+        "💳 <b>Pay with Telegram Stars</b>\n\nTap the button below to proceed.",
     )
 }
 
@@ -321,14 +445,18 @@ pub fn stars_done(lang: &str, sub_url: String) -> String {
             "✅ <b>Оплата прошла успешно!</b>\n\n\
              🔗 Ваша персональная ссылка для подключения:\n\
              <code>{}</code>\n\n\
-             Скопируйте её и вставьте в приложение VPN.",
+             Скопируйте её и вставьте в приложение VPN.\n\n\
+             💡 <b>Важно:</b> Если вы уже подключали подписку раньше — \
+             ничего вводить заново не нужно. Подписка продлится автоматически.",
             sub_url
         ),
         _ => format!(
             "✅ <b>Payment successful!</b>\n\n\
              🔗 Your personal connection link:\n\
              <code>{}</code>\n\n\
-             Copy and paste it into your VPN app.",
+             Copy and paste it into your VPN app.\n\n\
+             💡 <b>Note:</b> If you've already connected before, \
+             no need to re-enter anything. Your subscription will renew automatically.",
             sub_url
         ),
     }
@@ -340,14 +468,18 @@ pub fn cryptobot_done(lang: &str, plan: i32, expire_at: String) -> String {
             "✅ <b>Оплата прошла успешно!</b>\n\n\
              📦 <b>Тариф:</b> {} мес.\n\
              📅 <b>Активен до:</b> {}\n\n\
-             Ваша персональная ссылка для подключения 👇",
+             Ваша персональная ссылка для подключения 👇\n\n\
+             💡 <b>Важно:</b> Если вы уже подключали подписку раньше — \
+             ничего вводить заново не нужно. Подписка продлится автоматически.",
             plan, expire_at
         ),
         _ => format!(
             "✅ <b>Payment successful!</b>\n\n\
              📦 <b>Plan:</b> {} months\n\
              📅 <b>Active until:</b> {}\n\n\
-             Your personal connection link 👇",
+             Your personal connection link 👇\n\n\
+             💡 <b>Note:</b> If you've already connected before, \
+             no need to re-enter anything. Your subscription will renew automatically.",
             plan, expire_at
         ),
     }
@@ -357,7 +489,7 @@ pub fn crypto_currencies(lang: &str) -> String {
     t(
         lang,
         "🪙 <b>Оплата криптовалютой</b>\n\nВыберите валюту для оплаты:",
-        "🪙 <b>Cryptocurrency Payment</b>\n\nChoose a currency:"
+        "🪙 <b>Cryptocurrency Payment</b>\n\nChoose a currency:",
     )
 }
 
@@ -372,7 +504,7 @@ pub fn crypto_plan(
     let icon = match currency {
         "BTC" => "₿",
         "LTC" => "Ł",
-        "TON" => "💎",
+        "GRAM" => "💎",
         _ => "🪙",
     };
     match lang {
@@ -403,7 +535,7 @@ pub fn invoice(lang: &str) -> String {
     t(
         lang,
         "💳 <b>Оплата подписки</b>\n\nНажмите кнопку ниже, чтобы перейти к безопасной оплате.",
-        "💳 <b>Invoice</b>\n\nTap the button below to proceed to secure payment."
+        "💳 <b>Invoice</b>\n\nTap the button below to proceed to secure payment.",
     )
 }
 
@@ -511,8 +643,14 @@ Invite friends and earn rewards:
 pub fn referral_reward_credited(lang: &str, days: i32) -> String {
     t(
         lang,
-        &format!("🎁 Начислено +{} дней к вашей подписке за приглашенного друга!", days),
-        &format!("🎁 +{} days added to your subscription for inviting a friend!", days)
+        &format!(
+            "🎁 Начислено +{} дней к вашей подписке за приглашенного друга!",
+            days
+        ),
+        &format!(
+            "🎁 +{} days added to your subscription for inviting a friend!",
+            days
+        ),
     )
 }
 
@@ -520,7 +658,10 @@ pub fn referral_bonus_received(lang: &str, days: i32) -> String {
     t(
         lang,
         &format!("🎁 Бонус: к вашей подписке добавлено {} дней.", days),
-        &format!("🎁 Bonus: +{} days have been added to your subscription.", days)
+        &format!(
+            "🎁 Bonus: +{} days have been added to your subscription.",
+            days
+        ),
     )
 }
 
@@ -535,29 +676,36 @@ pub fn voucher_created(code: &str, days: i32) -> String {
         365 => "1 год".to_string(),
         d => format!("{} дней", d),
     };
-    format!("📝 <b>Ваучер успешно создан!</b>\n\nКод: <code>{}</code>\nСрок действия: <b>{}</b>", code, duration)
+    format!(
+        "📝 <b>Ваучер успешно создан!</b>\n\nКод: <code>{}</code>\nСрок действия: <b>{}</b>",
+        code, duration
+    )
 }
 
 pub fn voucher_activated(lang: &str, expires: &str) -> String {
     t(
         lang,
-        &format!("✅ <b>Ваучер успешно активирован!</b>\n\nПодписка активна до <code>{}</code>.", expires),
-        &format!("✅ <b>Voucher activated successfully!</b>\n\nSubscription is active until <code>{}</code>.", expires)
+        &format!(
+            "✅ <b>Ваучер успешно активирован!</b>\n\nПодписка активна до <code>{}</code>.",
+            expires
+        ),
+        &format!(
+            "✅ <b>Voucher activated successfully!</b>\n\nSubscription is active until <code>{}</code>.",
+            expires
+        ),
     )
 }
 
 pub fn voucher_expired(lang: &str) -> String {
-    t(lang,
+    t(
+        lang,
         "❌ Этот ваучер уже использован или срок его действия истёк.",
-        "❌ This voucher has already been used or has expired."
+        "❌ This voucher has already been used or has expired.",
     )
 }
 
 pub fn voucher_invalid(lang: &str) -> String {
-    t(lang,
-        "❌ Неверный код ваучера.",
-        "❌ Invalid voucher code."
-    )
+    t(lang, "❌ Неверный код ваучера.", "❌ Invalid voucher code.")
 }
 
 // ─── Admin ───────────────────────────────────────────────────────────────────
@@ -567,9 +715,10 @@ pub fn admin_menu(lang: &str) -> String {
 }
 
 pub fn admin_create_voucher(lang: &str) -> String {
-    t(lang,
+    t(
+        lang,
         "📝 <b>Создать ваучер</b>\n\nВыберите срок действия:",
-        "🎫 <b>Create Voucher</b>\n\nChoose duration:"
+        "🎫 <b>Create Voucher</b>\n\nChoose duration:",
     )
 }
 
@@ -577,14 +726,15 @@ pub fn request_change_bot_logo(lang: &str) -> String {
     t(
         lang,
         "🖼 Отправьте новое изображение для логотипа бота.\nМожно добавить подпись.",
-        "🖼 Send a new logo image for your bot.\nYou can add a caption."
+        "🖼 Send a new logo image for your bot.\nYou can add a caption.",
     )
 }
 
 pub fn change_bot_logo(lang: &str) -> String {
-    t(lang,
+    t(
+        lang,
         "Пожалуйста, отправьте изображение (фото).",
-        "Please send an image (photo)."
+        "Please send an image (photo).",
     )
 }
 
@@ -592,7 +742,7 @@ pub fn request_start_text(lang: &str) -> String {
     t(
         lang,
         "📝 Отправьте новый текст для приветственного сообщения (/start).\nПоддерживается HTML-форматирование.",
-        "📝 Send new text for the /start welcome message.\nHTML formatting is supported."
+        "📝 Send new text for the /start welcome message.\nHTML formatting is supported.",
     )
 }
 
@@ -600,7 +750,7 @@ pub fn start_text(lang: &str) -> String {
     t(
         lang,
         "📝 Отправьте текст для команды /start.\nПоддерживается HTML.",
-        "📝 Send the text for the /start command.\nHTML is supported."
+        "📝 Send the text for the /start command.\nHTML is supported.",
     )
 }
 
@@ -608,7 +758,7 @@ pub fn request_bot_broadcast(lang: &str) -> String {
     t(
         lang,
         "📢 Отправьте сообщение для рассылки всем пользователям вашего бота.",
-        "📢 Send the message you want to broadcast to all users of your bot."
+        "📢 Send the message you want to broadcast to all users of your bot.",
     )
 }
 
@@ -616,7 +766,7 @@ pub fn bot_broadcast(lang: &str) -> String {
     t(
         lang,
         "У вашего бота пока нет пользователей для рассылки.",
-        "Your bot has no users to send a broadcast to yet."
+        "Your bot has no users to send a broadcast to yet.",
     )
 }
 
@@ -624,7 +774,7 @@ pub fn starting_bot_broadcast(lang: &str, user_count: usize) -> String {
     t(
         lang,
         &format!("📢 Начинаю рассылку {} пользователям...", user_count),
-        &format!("📢 Starting broadcast to {} users...", user_count)
+        &format!("📢 Starting broadcast to {} users...", user_count),
     )
 }
 
@@ -644,7 +794,7 @@ pub fn broadcast_completed(lang: &str, success: usize, failed: usize, total: usi
              Failed to send: <b>{}</b>\n\
              Total users: <b>{}</b>",
             success, failed, total
-        )
+        ),
     )
 }
 

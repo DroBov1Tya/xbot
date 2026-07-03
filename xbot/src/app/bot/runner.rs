@@ -31,9 +31,15 @@ pub enum State {
     #[default]
     Idle,
     WaitingForVoucher,
-    AwaitingBotLogo { bot_uuid: String },
-    AwaitingBotStartText { bot_uuid: String },
-    AwaitingBotBroadcast { bot_uuid: String },
+    AwaitingBotLogo {
+        bot_uuid: String,
+    },
+    AwaitingBotStartText {
+        bot_uuid: String,
+    },
+    AwaitingBotBroadcast {
+        bot_uuid: String,
+    },
 }
 
 #[derive(BotCommands, Clone)]
@@ -151,10 +157,12 @@ fn message_handler() -> UpdateHandler<Error> {
                         .branch(case![Command::Start].endpoint(commands::idle::handle_start)),
                 )
                 .branch(
-                    case![State::Idle].branch(case![Command::Menu].endpoint(commands::idle::handle_menu)),
+                    case![State::Idle]
+                        .branch(case![Command::Menu].endpoint(commands::idle::handle_menu)),
                 )
                 .branch(
-                    case![State::Idle].branch(case![Command::Help].endpoint(commands::idle::handle_help)),
+                    case![State::Idle]
+                        .branch(case![Command::Help].endpoint(commands::idle::handle_help)),
                 )
                 .branch(
                     case![State::Idle]
@@ -171,17 +179,17 @@ fn message_handler() -> UpdateHandler<Error> {
         )
         .branch(case![State::WaitingForVoucher].endpoint(commands::voucher::receive_voucher))
         .branch(
-                    case![State::AwaitingBotLogo { bot_uuid }]
-                        .endpoint(commands::bot_management::handle_awaiting_logo),
-                )
-                .branch(
-                    case![State::AwaitingBotStartText { bot_uuid }]
-                        .endpoint(commands::bot_management::handle_awaiting_start_text),
-                )
-                .branch(
-                    case![State::AwaitingBotBroadcast { bot_uuid }]
-                        .endpoint(commands::bot_management::handle_awaiting_broadcast),
-                )
+            case![State::AwaitingBotLogo { bot_uuid }]
+                .endpoint(commands::bot_management::handle_awaiting_logo),
+        )
+        .branch(
+            case![State::AwaitingBotStartText { bot_uuid }]
+                .endpoint(commands::bot_management::handle_awaiting_start_text),
+        )
+        .branch(
+            case![State::AwaitingBotBroadcast { bot_uuid }]
+                .endpoint(commands::bot_management::handle_awaiting_broadcast),
+        )
         .branch(
             dptree::filter(|msg: Message| msg.successful_payment().is_some())
                 .endpoint(callbacks::rw_controller::handle_successful_payment_stars),
@@ -202,7 +210,12 @@ fn pre_checkout_handler() -> UpdateHandler<Error> {
     Update::filter_pre_checkout_query().endpoint(callbacks::rw_controller::handle_pre_checkout)
 }
 
-async fn route_callback(bot: MyBot, query: CallbackQuery, dialogue: MyDialogue, state: Arc<AppState>) -> HandlerResult {
+async fn route_callback(
+    bot: MyBot,
+    query: CallbackQuery,
+    dialogue: MyDialogue,
+    state: Arc<AppState>,
+) -> HandlerResult {
     let data = match &query.data {
         Some(d) => d.clone(),
         None => return Ok(()),
@@ -218,6 +231,10 @@ async fn route_callback(bot: MyBot, query: CallbackQuery, dialogue: MyDialogue, 
         ["back_to_menu"] => callbacks::menu::back(bot, query, state).await,
         ["account_menu"] => callbacks::menu::account(bot, query, state).await,
         ["help_menu"] => callbacks::menu::help(bot, query, state).await,
+        ["help_windows"] => callbacks::menu::help_windows(bot, query, state).await,
+        ["help_mac"] => callbacks::menu::help_mac(bot, query, state).await,
+        ["help_ios"] => callbacks::menu::help_ios(bot, query, state).await,
+        ["help_android"] => callbacks::menu::help_android(bot, query, state).await,
         ["create_bot_info"] => callbacks::menu::create_bot_info(bot, query, state).await,
         ["delete"] => callbacks::menu::delete(bot, query, state).await,
 

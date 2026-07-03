@@ -1,16 +1,16 @@
+use base64::{Engine, engine::general_purpose};
 use std::sync::Arc;
 use teloxide::{
     prelude::*,
     types::{InputFile, ParseMode},
 };
 use tracing::error;
-use base64::{Engine, engine::general_purpose};
 
-use crate::app::bot::handlers::buttons::{menu};
+use crate::app::bot::handlers::buttons::menu;
 use crate::app::bot::runner::MyBot;
 use crate::app::bot::runner::{AppState, HandlerResult, MyDialogue, State};
 use crate::app::bot::utils::{register::resolve_message, text};
-use crate::app::services::{user_service, vouchers_service, bot_service};
+use crate::app::services::{bot_service, user_service, vouchers_service};
 
 async fn decode_logo(state: Arc<AppState>) -> anyhow::Result<Vec<u8>> {
     let pool = &state.pool;
@@ -68,11 +68,14 @@ pub async fn receive_voucher(
                 .parse_mode(ParseMode::Html)
                 .await?;
 
-            bot.send_photo(user.chat_id, InputFile::memory(decode_logo(state.clone()).await?))
-                .caption(text::help(lang))
-                .parse_mode(ParseMode::Html)
-                .reply_markup(menu::back(lang))
-                .await?;
+            bot.send_photo(
+                user.chat_id,
+                InputFile::memory(decode_logo(state.clone()).await?),
+            )
+            .caption(text::help(lang))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(menu::back(lang))
+            .await?;
         }
         Ok(Some(true)) => {
             bot.send_message(user.chat_id, text::voucher_expired(lang))

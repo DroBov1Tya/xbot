@@ -27,7 +27,7 @@ const TRACKED_PAIRS: &[(&str, &str)] = &[
     ("BTC", "BTCUSDT"),
     ("ETH", "ETHUSDT"),
     ("LTC", "LTCUSDT"),
-    ("TON", "TONUSDT"),
+    ("GRAM", "GRAMUSDT"),
     ("BNB", "BNBUSDT"),
     ("SOL", "SOLUSDT"),
     ("XRP", "XRPUSDT"),

@@ -1,3 +1,4 @@
+use chrono::Utc;
 use sqlx::PgPool;
 use std::sync::Arc;
 use teloxide::Bot;
@@ -12,6 +13,7 @@ use tracing::error;
 use crate::app::bot::handlers::buttons::payment::stars_done;
 use crate::app::bot::utils::text;
 use crate::app::database::{bot as db_bot, user};
+use crate::app::services::bot_service;
 
 #[derive(Debug)]
 pub struct PaymentNotification {
@@ -143,4 +145,79 @@ async fn handle_payment_notification(pool: &PgPool, event: PaymentNotification) 
             }
         }
     }
+}
+
+pub async fn notify_subscription(pool: &PgPool, bot_uuid: &str) -> Vec<i64> {
+    let users: Vec<i64> = bot_service::get_bot_users(pool, bot_uuid)
+        .await
+        .unwrap_or_default();
+
+    let bot_token = match db_bot::get_token_by_uuid(bot_uuid, pool).await {
+        Some(t) => t,
+        None => {
+            error!(
+                "notify_subscription: token not found for bot_uuid={}",
+                bot_uuid
+            );
+            return users;
+        }
+    };
+
+    let bot = Bot::new(bot_token);
+
+    for user_id in &users {
+        let expires_at = match user::get_user_subscription_info(*user_id, pool).await {
+            Ok(Some(dt)) => dt,
+            _ => continue,
+        };
+
+        let now = Utc::now();
+        let days_remaining = (expires_at - now).num_days();
+
+        if days_remaining < 0 {
+            continue;
+        }
+
+        let lang = user::get_user_language(*user_id, pool)
+            .await
+            .unwrap_or_else(|_| "ru".to_string());
+
+        let text = if days_remaining <= 1 {
+            match lang.as_str() {
+                "ru" => "⚠️ <b>Подписка истекает сегодня!</b>\n\n\
+                     Продлите её, чтобы не потерять доступ к VPN.\n\
+                     Нажмите 💳 Оплатить VPN в меню."
+                    .to_string(),
+                _ => "⚠️ <b>Your subscription expires today!</b>\n\n\
+                     Renew now to keep your VPN access.\n\
+                     Tap 💳 Buy VPN in the menu."
+                    .to_string(),
+            }
+        } else if days_remaining < 7 {
+            match lang.as_str() {
+                "ru" => format!(
+                    "⏳ <b>Подписка истекает через {} дн.</b>\n\n\
+                     Не забудьте продлить — подписка не отключается сама,\n\
+                     но доступ может прерваться.\n\n\
+                     Нажмите 💳 Оплатить VPN в меню.",
+                    days_remaining
+                ),
+                _ => format!(
+                    "⏳ <b>Your subscription expires in {} days</b>\n\n\
+                     Don't forget to renew, or your access may be interrupted.\n\n\
+                     Tap 💳 Buy VPN in the menu.",
+                    days_remaining
+                ),
+            }
+        } else {
+            continue;
+        };
+
+        let _ = bot
+            .send_message(ChatId(*user_id), text)
+            .parse_mode(ParseMode::Html)
+            .await;
+    }
+
+    users
 }
