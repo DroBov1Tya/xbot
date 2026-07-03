@@ -21,25 +21,39 @@ pub fn menu(lang: &str, bot_name: &str) -> String {
     match lang {
         "ru" => format!(
             r#"<b>{}</b>
-<i>Быстрый и надёжный VPN</i>
 
-🌐 Высокая скорость
-🔐 Сильное шифрование
-📦 Доступ без ограничений
+🌍 Без границ. Без компромиссов.
+
+Свободный доступ к любым сайтам и сервисам.
+⚡ Быстро. 🔒 Надёжно. 📱 На всех устройствах.
 
 Выберите действие в меню ниже:"#,
             name
         ),
         _ => format!(
-            r#"<b>{}</b> — secure VPN service
-🌐 Fast connection on any device
-🔐 Reliable traffic encryption
-📦 Access to any content without restrictions
+            r#"<b>{}</b>
 
-<i>Choose an action from the menu below:</i>"#,
+🌍 No limits. No compromises.
+
+Free and open access to any website and service.
+⚡ Fast. 🔒 Secure. 📱 All your devices.
+
+Choose an action from the menu below:"#,
             name
         ),
     }
+}
+
+pub fn tos(lang: &str) -> String {
+    t(
+        lang,
+        "📜 <b>Условия использования</b>\n\n\
+         Использование сервиса означает полное согласие с условиями.\n\
+         Без принятия условий использование сервиса запрещено.",
+        "📜 <b>Terms of Service</b>\n\n\
+         By using this service you agree to the Terms of Service.\n\
+         Without accepting the terms, use of the service is prohibited.",
+    )
 }
 
 pub fn help(lang: &str) -> String {
@@ -52,33 +66,33 @@ pub fn help(lang: &str) -> String {
 
 pub fn help_windows(lang: &str) -> String {
     match lang {
-        "ru" => r#"💻 <b>Windows — установка Happ</b>
+        "ru" => r#"💻 <b>Windows - установка Happ</b>
 
 1️⃣ <b>Скачайте Happ</b>
 Нажмите на кнопку <b>«Скачать Happ»</b> под этим сообщением.
 
 2️⃣ <b>Установите программу</b>
-Запустите скачанный файл и нажимайте «Далее» — всё по умолчанию.
+Запустите скачанный файл и нажимайте «Далее» - всё по умолчанию.
 
 3️⃣ <b>Подключитесь</b>
-— Откройте Happ.
-— Нажмите «+» или «Добавить профиль».
-— Вставьте вашу ссылку из бота и нажмите «Подключить».
+- Откройте Happ.
+- Нажмите «+» или «Добавить профиль».
+- Вставьте вашу ссылку из бота и нажмите «Подключить».
 
 Готово ✅"#
             .to_string(),
-        _ => r#"💻 <b>Windows — Happ setup</b>
+        _ => r#"💻 <b>Windows - Happ setup</b>
 
 1️⃣ <b>Download Happ</b>
 Tap the <b>«Download Happ»</b> button below.
 
 2️⃣ <b>Install</b>
-Run the downloaded file and click «Next» — defaults are fine.
+Run the downloaded file and click «Next» - defaults are fine.
 
 3️⃣ <b>Connect</b>
-— Open Happ.
-— Click «+» or «Add Profile».
-— Paste your subscription link from the bot and click «Connect».
+- Open Happ.
+- Click «+» or «Add Profile».
+- Paste your subscription link from the bot and click «Connect».
 
 Done ✅"#
             .to_string(),
@@ -87,7 +101,7 @@ Done ✅"#
 
 pub fn help_mac(lang: &str) -> String {
     match lang {
-        "ru" => r#"🍏 <b>Mac — установка Happ</b>
+        "ru" => r#"🍏 <b>Mac - установка Happ</b>
 
 1️⃣ <b>Скачайте Happ</b>
 Нажмите на кнопку <b>«Скачать Happ»</b> под этим сообщением.
@@ -96,13 +110,13 @@ pub fn help_mac(lang: &str) -> String {
 Откройте скачанный файл и перетащите Happ в папку «Программы».
 
 3️⃣ <b>Подключитесь</b>
-— Откройте Happ.
-— Нажмите «+» или «Добавить профиль».
-— Вставьте вашу ссылку из бота и нажмите «Подключить».
+- Откройте Happ.
+- Нажмите «+» или «Добавить профиль».
+- Вставьте вашу ссылку из бота и нажмите «Подключить».
 
 Готово ✅"#
             .to_string(),
-        _ => r#"🍏 <b>Mac — Happ setup</b>
+        _ => r#"🍏 <b>Mac - Happ setup</b>
 
 1️⃣ <b>Download Happ</b>
 Tap the <b>«Download Happ»</b> button below.
@@ -111,9 +125,9 @@ Tap the <b>«Download Happ»</b> button below.
 Open the downloaded file and drag Happ into the «Applications» folder.
 
 3️⃣ <b>Connect</b>
-— Open Happ.
-— Click «+» or «Add Profile».
-— Paste your subscription link from the bot and click «Connect».
+- Open Happ.
+- Click «+» or «Add Profile».
+- Paste your subscription link from the bot and click «Connect».
 
 Done ✅"#
             .to_string(),
@@ -122,7 +136,7 @@ Done ✅"#
 
 pub fn help_ios(lang: &str) -> String {
     match lang {
-        "ru" => r#"📱 <b>iOS (iPhone/iPad) — установка Happ</b>
+        "ru" => r#"📱 <b>iOS (iPhone/iPad) - установка Happ</b>
 
 1️⃣ <b>Скачайте Happ из App Store</b>
 Нажмите на кнопку <b>«Скачать Happ»</b> под этим сообщением.
@@ -133,17 +147,17 @@ pub fn help_ios(lang: &str) -> String {
 • Нажмите на своё имя → «Страна или регион» → «Изменить страну или регион»
 • Выберите <b>США</b> (или другую страну)
 • В способе оплаты выберите <b>«Нет»</b>
-• Адрес и телефон возьмите на сайте <b>usaddressgenerator.com</b> — он сгенерирует случайный настоящий адрес
+• Адрес и телефон возьмите на сайте <b>usaddressgenerator.com</b> - он сгенерирует случайный настоящий адрес
 • Найдите в App Store <b>«Happ Proxy Utility»</b> и скачайте
 • После установки верните регион обратно тем же способом
 
 2️⃣ <b>Подключитесь</b>
-— Откройте Happ.
-— Вставьте вашу ссылку из бота.
-— Нажмите «Подключить».
+- Откройте Happ.
+- Вставьте вашу ссылку из бота.
+- Нажмите «Подключить».
 
 Готово ✅"#.to_string(),
-        _ => r#"📱 <b>iOS (iPhone/iPad) — Happ setup</b>
+        _ => r#"📱 <b>iOS (iPhone/iPad) - Happ setup</b>
 
 1️⃣ <b>Download Happ from the App Store</b>
 Tap the <b>«Download Happ»</b> button below.
@@ -158,9 +172,9 @@ Tap the <b>«Download Happ»</b> button below.
 • After installation, switch back to your original region the same way
 
 2️⃣ <b>Connect</b>
-— Open Happ.
-— Paste your subscription link from the bot.
-— Tap «Connect».
+- Open Happ.
+- Paste your subscription link from the bot.
+- Tap «Connect».
 
 Done ✅"#.to_string(),
     }
@@ -168,27 +182,27 @@ Done ✅"#.to_string(),
 
 pub fn help_android(lang: &str) -> String {
     match lang {
-        "ru" => r#"🤖 <b>Android — установка Happ</b>
+        "ru" => r#"🤖 <b>Android - установка Happ</b>
 
 1️⃣ <b>Скачайте Happ из Google Play</b>
 Нажмите на кнопку <b>«Скачать Happ»</b> под этим сообщением.
 
 2️⃣ <b>Подключитесь</b>
-— Откройте Happ.
-— Вставьте вашу ссылку из бота.
-— Нажмите «Подключить».
+- Откройте Happ.
+- Вставьте вашу ссылку из бота.
+- Нажмите «Подключить».
 
 Готово ✅"#
             .to_string(),
-        _ => r#"🤖 <b>Android — Happ setup</b>
+        _ => r#"🤖 <b>Android - Happ setup</b>
 
 1️⃣ <b>Download Happ from Google Play</b>
 Tap the <b>«Download Happ»</b> button below.
 
 2️⃣ <b>Connect</b>
-— Open Happ.
-— Paste your subscription link from the bot.
-— Tap «Connect».
+- Open Happ.
+- Paste your subscription link from the bot.
+- Tap «Connect».
 
 Done ✅"#
             .to_string(),
@@ -234,7 +248,7 @@ pub fn create_bot_info(lang: &str) -> String {
 <b>Наши преимущества:</b>
 • 💰 Вы сами устанавливаете цены и тарифы.
 • 🤫 Полный White Label: пользователи не знают, чью сеть они используют.
-• ⚙️ Всё техническое обслуживание и поддержка серверов — на нас.
+• ⚙️ Всё техническое обслуживание и поддержка серверов - на нас.
 
 <b>Как запустить своего бота:</b>
 1. Перейдите в @BotFather и создайте нового бота.
@@ -254,7 +268,6 @@ Connect your own bot to our network and get <b>50% of all payments</b> from your
 1. Go to @BotFather and create a new bot.
 2. Copy the API token.
 3. Send us the command:
-<code>/createbot your_token</code>"#
 <code>/createbot your_token</code>"#,
     )
 }
@@ -338,7 +351,7 @@ pub fn manage_bot_stats_text(lang: &str, stats: &BotOwnerStats) -> String {
             stats
                 .last_sale_at
                 .map(|dt| dt.format("%d.%m.%Y %H:%M").to_string())
-                .unwrap_or_else(|| "—".to_string())
+                .unwrap_or_else(|| "-".to_string())
         ),
         _ => format!(
             r#"📊 <b>Bot Statistics</b>
@@ -379,7 +392,7 @@ pub fn manage_bot_stats_text(lang: &str, stats: &BotOwnerStats) -> String {
             stats
                 .last_sale_at
                 .map(|dt| dt.format("%d.%m.%Y %H:%M").to_string())
-                .unwrap_or_else(|| "—".to_string())
+                .unwrap_or_else(|| "-".to_string())
         ),
     }
 }
@@ -446,7 +459,7 @@ pub fn stars_done(lang: &str, sub_url: String) -> String {
              🔗 Ваша персональная ссылка для подключения:\n\
              <code>{}</code>\n\n\
              Скопируйте её и вставьте в приложение VPN.\n\n\
-             💡 <b>Важно:</b> Если вы уже подключали подписку раньше — \
+             💡 <b>Важно:</b> Если вы уже подключали подписку раньше - \
              ничего вводить заново не нужно. Подписка продлится автоматически.",
             sub_url
         ),
@@ -469,7 +482,7 @@ pub fn cryptobot_done(lang: &str, plan: i32, expire_at: String) -> String {
              📦 <b>Тариф:</b> {} мес.\n\
              📅 <b>Активен до:</b> {}\n\n\
              Ваша персональная ссылка для подключения 👇\n\n\
-             💡 <b>Важно:</b> Если вы уже подключали подписку раньше — \
+             💡 <b>Важно:</b> Если вы уже подключали подписку раньше - \
              ничего вводить заново не нужно. Подписка продлится автоматически.",
             plan, expire_at
         ),
@@ -496,6 +509,8 @@ pub fn crypto_currencies(lang: &str) -> String {
 pub fn crypto_plan(
     lang: &str,
     currency: &str,
+    day3: f64,
+    week: f64,
     one: f64,
     three: f64,
     six: f64,
@@ -512,21 +527,51 @@ pub fn crypto_plan(
             r#"💳 <b>Оплата в {} {}</b>
 
 Выберите желаемый период подписки:
-• <b>1 месяц</b> — <code>{} {}</code>
-• <b>3 месяца</b> — <code>{} {}</code>
-• <b>6 месяцев</b> — <code>{} {}</code>
-• <b>1 год</b> — <code>{} {}</code>"#,
-            icon, currency, one, currency, three, currency, six, currency, year, currency
+• <b>3 дня</b> - <code>{} {}</code>
+• <b>1 неделя</b> - <code>{} {}</code>
+• <b>1 месяц</b> - <code>{} {}</code>
+• <b>3 месяца</b> - <code>{} {}</code>
+• <b>6 месяцев</b> - <code>{} {}</code>
+• <b>1 год</b> - <code>{} {}</code>"#,
+            icon,
+            currency,
+            day3,
+            currency,
+            week,
+            currency,
+            one,
+            currency,
+            three,
+            currency,
+            six,
+            currency,
+            year,
+            currency
         ),
         _ => format!(
             r#"💳 <b>Pay in {} {}</b>
 
 Select the desired subscription period:
-• <b>1 month</b> — <code>{} {}</code>
-• <b>3 months</b> — <code>{} {}</code>
-• <b>6 months</b> — <code>{} {}</code>
-• <b>1 year</b> — <code>{} {}</code>"#,
-            icon, currency, one, currency, three, currency, six, currency, year, currency
+• <b>3 days</b> - <code>{} {}</code>
+• <b>1 week</b> - <code>{} {}</code>
+• <b>1 month</b> - <code>{} {}</code>
+• <b>3 months</b> - <code>{} {}</code>
+• <b>6 months</b> - <code>{} {}</code>
+• <b>1 year</b> - <code>{} {}</code>"#,
+            icon,
+            currency,
+            day3,
+            currency,
+            week,
+            currency,
+            one,
+            currency,
+            three,
+            currency,
+            six,
+            currency,
+            year,
+            currency
         ),
     }
 }
@@ -606,7 +651,7 @@ pub fn referral_menu(
 
 Приглашайте друзей и получайте приятные бонусы:
 
-• За первого приглашенного друга с активной подпиской — <b>+7 дней подписки</b> на ваш баланс.
+• За первого приглашенного друга с активной подпиской - <b>+7 дней подписки</b> на ваш баланс.
 • <b>15% кэшбэк</b> с каждого платежа ваших рефералов.
 
 👥 Приглашено друзей: <b>{}</b>

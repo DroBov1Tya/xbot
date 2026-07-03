@@ -87,6 +87,14 @@ pub async fn handle_menu(bot: MyBot, msg: Message, state: Arc<AppState>) -> Resu
         Err(e) => return Err(e.into()),
     };
 
+    if !user_info.tos_accepted {
+        bot.send_message(user.chat_id, text::tos(lang))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(menu::tos_accept(lang))
+            .await?;
+        return Ok(());
+    }
+
     let trial_used = user_info.trial_used;
     let mut is_owner = false;
 

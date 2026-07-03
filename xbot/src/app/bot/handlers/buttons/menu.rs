@@ -50,10 +50,7 @@ pub fn main_menu(lang: &str, trial_used: bool, is_owner: bool) -> InlineKeyboard
         "referral_menu"
     )]);
 
-    rows.push(vec![cb!(
-        t(lang, "📖 Как подключить?", "📖 How to Connect?"),
-        "help_menu"
-    )]);
+    rows.push(vec![cb!(t(lang, "📖 Помощь?", "📖 Help?"), "help_menu")]);
 
     InlineKeyboardMarkup::new(rows)
 }
@@ -215,7 +212,30 @@ pub fn help_platforms(lang: &str) -> InlineKeyboardMarkup {
             text: t(lang, "🙋 Поддержка", "🙋 Support").to_string(),
             kind: InlineKeyboardButtonKind::Url(url("https://t.me/talon_admin")),
         }],
+        vec![Btn {
+            text: t(lang, "📜 Условия использования", "📜 Terms of Service").to_string(),
+            kind: InlineKeyboardButtonKind::Url(url(
+                "https://telegra.ph/Usloviya-ispolzovaniya-07-03-2",
+            )),
+        }],
         vec![cb!(t(lang, "← В меню", "← Back to Menu"), "back_to_menu")],
+    ])
+}
+
+pub fn tos_accept(lang: &str) -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![
+        vec![Btn {
+            text: t(
+                lang,
+                "📄 Ознакомиться с условиями",
+                "📄 Read Terms of Service",
+            )
+            .to_string(),
+            kind: InlineKeyboardButtonKind::Url(url(
+                "https://telegra.ph/Usloviya-ispolzovaniya-07-03-2",
+            )),
+        }],
+        vec![cb!(t(lang, "✅ Принимаю", "✅ I Agree"), "accept_tos")],
     ])
 }
 

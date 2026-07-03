@@ -19,6 +19,7 @@ CREATE TABLE users (
     is_banned       BOOLEAN NOT NULL DEFAULT false,
     is_admin        BOOLEAN NOT NULL DEFAULT false,
     trial_used      BOOLEAN NOT NULL DEFAULT false,
+    tos_accepted    BOOLEAN NOT NULL DEFAULT false,
     referrer_id     BIGINT REFERENCES users(id) ON DELETE SET NULL,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -128,6 +129,11 @@ VALUES
     ('6 месяцев / 600GB', 180, 600::BIGINT  * 1024 * 1024 * 1024, 15.84, true),
     ('12 месяцев / 1TB',  365, 1024::BIGINT * 1024 * 1024 * 1024, 29.52, true);
 
+INSERT INTO plans (id, name, duration_days, traffic_bytes, price, is_active)
+VALUES
+    (5, '3 дня / 10GB',   3,  10::BIGINT * 1024 * 1024 * 1024, 1.00, true),
+    (6, '1 неделя / 30GB', 7, 30::BIGINT * 1024 * 1024 * 1024, 2.00, true);
+
 INSERT INTO users (
     id, uuid, tg_id, balance, username, full_name, 
     lang, is_banned, is_admin, trial_used, referrer_id, created_at
@@ -164,7 +170,9 @@ VALUES
     ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 1,  3.00),
     ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 2,  8.55),
     ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 3, 15.84),
-    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 4, 29.52);
+    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 4, 29.52),
+    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 5,  1.00),
+    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 6,  2.00);
 
 
 CREATE INDEX idx_users_tg_id ON users(tg_id);

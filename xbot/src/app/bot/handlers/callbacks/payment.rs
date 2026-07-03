@@ -62,7 +62,10 @@ fn plan_id_for_duration(duration: &str) -> Option<i32> {
     }
 }
 
-async fn fetch_prices(ticker: &str, state: &Arc<AppState>) -> Option<(f64, f64, f64, f64, f64, f64)> {
+async fn fetch_prices(
+    ticker: &str,
+    state: &Arc<AppState>,
+) -> Option<(f64, f64, f64, f64, f64, f64)> {
     match payments_service::get_subscription_prices(ticker, &state.pool, &state.bot_info.bot_uuid)
         .await
     {
@@ -362,15 +365,25 @@ pub async fn select_crypto_plan(
 
     let round4 = |v: f64| (v * 10_000.0).round() / 10_000.0;
     let (day3, week, one, three, six, year) = (
-        round4(day3), round4(week),
-        round4(one), round4(three), round4(six), round4(year),
+        round4(day3),
+        round4(week),
+        round4(one),
+        round4(three),
+        round4(six),
+        round4(year),
     );
 
     let is_btc = currency.eq_ignore_ascii_case("BTC");
-    let (day3, week, one, three) = if is_btc { (0.0, 0.0, 0.0, 0.0) } else { (day3, week, one, three) };
+    let (day3, week, one, three) = if is_btc {
+        (0.0, 0.0, 0.0, 0.0)
+    } else {
+        (day3, week, one, three)
+    };
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
-        .caption(text::crypto_plan(lang, currency, day3, week, one, three, six, year))
+        .caption(text::crypto_plan(
+            lang, currency, day3, week, one, three, six, year,
+        ))
         .parse_mode(ParseMode::Html)
         .reply_markup(buttons::payment::crypto_plans(
             lang, currency, day3, week, one, three, six, year,

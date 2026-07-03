@@ -16,7 +16,6 @@ use crate::app::services::{bot_service, user_service};
 use crate::app::{bot::handlers::buttons::menu, services};
 
 // Helpers
-
 async fn edit_main_menu(
     bot: &MyBot,
     ctx: &crate::app::bot::utils::register::CallbackContext,
@@ -31,6 +30,15 @@ async fn edit_main_menu(
         Ok(None) => return Err(anyhow::anyhow!("User not found in DB")),
         Err(e) => return Err(e.into()),
     };
+
+    if !user_info.tos_accepted {
+        bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
+            .caption(text::tos(lang))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(menu::tos_accept(lang))
+            .await?;
+        return Ok(());
+    }
 
     let trial_used = user_info.trial_used;
     let mut is_owner = false;
@@ -247,6 +255,22 @@ pub async fn help_android(
     Ok(())
 }
 
+pub async fn accept_tos(
+    bot: MyBot,
+    query: CallbackQuery,
+    state: Arc<AppState>,
+) -> Result<(), Error> {
+    let Some(ctx) = resolve_callback(&query, &state).await else {
+        return Ok(());
+    };
+
+    db::set_tos_accepted(ctx.user.tg_id, &state.pool).await?;
+
+    edit_main_menu(&bot, &ctx, &state).await?;
+    bot.answer_callback_query(query.id).await?;
+    Ok(())
+}
+
 pub async fn set_language(
     bot: MyBot,
     query: CallbackQuery,
@@ -258,7 +282,6 @@ pub async fn set_language(
     };
 
     user_service::set_language(ctx.user.tg_id, lang.to_string(), &state.pool).await?;
-    let bot_settings = state.bot_info.get_settings();
 
     let user_info = match db::get_user_info(ctx.user.tg_id, &state.pool).await {
         Ok(Some(info)) => info,
@@ -266,6 +289,18 @@ pub async fn set_language(
         Err(e) => return Err(e.into()),
     };
 
+    if !user_info.tos_accepted {
+        bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
+            .caption(text::tos(lang))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(menu::tos_accept(lang))
+            .await?;
+
+        bot.answer_callback_query(query.id).await?;
+        return Ok(());
+    }
+
+    let bot_settings = state.bot_info.get_settings();
     let trial_used = user_info.trial_used;
     let mut is_owner = false;
 

@@ -20,6 +20,7 @@ pub struct User {
     pub trial_used: bool,
     pub referrer_id: Option<i64>,
     pub created_at: DateTime<Utc>,
+    pub tos_accepted: bool,
 }
 
 #[derive(Debug)]
@@ -270,6 +271,30 @@ pub async fn set_language(tg_id: i64, lang: String, pool: &PgPool) -> Result<()>
         .map_err(|e| {
             error!(
                 "❌ Действие: Смена языка, Результат: Провал, tg_id: {}, Ошибка: {}",
+                tg_id, e
+            );
+            Error::new(e)
+        })
+}
+
+pub async fn set_tos_accepted(tg_id: i64, pool: &PgPool) -> Result<()> {
+    let sql = r#"
+        UPDATE users SET tos_accepted = true WHERE tg_id = $1;
+    "#;
+
+    sqlx::query(sql)
+        .bind(tg_id)
+        .execute(pool)
+        .await
+        .map(|_| {
+            info!(
+                "✅ Действие: Принятие TOS, Результат: Успешно, tg_id: {}",
+                tg_id
+            );
+        })
+        .map_err(|e| {
+            error!(
+                "❌ Действие: Принятие TOS, Результат: Провал, tg_id: {}, Ошибка: {}",
                 tg_id, e
             );
             Error::new(e)

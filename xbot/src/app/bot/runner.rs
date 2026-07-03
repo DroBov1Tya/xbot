@@ -230,6 +230,7 @@ async fn route_callback(
         ["menu"] => callbacks::menu::open(bot, query, state).await,
         ["back_to_menu"] => callbacks::menu::back(bot, query, state).await,
         ["account_menu"] => callbacks::menu::account(bot, query, state).await,
+        ["accept_tos"] => callbacks::menu::accept_tos(bot, query, state).await,
         ["help_menu"] => callbacks::menu::help(bot, query, state).await,
         ["help_windows"] => callbacks::menu::help_windows(bot, query, state).await,
         ["help_mac"] => callbacks::menu::help_mac(bot, query, state).await,
