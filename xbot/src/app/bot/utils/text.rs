@@ -56,6 +56,33 @@ pub fn tos(lang: &str) -> String {
     )
 }
 
+pub fn welcome(lang: &str) -> String {
+    match lang {
+        "ru" => r#"👋 <b>Добро пожаловать!</b>
+
+Теперь у вас есть доступ к свободному интернету.
+
+🚀 <b>Что дальше?</b>
+1️⃣ Попробуйте <b>бесплатный триал</b> на 3 дня
+2️⃣ Или сразу выберите <b>тариф</b> и оплатите
+3️⃣ Если нужна помощь — загляните в <b>«Как подключиться?»</b>
+
+Начнём? 👇"#
+            .to_string(),
+        _ => r#"👋 <b>Welcome!</b>
+
+You now have access to an open internet.
+
+🚀 <b>What's next?</b>
+1️⃣ Try a <b>free 3-day trial</b>
+2️⃣ Or choose a <b>plan</b> and subscribe right away
+3️⃣ Need help? Check <b>«How to connect?»</b>
+
+Let's get started! 👇"#
+            .to_string(),
+    }
+}
+
 pub fn help(lang: &str) -> String {
     t(
         lang,

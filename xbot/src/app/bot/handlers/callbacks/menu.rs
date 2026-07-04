@@ -263,10 +263,27 @@ pub async fn accept_tos(
     let Some(ctx) = resolve_callback(&query, &state).await else {
         return Ok(());
     };
+    let lang = ctx.user.language.as_str();
 
     db::set_tos_accepted(ctx.user.tg_id, &state.pool).await?;
 
-    edit_main_menu(&bot, &ctx, &state).await?;
+    let user_info = match db::get_user_info(ctx.user.tg_id, &state.pool).await {
+        Ok(Some(info)) => info,
+        _ => return Err(anyhow::anyhow!("User not found")),
+    };
+
+    let trial_used = user_info.trial_used;
+    let mut is_owner = false;
+    if &state.bot_info.owner_uid.as_deref().unwrap() == &user_info.uuid {
+        is_owner = true
+    }
+
+    bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
+        .caption(text::welcome(lang))
+        .parse_mode(ParseMode::Html)
+        .reply_markup(menu::main_menu(lang, trial_used, is_owner))
+        .await?;
+
     bot.answer_callback_query(query.id).await?;
     Ok(())
 }
