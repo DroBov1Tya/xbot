@@ -67,7 +67,7 @@ pub async fn activate_trial(tg_id: i64, pool: &PgPool) -> Result<ActivationResul
 
     db::upsert_subscription(
         tg_id,
-        &rw_user.uuid,
+        &rw_user.short_uuid,
         &rw_user.username,
         &rw_user.subscription_url,
         None,
@@ -82,7 +82,7 @@ pub async fn activate_trial(tg_id: i64, pool: &PgPool) -> Result<ActivationResul
 
     Ok(ActivationResult {
         subscription_url: rw_user.subscription_url,
-        rw_uuid: rw_user.uuid,
+        rw_uuid: rw_user.short_uuid,
         rw_username: rw_user.username,
         expire_at,
         referrer_tg_id: None,
@@ -133,7 +133,7 @@ pub async fn activate_paid(
                         .get_user_by_username(&rw_username)
                         .await
                         .context("Пользователь есть в панели, но не найден по username")?
-                        .uuid
+                        .short_uuid
                 }
             };
 
@@ -142,6 +142,7 @@ pub async fn activate_paid(
                     &uuid,
                     UpdateUserPayload {
                         uuid: uuid.clone(),
+                        username: rw_username.clone(),
                         expire_at,
                         status: "ACTIVE".into(),
                         traffic_limit_bytes: config::cfg().remnawave_traffic_limit,
@@ -156,7 +157,7 @@ pub async fn activate_paid(
 
     db::upsert_subscription(
         tg_id,
-        &rw_user.uuid,
+        &rw_user.short_uuid,
         &rw_user.username,
         &rw_user.subscription_url,
         plan_id,
@@ -213,7 +214,7 @@ pub async fn activate_paid(
 
     Ok(ActivationResult {
         subscription_url: rw_user.subscription_url,
-        rw_uuid: rw_user.uuid,
+        rw_uuid: rw_user.short_uuid,
         rw_username: rw_user.username,
         expire_at,
         referrer_tg_id,
@@ -260,7 +261,7 @@ pub async fn activate_free(
                         .get_user_by_username(&rw_username)
                         .await
                         .context("Пользователь есть в панели, но не найден по username")?
-                        .uuid
+                        .short_uuid
                 }
             };
 
@@ -269,6 +270,7 @@ pub async fn activate_free(
                     &uuid,
                     UpdateUserPayload {
                         uuid: uuid.clone(),
+                        username: rw_username.clone(),
                         expire_at,
                         status: "ACTIVE".into(),
                         traffic_limit_bytes: config::cfg().remnawave_traffic_limit,
@@ -283,7 +285,7 @@ pub async fn activate_free(
 
     db::upsert_subscription(
         tg_id,
-        &rw_user.uuid,
+        &rw_user.short_uuid,
         &rw_user.username,
         &rw_user.subscription_url,
         plan_id,
@@ -301,7 +303,7 @@ pub async fn activate_free(
 
     Ok(ActivationResult {
         subscription_url: rw_user.subscription_url,
-        rw_uuid: rw_user.uuid,
+        rw_uuid: rw_user.short_uuid,
         rw_username: rw_user.username,
         expire_at,
         referrer_tg_id: None,
@@ -350,6 +352,7 @@ async fn apply_referral_bonus(tg_id: i64, pool: &PgPool) -> Option<i64> {
                 &uuid.to_string(),
                 UpdateUserPayload {
                     uuid: uuid.to_string(),
+                    username: format!("tg_{}", referrer_tg_id),
                     expire_at,
                     status: "ACTIVE".into(),
                     traffic_limit_bytes: config::cfg().remnawave_traffic_limit,

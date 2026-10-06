@@ -25,6 +25,7 @@ pub struct CreateUserPayload {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateUserPayload {
     pub uuid: String,
+    pub username: String,
     pub expire_at: DateTime<Utc>,
     pub traffic_limit_bytes: i64,
     pub status: String,
@@ -38,7 +39,6 @@ pub struct UpdateUserPayload {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemnaUser {
-    pub uuid: String,
     pub id: i64,
     pub short_uuid: String,
     pub username: String,

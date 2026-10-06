@@ -29,13 +29,13 @@ pub struct Subscription {
     pub user_id: i64,
     pub plan_id: Option<i32>,
     pub rw_username: String,
-    pub rw_uuid: Option<Uuid>,
+    pub rw_uuid: Option<String>,
     pub status: String,
     pub expires_at: Option<DateTime<Utc>>,
 }
 
 pub struct SubInfo {
-    pub rw_uuid: Option<Uuid>,
+    pub rw_uuid: Option<String>,
     pub expires_at: Option<DateTime<Utc>>,
 }
 
@@ -226,7 +226,7 @@ pub async fn get_user_subscription_info(
 pub async fn get_sub_for_update(
     tg_id: i64,
     pool: &PgPool,
-) -> Result<Option<(uuid::Uuid, DateTime<Utc>)>> {
+) -> Result<Option<(String, DateTime<Utc>)>> {
     let row: Option<(String, DateTime<Utc>)> = sqlx::query_as(
         r#"
         SELECT s.rw_uuid, s.expires_at
@@ -242,14 +242,7 @@ pub async fn get_sub_for_update(
     .fetch_optional(pool)
     .await?;
 
-    Ok(match row {
-        Some((uuid_str, expire)) => {
-            let uuid = uuid::Uuid::parse_str(&uuid_str)
-                .with_context(|| format!("Невалидный rw_uuid: {}", uuid_str))?;
-            Some((uuid, expire))
-        }
-        None => None,
-    })
+    Ok(row)
 }
 
 pub async fn set_language(tg_id: i64, lang: String, pool: &PgPool) -> Result<()> {
@@ -423,7 +416,7 @@ pub async fn upsert_subscription(
         })
 }
 
-pub async fn get_subscription_rw_uuid(tg_id: i64, pool: &PgPool) -> Result<Option<Uuid>> {
+pub async fn get_subscription_rw_uuid(tg_id: i64, pool: &PgPool) -> Result<Option<String>> {
     let sql = r#"
         SELECT s.rw_uuid
         FROM subscriptions s
