@@ -134,46 +134,7 @@ VALUES
     (5, '3 дня / 10GB',   3,  10::BIGINT * 1024 * 1024 * 1024, 1.00, true),
     (6, '1 неделя / 30GB', 7, 30::BIGINT * 1024 * 1024 * 1024, 2.00, true);
 
-INSERT INTO users (
-    id, uuid, tg_id, balance, username, full_name, 
-    lang, is_banned, is_admin, trial_used, referrer_id, created_at
-) 
-VALUES (
-    1, 
-    '29e33c67-1a2f-41a5-8529-c16e8a3119a6',
-    123456789, 
-    0.0, 
-    'admin', 
-    'Admin', 
-    'ru', 
-    false, 
-    true, 
-    true, 
-    NULL, 
-    '2026-03-10 16:16:59.896334 +00:00'
-);
-
-SELECT setval('users_id_seq', (SELECT MAX(id) FROM users));
-
-INSERT INTO tg_bots (bot_uuid, bot_name, bot_token, owner_uid, owner_pct, allow_multiple_bot)
-VALUES (
-    '12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 
-    'Stone_rider', 
-    '***REMOVED***',
-    '29e33c67-1a2f-41a5-8529-c16e8a3119a6', 
-    100,
-    true
-);
-
-INSERT INTO bot_plan_prices (bot_uuid, plan_id, price)
-VALUES 
-    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 1,  3.00),
-    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 2,  8.55),
-    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 3, 15.84),
-    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 4, 29.52),
-    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 5,  1.00),
-    ('12ab5d8e-4f52-4feb-ad01-efaf458c4f67', 6,  2.00);
-
+SELECT setval('plans_id_seq', (SELECT MAX(id) FROM plans));
 
 CREATE INDEX idx_users_tg_id ON users(tg_id);
 CREATE INDEX idx_subscriptions_user_id ON subscriptions(user_id);

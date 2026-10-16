@@ -1,29 +1,7 @@
+# docker compose up -d                   -> Postgres only
+# docker compose --profile full up -d    -> Postgres + bot + dashboard
+
 services:
-
-  # main:
-  #   hostname: xbot
-  #   container_name: xbot
-  #   build: 
-  #     context: ../xbot
-  #     dockerfile: Dockerfile
-  #   environment:
-  #     BOT_TOKEN: ${BOT_TOKEN}
-  #     CRYPTOBOT_TOKEN: ${CRYPTOBOT_TOKEN}
-  #     ONE_MONTH_PRICE: ${ONE_MONTH_PRICE}
-  #     SIX_MONTHS_PRICE: ${SIX_MONTHS_PRICE}
-  #     YEAR_PRICE: ${YEAR_PRICE}
-  #     SECRET_KEY: ${SECRET_KEY}
-  #     POSTGRES_DSN: "postgresql://postgres:${POSTGRES_PASSWD}@psql:5432/${POSTGRES_DB}"
-  #   env_file:
-  #     - ../.env
-  #   restart: always
-  #   depends_on:
-  #     - psql
-  #   networks:
-  #     - main_network
-  #   volumes:
-  #     - ../bin:/app
-
   psql:
     image: postgres:17
     hostname: psql
@@ -31,11 +9,9 @@ services:
     restart: always
     volumes:
       - psql-data:/var/lib/postgresql/data/
-      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./initdb:/docker-entrypoint-initdb.d:ro
     ports:
-      - "5432:5432"
-    env_file:
-      - .env
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWD}
       POSTGRES_DB: ${POSTGRES_DB}
@@ -43,26 +19,41 @@ services:
     networks:
       - main_network
 
-  # analytics:
-  #   build:
-  #     context: ../dashboard
-  #     dockerfile: Dockerfile
-  #   container_name: vpn-analytics
-  #   hostname: vpn-analytics
-  #   restart: always
-  #   ports:
-  #     - "${ANALYTICS_PORT:-8050}:8050"
-  #   environment:
-  #     POSTGRES_DSN: "postgresql://postgres:${POSTGRES_PASSWD}@psql:5432/${POSTGRES_DB}"
-  #     ANALYTICS_ADMIN_USER: ${ANALYTICS_ADMIN_USER:-admin}
-  #     ANALYTICS_ADMIN_PASS: ${ANALYTICS_ADMIN_PASS}
-  #     ANALYTICS_SECRET_KEY: ${ANALYTICS_SECRET_KEY}
-  #   env_file:
-  #     - .env
-  #   depends_on:
-  #     - psql
-  #   networks:
-  #     - main_network
+  xbot:
+    profiles: [full]
+    build:
+      context: ../xbot
+    container_name: xbot
+    restart: always
+    env_file:
+      - ../xbot/.env
+    environment:
+      POSTGRES_DSN: "postgresql://postgres:${POSTGRES_PASSWD}@psql:5432/${POSTGRES_DB}"
+    volumes:
+      - ../bin/images:/app/images:ro
+    depends_on:
+      - psql
+    networks:
+      - main_network
+
+  analytics:
+    profiles: [full]
+    build:
+      context: ../dashboard
+    container_name: vpn-analytics
+    restart: always
+    ports:
+      - "127.0.0.1:${ANALYTICS_PORT:-8050}:8050"
+    environment:
+      POSTGRES_DSN: "postgresql://postgres:${POSTGRES_PASSWD}@psql:5432/${POSTGRES_DB}"
+      ANALYTICS_ADMIN_USER: ${ANALYTICS_ADMIN_USER:-admin}
+      ANALYTICS_ADMIN_PASS: ${ANALYTICS_ADMIN_PASS}
+      ANALYTICS_SECRET_KEY: ${ANALYTICS_SECRET_KEY}
+      ANALYTICS_TOKEN_EXPIRE_MIN: ${ANALYTICS_TOKEN_EXPIRE_MIN:-480}
+    depends_on:
+      - psql
+    networks:
+      - main_network
 
 volumes:
   psql-data:
