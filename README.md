@@ -11,6 +11,10 @@ One process serves many bots and takes payment in Telegram Stars and crypto.
 [![Docker](https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+<img src="docs/screenshots/menu.png" alt="Main menu" width="340">
+&nbsp;&nbsp;
+<img src="docs/screenshots/help.png" alt="Setup guides by platform" width="340">
+
 </div>
 
 ---
@@ -45,7 +49,8 @@ One process serves many bots and takes payment in Telegram Stars and crypto.
 ├── docker/
 │   ├── compose.yml
 │   └── initdb/        schema and seed, applied on first start
-└── bin/images/        plan cover images sent by the bot
+├── bin/images/        plan cover images sent by the bot
+└── docs/screenshots/  README images
 ```
 
 ## Quick start
