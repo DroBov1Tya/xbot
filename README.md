@@ -11,6 +11,7 @@ and comes with an analytics dashboard.
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-dashboard-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Docker](https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>
 
@@ -158,3 +159,7 @@ Dashboard variables are listed in [`docker/.env.example`](docker/.env.example).
 - Never commit `.env` files or `02-seed.sql`: they hold tokens and passwords.
 - If a token leaks, revoke it: BotFather `/revoke`, a new API token in Remnawave and CryptoBot.
 - Do not expose Postgres to the internet.
+
+## License
+
+[MIT](LICENSE)
