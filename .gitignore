@@ -19,9 +19,3 @@ docker/initdb/02-seed.sql
 # Rust
 xbot/target/
 xbot/logs/
-
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/

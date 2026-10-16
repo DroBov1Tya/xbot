@@ -1,5 +1,5 @@
 # docker compose up -d                   -> Postgres only
-# docker compose --profile full up -d    -> Postgres + bot + dashboard
+# docker compose --profile full up -d    -> Postgres + bot
 
 services:
   psql:
@@ -31,25 +31,6 @@ services:
       POSTGRES_DSN: "postgresql://postgres:${POSTGRES_PASSWD}@psql:5432/${POSTGRES_DB}"
     volumes:
       - ../bin/images:/app/images:ro
-    depends_on:
-      - psql
-    networks:
-      - main_network
-
-  analytics:
-    profiles: [full]
-    build:
-      context: ../dashboard
-    container_name: vpn-analytics
-    restart: always
-    ports:
-      - "127.0.0.1:${ANALYTICS_PORT:-8050}:8050"
-    environment:
-      POSTGRES_DSN: "postgresql://postgres:${POSTGRES_PASSWD}@psql:5432/${POSTGRES_DB}"
-      ANALYTICS_ADMIN_USER: ${ANALYTICS_ADMIN_USER:-admin}
-      ANALYTICS_ADMIN_PASS: ${ANALYTICS_ADMIN_PASS}
-      ANALYTICS_SECRET_KEY: ${ANALYTICS_SECRET_KEY}
-      ANALYTICS_TOKEN_EXPIRE_MIN: ${ANALYTICS_TOKEN_EXPIRE_MIN:-480}
     depends_on:
       - psql
     networks:

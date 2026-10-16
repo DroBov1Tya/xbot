@@ -3,13 +3,11 @@
 # xbot
 
 **Telegram bot for selling VPN subscriptions on top of a [Remnawave](https://github.com/remnawave) panel.**
-One process serves many bots, takes payment in Telegram Stars and crypto,
-and comes with an analytics dashboard.
+One process serves many bots and takes payment in Telegram Stars and crypto.
 
 [![Rust](https://img.shields.io/badge/Rust-2024-000000?logo=rust)](https://www.rust-lang.org)
 [![teloxide](https://img.shields.io/badge/teloxide-0.17-26A5E4?logo=telegram&logoColor=white)](https://github.com/teloxide/teloxide)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-dashboard-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Docker](https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -33,10 +31,6 @@ and comes with an analytics dashboard.
 - Bots live in the `tg_bots` table. A manager polls it every 30 s and starts new bots without a restart.
 - `/createbot` lets a user launch their own branded bot: custom logo, welcome text, broadcasts, per-bot prices and a share of every sale.
 
-**Analytics dashboard**
-- FastAPI + a static single-page UI behind JWT login.
-- Revenue, users, bots, plans, subscriptions, invoices, transactions, referrals, vouchers, crypto rates and alerts.
-
 ## Repository layout
 
 ```
@@ -48,7 +42,6 @@ and comes with an analytics dashboard.
 │       ├── database/  queries
 │       ├── gateway/   Remnawave, CryptoBot, Bybit clients
 │       └── workers/   bot manager and background jobs
-├── dashboard/         analytics (FastAPI + static UI)
 ├── docker/
 │   ├── compose.yml
 │   └── initdb/        schema and seed, applied on first start
@@ -69,7 +62,7 @@ cp docker/initdb/02-seed.sql.example docker/initdb/02-seed.sql
 
 | File | What to fill in |
 | --- | --- |
-| `docker/.env` | Postgres password, dashboard login and JWT secret |
+| `docker/.env` | Postgres database and password |
 | `xbot/.env` | bot token, Remnawave, CryptoBot, prices, limits |
 | `docker/initdb/02-seed.sql` | your Telegram ID (becomes admin) and the main bot's token |
 
@@ -82,9 +75,9 @@ cd docker
 docker compose --profile full up -d --build
 ```
 
-This starts Postgres, the bot and the dashboard. The schema and seed are applied only to an empty volume; to re-run them, drop the volume with `docker compose down -v`.
+This starts Postgres and the bot. The schema and seed are applied only to an empty volume; to re-run them, drop the volume with `docker compose down -v`.
 
-Postgres and the dashboard listen on `127.0.0.1` only. Put the dashboard behind a reverse proxy with TLS or reach it over an SSH tunnel.
+Postgres listens on `127.0.0.1` only.
 
 ### Local development
 
@@ -117,8 +110,6 @@ The bot reads `xbot/.env`, writes daily logs to `xbot/logs/` and loads plan imag
 | `STARS_3DAY` … `STARS_YEAR` | | Price in Stars for each plan |
 | `INVOICES_W` | `30` | Invoice polling interval, seconds |
 | `CRYPTO_RATE_W` | `1` | Crypto rate refresh interval, minutes |
-
-Dashboard variables are listed in [`docker/.env.example`](docker/.env.example).
 
 ## Bot commands
 
