@@ -37,29 +37,6 @@ and comes with an analytics dashboard.
 - FastAPI + a static single-page UI behind JWT login.
 - Revenue, users, bots, plans, subscriptions, invoices, transactions, referrals, vouchers, crypto rates and alerts.
 
-## Architecture
-
-```mermaid
-flowchart LR
-    U([Telegram users]) <--> TG[Telegram Bot API]
-    TG <--> X
-
-    subgraph X[xbot · Rust]
-        BM[bot manager] --> B1[bot #1]
-        BM --> B2[bot #N]
-        W1[crypto rates]
-        W2[invoice poller]
-        W3[expiry reminders]
-    end
-
-    X <--> PG[(PostgreSQL)]
-    X --> RW[Remnawave API]
-    X --> CB[CryptoBot API]
-    W1 --> BY[Bybit API]
-    D[dashboard · FastAPI] --> PG
-    A([Admin]) --> D
-```
-
 ## Repository layout
 
 ```
