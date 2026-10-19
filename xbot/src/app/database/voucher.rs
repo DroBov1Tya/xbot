@@ -1,5 +1,5 @@
 use anyhow::{Error, Result};
-use sqlx::{PgPool, Row};
+use sqlx::{PgPool, Postgres, Row, Transaction};
 use tracing::{error, info};
 
 // ─── Create ───────────────────────────────────────────────────────────────────
@@ -66,59 +66,52 @@ pub async fn check_voucher_status(code: String, pool: &PgPool) -> Result<Option<
     }
 }
 
-// ─── Get duration ─────────────────────────────────────────────────────────────
+// ─── Redeem ──────────────────────────────────────────────────────────────────
 
-pub async fn get_voucher_days(code: &str, pool: &PgPool) -> Result<i32> {
-    let row: Option<(Option<i32>,)> = sqlx::query_as(
+/// Takes one use of the voucher for this user inside `tx`.
+/// Returns the voucher duration, or `None` when it is unknown, used up, expired,
+/// or was already redeemed by this user. The row stays locked until `tx` ends,
+/// so concurrent redemptions of the same code are serialized.
+pub async fn claim(
+    tx: &mut Transaction<'_, Postgres>,
+    code: &str,
+    tg_id: i64,
+) -> Result<Option<i32>> {
+    let claimed: Option<(i32, i32)> = sqlx::query_as(
         r#"
-        SELECT duration_days
-        FROM vouchers
-        WHERE code = $1
-          AND used_count < max_uses
-          AND (expires_at IS NULL OR expires_at > NOW())
+        UPDATE vouchers v
+        SET used_count = v.used_count + 1
+        FROM users u
+        WHERE v.code = $1
+          AND u.tg_id = $2
+          AND v.used_count < v.max_uses
+          AND (v.expires_at IS NULL OR v.expires_at > NOW())
+          AND NOT EXISTS (
+              SELECT 1 FROM voucher_uses vu
+              WHERE vu.voucher_id = v.id AND vu.user_id = u.id
+          )
+        RETURNING v.id, v.duration_days
         "#,
     )
     .bind(code)
-    .fetch_optional(pool)
+    .bind(tg_id)
+    .fetch_optional(&mut **tx)
     .await?;
 
-    match row {
-        Some((Some(days),)) => Ok(days),
-        Some((None,)) => Err(anyhow::anyhow!(
-            "Ваучер не содержит duration_days: {}",
-            code
-        )),
-        None => Err(anyhow::anyhow!(
-            "Ваучер не найден, просрочен или исчерпан: {}",
-            code
-        )),
-    }
-}
-
-// ─── Mark used ─────────────────────────────────────────────────────────────
-
-pub async fn mark_voucher_used(tg_id: i64, code: &str, pool: &PgPool) -> Result<()> {
-    let mut tx = pool.begin().await?;
-
-    sqlx::query("UPDATE vouchers SET used_count = used_count + 1 WHERE code = $1")
-        .bind(code)
-        .execute(&mut *tx)
-        .await?;
+    let Some((voucher_id, days)) = claimed else {
+        return Ok(None);
+    };
 
     sqlx::query(
         r#"
         INSERT INTO voucher_uses (voucher_id, user_id)
-        SELECT v.id, u.id
-        FROM vouchers v
-        JOIN users u ON u.tg_id = $1
-        WHERE v.code = $2
+        SELECT $1, id FROM users WHERE tg_id = $2
         "#,
     )
+    .bind(voucher_id)
     .bind(tg_id)
-    .bind(code)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
 
-    tx.commit().await?;
-    Ok(())
+    Ok(Some(days))
 }

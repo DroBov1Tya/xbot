@@ -10,16 +10,17 @@ use tokio::sync::mpsc::{self, Receiver, Sender};
 use tokio::time::{Duration, sleep};
 use tracing::error;
 
-use crate::app::bot::handlers::buttons::payment::stars_done;
 use crate::app::bot::utils::text;
 use crate::app::database::{bot as db_bot, user};
 use crate::app::services::bot_service;
+use crate::config::cfg;
 
 #[derive(Debug)]
 pub struct PaymentNotification {
     pub tg_id: i64,
     pub bot_uuid: String,
-    pub plan_name: i32,
+    pub plan_id: i32,
+    pub duration_days: i32,
     pub expire_at: String,
     pub subscription_url: String,
     pub referrer_tg_id: Option<i64>,
@@ -29,16 +30,21 @@ pub fn create_channel() -> (Sender<PaymentNotification>, Receiver<PaymentNotific
     mpsc::channel(100)
 }
 
-pub fn spawn_notification_worker(
-    _bot: Bot,
-    pool: Arc<PgPool>,
-    mut rx: Receiver<PaymentNotification>,
-) {
+/// One worker for all bots: each notification is sent by the bot the user paid in.
+pub fn spawn_notification_worker(pool: Arc<PgPool>, mut rx: Receiver<PaymentNotification>) {
     tokio::spawn(async move {
         while let Some(event) = rx.recv().await {
             handle_payment_notification(&pool, event).await;
         }
     });
+}
+
+fn plan_image(plan_id: i32) -> String {
+    let file = match plan_id {
+        1..=4 => format!("{}.jpg", plan_id),
+        _ => "1.jpg".to_string(),
+    };
+    format!("./images/{}", file)
 }
 
 async fn handle_payment_notification(pool: &PgPool, event: PaymentNotification) {
@@ -59,31 +65,28 @@ async fn handle_payment_notification(pool: &PgPool, event: PaymentNotification) 
         .await
         .unwrap_or_else(|_| "ru".to_string());
 
-    let image_filename = match event.plan_name {
-        1 | 2 | 3 | 4 => format!("{}.jpg", event.plan_name),
-        _ => "1.jpg".to_string(),
-    };
-
-    let photo_path = format!("./images/{}", image_filename);
+    let caption = text::payment_done(
+        &lang,
+        event.duration_days,
+        &event.expire_at,
+        &event.subscription_url,
+    );
 
     let mut attempts = 0;
     loop {
-        let photo = InputFile::file(photo_path.clone());
+        let mut request = bot
+            .send_photo(
+                ChatId(event.tg_id),
+                InputFile::file(plan_image(event.plan_id)),
+            )
+            .caption(caption.clone())
+            .parse_mode(ParseMode::Html);
+        if let Some(keyboard) = payment_done_keyboard(&lang, &event.subscription_url) {
+            request = request.reply_markup(keyboard);
+        }
 
-        match bot
-            .send_photo(ChatId(event.tg_id), photo)
-            .caption(text::cryptobot_done(
-                lang.as_str(),
-                event.plan_name.clone(),
-                event.expire_at.clone(),
-            ))
-            .parse_mode(ParseMode::Html)
-            .reply_markup(stars_done(lang.as_str(), event.subscription_url.as_str()))
-            .await
-        {
-            Ok(_) => {
-                break;
-            }
+        match request.await {
+            Ok(_) => break,
             Err(e) => {
                 attempts += 1;
                 error!(
@@ -117,15 +120,14 @@ async fn handle_payment_notification(pool: &PgPool, event: PaymentNotification) 
             .await
             .unwrap_or_else(|_| "ru".to_string());
 
-        let ref_text = if ref_lang == "ru" {
-            "🎉 По вашей реферальной ссылке оформили подписку!\nВам начислены бонусные дни."
-        } else {
-            "🎉 Someone subscribed using your referral link!\nBonus days have been added."
-        };
+        let ref_text = text::referral_reward_credited(&ref_lang, cfg().referral_bonus_days);
 
         let mut ref_attempts = 0;
         loop {
-            match bot.send_message(ChatId(referrer_id), ref_text).await {
+            match bot
+                .send_message(ChatId(referrer_id), ref_text.clone())
+                .await
+            {
                 Ok(_) => break,
                 Err(e) => {
                     ref_attempts += 1;
@@ -145,6 +147,27 @@ async fn handle_payment_notification(pool: &PgPool, event: PaymentNotification) 
             }
         }
     }
+}
+
+/// The "Connect VPN" button is skipped when the panel returned a non-URL link.
+fn payment_done_keyboard(lang: &str, subscription_url: &str) -> Option<InlineKeyboardMarkup> {
+    let url = url::Url::parse(subscription_url).ok()?;
+    let label = if lang == "ru" {
+        "🔗 Подключить VPN"
+    } else {
+        "🔗 Connect VPN"
+    };
+    Some(InlineKeyboardMarkup::new(vec![
+        vec![InlineKeyboardButton::url(label, url)],
+        vec![InlineKeyboardButton::callback(
+            if lang == "ru" {
+                "← В меню"
+            } else {
+                "← Back to Menu"
+            },
+            "menu",
+        )],
+    ]))
 }
 
 pub async fn notify_subscription(pool: &PgPool, bot_uuid: &str) -> Vec<i64> {

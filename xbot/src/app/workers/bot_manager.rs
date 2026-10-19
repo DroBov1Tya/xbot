@@ -1,17 +1,15 @@
 use sqlx::PgPool;
 use std::collections::HashSet;
 use std::sync::Arc;
-use tokio::sync::broadcast;
-use tokio::sync::mpsc::Receiver;
+use tokio::sync::mpsc::Sender;
 use tokio::time::{Duration, interval};
 use tracing::{error, info};
 
-use super::cryptobot_invoices;
 use crate::app::bot::runner;
 use crate::app::services::bot_service;
 use crate::app::utils::notify;
 
-pub async fn bot_manager_worker(pool: Arc<PgPool>) {
+pub async fn bot_manager_worker(pool: Arc<PgPool>, notify_tx: Sender<notify::PaymentNotification>) {
     let mut running_bots: HashSet<String> = HashSet::new();
     let mut ticker = interval(Duration::from_secs(30));
 
@@ -28,21 +26,7 @@ pub async fn bot_manager_worker(pool: Arc<PgPool>) {
                         );
                         info!(msg);
 
-                        // Notifyer
-                        let (notify_tx, notify_rx) = notify::create_channel();
-
-                        // Workers
-                        tokio::spawn(cryptobot_invoices::run(
-                            notify_tx,
-                            pool.clone(),
-                            bot_info.clone(),
-                        ));
-
-                        let pool_clone = pool.clone();
-
-                        tokio::spawn(async move {
-                            runner::start_bot(bot_info, pool_clone, notify_rx).await;
-                        });
+                        tokio::spawn(runner::start_bot(bot_info, pool.clone(), notify_tx.clone()));
 
                         running_bots.insert(token);
                     }

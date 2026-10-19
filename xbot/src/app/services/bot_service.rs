@@ -33,15 +33,12 @@ pub async fn register_new_bot(pool: &PgPool, token: &str, owner_uid: &str) -> Re
     Ok(bot_name)
 }
 
-pub async fn check_bot_ownership(
-    pool: &sqlx::PgPool,
-    bot_uuid: &str,
-    owner_uid: &str,
-) -> Result<bool> {
-    let res = bot::check_bot_ownership(pool, bot_uuid, owner_uid)
-        .await
-        .unwrap();
-    Ok(res)
+/// Bot settings are managed by the bot owner or a platform admin; everyone else is denied.
+pub async fn can_manage_bot(pool: &PgPool, bot_uuid: &str, tg_id: i64) -> Result<bool> {
+    if bot::is_bot_owner(pool, bot_uuid, tg_id).await? {
+        return Ok(true);
+    }
+    crate::app::database::user::is_admin(tg_id, pool).await
 }
 
 pub async fn adjust_bot_plan_price(

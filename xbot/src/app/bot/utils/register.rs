@@ -29,9 +29,9 @@ pub async fn resolve_callback(
     let chat_id = msg.chat().id;
     let message_id = msg.id();
 
-    let tg_id = chat_id.0;
-
+    // Identity always comes from the sender, never from the chat the button lives in.
     let from = &query.from;
+    let tg_id = from.id.0 as i64;
     let username = from.username.clone();
     let full_name = format!(
         "{} {}",
@@ -41,7 +41,8 @@ pub async fn resolve_callback(
     .trim()
     .to_string();
 
-    let user = ensure_and_load(tg_id, username, full_name, state).await?;
+    let mut user = ensure_and_load(tg_id, username, full_name, state).await?;
+    user.chat_id = chat_id;
 
     Some(CallbackContext { user, message_id })
 }

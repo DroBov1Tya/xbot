@@ -48,6 +48,12 @@ pub async fn run(pool: Arc<PgPool>) {
 
         // ── Telegram Stars ───────────────────────────────────────────────
         match fetch_stars_rate().await {
+            Ok(rate) if !config::XTR_RATE_RANGE.contains(&rate) => {
+                warn!(
+                    "⚠️ Stars rate {} looks wrong, keeping the previous one",
+                    rate
+                )
+            }
             Ok(rate) => {
                 rates::upsert_stars_rate(rate, &pool).await;
                 info!("⭐️ Stars rate updated: 1 XTR = {:.6} USDT", rate);

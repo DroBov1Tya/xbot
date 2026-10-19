@@ -7,6 +7,13 @@ pub struct ReferralStats {
     pub bonus_days: i32,
 }
 
+pub struct Referrer {
+    pub uuid: String,
+    pub tg_id: i64,
+}
+
+/// Links a new user to the referrer. Users who already had a subscription are not
+/// "new" and cannot be attached to someone after the fact.
 pub async fn create_referral(referrer_tg_id: i64, referee_tg_id: i64, pool: &PgPool) -> Result<()> {
     if referrer_tg_id == referee_tg_id {
         warn!("⚠️ Попытка самоприглашения, tg_id: {}", referrer_tg_id);
@@ -15,11 +22,11 @@ pub async fn create_referral(referrer_tg_id: i64, referee_tg_id: i64, pool: &PgP
 
     let sql = r#"
         INSERT INTO referrals (referrer_id, referee_id, bonus_days)
-        VALUES (
-            (SELECT id FROM users WHERE tg_id = $1),
-            (SELECT id FROM users WHERE tg_id = $2),
-            $3
-        )
+        SELECT r.id, e.id, $3
+        FROM users r, users e
+        WHERE r.tg_id = $1
+          AND e.tg_id = $2
+          AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = e.id)
         ON CONFLICT (referee_id) DO NOTHING
     "#;
 
@@ -37,8 +44,8 @@ pub async fn create_referral(referrer_tg_id: i64, referee_tg_id: i64, pool: &PgP
                 );
             } else {
                 warn!(
-                    "⚠️ {} уже был приглашён другим пользователем",
-                    referee_tg_id
+                    "⚠️ Реферальная связка не создана: {} → {} (уже приглашён, не новый или реферер не найден)",
+                    referrer_tg_id, referee_tg_id
                 );
             }
         })
@@ -112,20 +119,19 @@ pub async fn get_referral_stats(tg_id: i64, pool: &PgPool) -> Result<ReferralSta
         })
 }
 
-pub async fn get_referrer_uuid(tg_id: i64, pool: &PgPool) -> Option<String> {
-    sqlx::query_scalar::<_, String>(
+pub async fn get_referrer(referee_tg_id: i64, pool: &PgPool) -> Result<Option<Referrer>> {
+    let row: Option<(String, i64)> = sqlx::query_as(
         r#"
-        SELECT u_ref.uuid
-        FROM users u
-        JOIN users u_ref ON u_ref.id = u.referrer_id
+        SELECT u_ref.uuid, u_ref.tg_id
+        FROM referrals r
+        JOIN users u     ON u.id = r.referee_id
+        JOIN users u_ref ON u_ref.id = r.referrer_id
         WHERE u.tg_id = $1
-        LIMIT 1
         "#,
     )
-    .bind(tg_id)
+    .bind(referee_tg_id)
     .fetch_optional(pool)
-    .await
-    .map_err(|e| tracing::error!("❌ get_referrer_uuid tg_id={} err={}", tg_id, e))
-    .ok()
-    .flatten()
+    .await?;
+
+    Ok(row.map(|(uuid, tg_id)| Referrer { uuid, tg_id }))
 }

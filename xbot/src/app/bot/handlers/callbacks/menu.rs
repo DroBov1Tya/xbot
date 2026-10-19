@@ -41,11 +41,7 @@ async fn edit_main_menu(
     }
 
     let trial_used = user_info.trial_used;
-    let mut is_owner = false;
-
-    if &state.bot_info.owner_uid.as_deref().unwrap() == &user_info.uuid {
-        is_owner = true
-    }
+    let is_owner = state.is_owner(&user_info.uuid);
 
     let caption = bot_settings
         .start_text
@@ -76,21 +72,22 @@ pub async fn open(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) -> Res
     };
 
     let trial_used = user_info.trial_used;
-    let mut is_owner = false;
+    let is_owner = state.is_owner(&user_info.uuid);
 
-    if &state.bot_info.owner_uid.as_deref().unwrap() == &user_info.uuid {
-        is_owner = true
-    }
+    let bot_settings =
+        services::bot_service::get_bot_settings(&state.pool, &state.bot_info.bot_uuid).await?;
 
-    let bot_settings = state.bot_info.get_settings();
-
-    let photo = if let Some(base64_str) = bot_settings.bot_logo_base64 {
-        use base64::{Engine as _, engine::general_purpose};
-        let decoded_bytes = general_purpose::STANDARD.decode(base64_str).unwrap();
-        InputFile::memory(decoded_bytes)
-    } else {
-        InputFile::memory(general_purpose::STANDARD.decode(text::STONERIDER_LOGO)?)
+    let logo = match bot_settings.bot_logo_base64.as_deref() {
+        Some(custom) => general_purpose::STANDARD.decode(custom).or_else(|e| {
+            error!(
+                "invalid custom logo bot_uuid={} err={}",
+                state.bot_info.bot_uuid, e
+            );
+            general_purpose::STANDARD.decode(text::STONERIDER_LOGO)
+        })?,
+        None => general_purpose::STANDARD.decode(text::STONERIDER_LOGO)?,
     };
+    let photo = InputFile::memory(logo);
 
     let caption = bot_settings
         .start_text
@@ -273,10 +270,7 @@ pub async fn accept_tos(
     };
 
     let trial_used = user_info.trial_used;
-    let mut is_owner = false;
-    if &state.bot_info.owner_uid.as_deref().unwrap() == &user_info.uuid {
-        is_owner = true
-    }
+    let is_owner = state.is_owner(&user_info.uuid);
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::welcome(lang))
@@ -317,13 +311,10 @@ pub async fn set_language(
         return Ok(());
     }
 
-    let bot_settings = state.bot_info.get_settings();
+    let bot_settings =
+        services::bot_service::get_bot_settings(&state.pool, &state.bot_info.bot_uuid).await?;
     let trial_used = user_info.trial_used;
-    let mut is_owner = false;
-
-    if &state.bot_info.owner_uid.as_deref().unwrap() == &user_info.uuid {
-        is_owner = true
-    }
+    let is_owner = state.is_owner(&user_info.uuid);
 
     let caption = bot_settings
         .start_text

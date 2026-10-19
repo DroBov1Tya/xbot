@@ -179,11 +179,18 @@ pub async fn insert_default_bot_prices(pool: &PgPool, bot_uuid: &str) -> Result<
     }
 }
 
-pub async fn check_bot_ownership(pool: &PgPool, bot_uuid: &str, owner_uid: &str) -> Result<bool> {
-    let sql = "SELECT EXISTS(SELECT 1 FROM tg_bots WHERE bot_uuid = $1 AND owner_uid = $2)";
+pub async fn is_bot_owner(pool: &PgPool, bot_uuid: &str, tg_id: i64) -> Result<bool> {
+    let sql = r#"
+        SELECT EXISTS(
+            SELECT 1
+            FROM tg_bots b
+            JOIN users u ON u.uuid = b.owner_uid
+            WHERE b.bot_uuid = $1 AND u.tg_id = $2
+        )
+    "#;
     let exists: bool = sqlx::query_scalar(sql)
         .bind(bot_uuid)
-        .bind(owner_uid)
+        .bind(tg_id)
         .fetch_one(pool)
         .await?;
     Ok(exists)

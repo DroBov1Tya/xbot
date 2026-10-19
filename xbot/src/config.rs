@@ -36,13 +36,8 @@ pub struct Config {
     pub cryptobot_token: String,
     pub cryptobot_url: String,
 
-    // Stars pricing
-    pub stars_3day: u32,
-    pub stars_week: u32,
-    pub stars_month: u32,
-    pub stars_three: u32,
-    pub stars_six: u32,
-    pub stars_year: u32,
+    // Stars pricing: USD per Star when no fresh rate is available
+    pub xtr_fallback_rate: f64,
 
     // Workers
     pub crypto_rate_interval: u64,
@@ -90,6 +85,17 @@ where
         .unwrap_or(default)
 }
 
+/// Plausible USD price of one Telegram Star; anything outside is a misconfiguration
+/// or a broken rate feed, and would sell plans for nothing or for a fortune.
+pub const XTR_RATE_RANGE: std::ops::RangeInclusive<f64> = 0.005..=0.05;
+
+fn xtr_rate(rate: f64) -> f64 {
+    if !XTR_RATE_RANGE.contains(&rate) {
+        panic!("Invalid env var XTR_FALLBACK_RATE: {rate} is outside {XTR_RATE_RANGE:?}");
+    }
+    rate
+}
+
 impl Config {
     fn load() -> Self {
         Self {
@@ -112,12 +118,7 @@ impl Config {
             cryptobot_token: env("CRYPTOBOT_TOKEN"),
             cryptobot_url: env_or("CRYPTOBOT_URL", "https://pay.crypt.bot"),
 
-            stars_3day: env_parse("STARS_3DAY"),
-            stars_week: env_parse("STARS_WEEK"),
-            stars_month: env_parse("STARS_MONTH"),
-            stars_three: env_parse("STARS_THREE"),
-            stars_six: env_parse("STARS_SIX"),
-            stars_year: env_parse("STARS_YEAR"),
+            xtr_fallback_rate: xtr_rate(env_parse_or("XTR_FALLBACK_RATE", 0.013)),
 
             crypto_rate_interval: env_parse_or("CRYPTO_RATE_W", 1),
             invoices_w: env_parse_or("INVOICES_W", 30),

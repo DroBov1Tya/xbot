@@ -14,7 +14,7 @@ use teloxide::{
     types::{CallbackQuery, Message, PreCheckoutQuery, Update, UpdateKind},
     utils::command::BotCommands,
 };
-use tokio::sync::mpsc::Receiver;
+use tokio::sync::mpsc::Sender;
 use tokio::time::Duration;
 use tracing::info;
 
@@ -63,18 +63,29 @@ pub enum Command {
 pub struct AppState {
     pub pool: Arc<PgPool>,
     pub bot_info: TgBot,
+    pub notify_tx: Sender<notify::PaymentNotification>,
     pub rate_limit_cache: Cache<i64, ()>,
 }
 
 impl AppState {
-    pub fn new(pool: Arc<PgPool>, bot_info: TgBot) -> Self {
+    pub fn new(
+        pool: Arc<PgPool>,
+        bot_info: TgBot,
+        notify_tx: Sender<notify::PaymentNotification>,
+    ) -> Self {
         Self {
             pool,
             bot_info,
+            notify_tx,
             rate_limit_cache: Cache::builder()
                 .time_to_live(Duration::from_millis(config::cfg().users_to_bot))
                 .build(),
         }
+    }
+
+    /// The bot may have no owner (the column is nullable), so this never panics.
+    pub fn is_owner(&self, user_uuid: &str) -> bool {
+        self.bot_info.owner_uid.as_deref() == Some(user_uuid)
     }
 }
 
@@ -109,12 +120,10 @@ async fn check_global_rate_limit(update: Update, state: Arc<AppState>) -> bool {
 pub async fn start_bot(
     bot_info: TgBot,
     pool: Arc<PgPool>,
-    mut notify_rx: Receiver<notify::PaymentNotification>,
+    notify_tx: Sender<notify::PaymentNotification>,
 ) {
     let bot = Bot::new(&bot_info.bot_token);
-    let state = Arc::new(AppState::new(pool.clone(), bot_info.clone()));
-
-    notify::spawn_notification_worker(bot.clone(), pool.clone(), notify_rx);
+    let state = Arc::new(AppState::new(pool, bot_info.clone(), notify_tx));
 
     let custom_limits = Limits {
         messages_per_sec_chat: config::cfg().messages_per_sec_chat,
@@ -126,7 +135,7 @@ pub async fn start_bot(
     let throttled_bot = bot.throttle(custom_limits);
 
     if let Err(e) = commands::idle::set_commands(&throttled_bot).await {
-        eprintln!("set_commands failed: {e}");
+        tracing::error!("set_commands failed bot={}: {}", bot_info.bot_name, e);
     }
 
     let msg = format!("🤖 Bot {} is running", bot_info.bot_name);
@@ -150,6 +159,11 @@ fn schema() -> UpdateHandler<Error> {
 fn message_handler() -> UpdateHandler<Error> {
     Update::filter_message()
         .enter_dialogue::<Message, InMemStorage<State>, State>()
+        // Payments first: a pending dialogue (e.g. waiting for a voucher) must never swallow them.
+        .branch(
+            dptree::filter(|msg: Message| msg.successful_payment().is_some())
+                .endpoint(callbacks::rw_controller::handle_successful_payment_stars),
+        )
         .branch(
             filter_command::<Command, _>()
                 .branch(
@@ -190,14 +204,6 @@ fn message_handler() -> UpdateHandler<Error> {
             case![State::AwaitingBotBroadcast { bot_uuid }]
                 .endpoint(commands::bot_management::handle_awaiting_broadcast),
         )
-        .branch(
-            dptree::filter(|msg: Message| msg.successful_payment().is_some())
-                .endpoint(callbacks::rw_controller::handle_successful_payment_stars),
-        )
-    // .branch(
-    //     dptree::filter(|msg: Message| msg.refunded_payment().is_some())
-    //         .endpoint(callbacks::rw_controller::handle_refunded_payment)
-    // )
 }
 
 fn callback_handler() -> UpdateHandler<Error> {
@@ -287,10 +293,10 @@ async fn route_callback(
             callbacks::payment::select_crypto_plan(bot, query, state, currency).await
         }
 
-        // ── Crypto invoice: "sub_buy month USDT 4.99"
-        ["sub_buy", duration, currency, amount] => {
-            callbacks::payment::create_crypto_invoice(bot, query, state, duration, currency, amount)
-                .await
+        // ── Crypto invoice: "sub_buy:month:USDT"
+        // The trailing amount of old keyboards is ignored: prices are computed server-side.
+        ["sub_buy", duration, currency] | ["sub_buy", duration, currency, _] => {
+            callbacks::payment::create_crypto_invoice(bot, query, state, duration, currency).await
         }
 
         // ── Admin ─────────────────────────────────────────────────────────────

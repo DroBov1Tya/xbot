@@ -112,7 +112,7 @@ The bot reads `xbot/.env`, writes daily logs to `xbot/logs/` and loads plan imag
 | `DEVICE_LIMIT` | | Devices per subscription |
 | `CRYPTOBOT_TOKEN` | | CryptoBot API token |
 | `CRYPTOBOT_URL` | `https://pay.crypt.bot` | Use `https://testnet-pay.crypt.bot` for testing |
-| `STARS_3DAY` … `STARS_YEAR` | | Price in Stars for each plan |
+| `XTR_FALLBACK_RATE` | `0.013` | USD per Star when the live rate is unavailable |
 | `INVOICES_W` | `30` | Invoice polling interval, seconds |
 | `CRYPTO_RATE_W` | `1` | Crypto rate refresh interval, minutes |
 

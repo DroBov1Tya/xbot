@@ -10,7 +10,8 @@ use crate::app::bot::handlers::buttons::menu;
 use crate::app::bot::runner::MyBot;
 use crate::app::bot::runner::{AppState, HandlerResult, MyDialogue, State};
 use crate::app::bot::utils::{register::resolve_message, text};
-use crate::app::services::{bot_service, user_service, vouchers_service};
+use crate::app::services::bot_service;
+use crate::app::services::vouchers_service::{self, Redeem};
 
 async fn decode_logo(state: Arc<AppState>) -> anyhow::Result<Vec<u8>> {
     let pool = &state.pool;
@@ -39,9 +40,9 @@ pub async fn receive_voucher(
 
     let lang = user.language.as_str();
 
-    let code = match msg.text() {
-        Some(t) => t.to_string(),
-        None => {
+    let code = match msg.text().map(str::trim) {
+        Some(t) if !t.is_empty() && t.len() <= 64 => t.to_string(),
+        _ => {
             bot.send_message(user.chat_id, text::voucher_invalid(lang))
                 .await?;
             dialogue.update(State::Idle).await?;
@@ -49,20 +50,9 @@ pub async fn receive_voucher(
         }
     };
 
-    match vouchers_service::check_voucher_status(code.clone(), &state.pool).await {
-        Ok(Some(false)) => {
-            vouchers_service::activate_voucher(user.tg_id, code.clone(), &state.pool).await?;
-
-            let expires =
-                match user_service::get_user_subscription_info(user.tg_id, &state.pool).await {
-                    Ok(Some(dt)) => dt.format("%d.%m.%Y").to_string(),
-                    Ok(None) => "-".to_string(),
-                    Err(e) => {
-                        error!("get_subscription tg_id={} err={}", user.tg_id, e);
-                        dialogue.update(State::Idle).await?;
-                        return Ok(());
-                    }
-                };
+    match vouchers_service::redeem(user.tg_id, &code, &state.pool).await {
+        Ok(Redeem::Activated(result)) => {
+            let expires = result.expire_at.format("%d.%m.%Y").to_string();
 
             bot.send_message(user.chat_id, text::voucher_activated(lang, &expires))
                 .parse_mode(ParseMode::Html)
@@ -77,16 +67,18 @@ pub async fn receive_voucher(
             .reply_markup(menu::back(lang))
             .await?;
         }
-        Ok(Some(true)) => {
+        Ok(Redeem::Unavailable) => {
             bot.send_message(user.chat_id, text::voucher_expired(lang))
                 .await?;
         }
-        Ok(None) => {
+        Ok(Redeem::Invalid) => {
             bot.send_message(user.chat_id, text::voucher_invalid(lang))
                 .await?;
         }
         Err(e) => {
-            error!("check_voucher code={} err={}", code, e);
+            error!("redeem voucher tg_id={} err={:#}", user.tg_id, e);
+            bot.send_message(user.chat_id, text::generic_error(lang))
+                .await?;
         }
     }
 

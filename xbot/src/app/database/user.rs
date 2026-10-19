@@ -183,11 +183,11 @@ pub async fn is_admin(tg_id: i64, pool: &PgPool) -> Result<bool> {
         SELECT is_admin FROM users WHERE tg_id = $1;
     "#;
 
-    sqlx::query(sql)
+    sqlx::query_scalar::<_, bool>(sql)
         .bind(tg_id)
-        .fetch_one(pool)
+        .fetch_optional(pool)
         .await
-        .map(|row| row.get::<bool, _>("is_admin"))
+        .map(|admin| admin.unwrap_or(false))
         .map_err(|e| {
             error!(
                 "❌ Действие: Проверка прав администратора, Результат: Провал, tg_id: {}, Ошибка: {}",
@@ -223,26 +223,21 @@ pub async fn get_user_subscription_info(
         })
 }
 
-pub async fn get_sub_for_update(
-    tg_id: i64,
-    pool: &PgPool,
-) -> Result<Option<(String, DateTime<Utc>)>> {
-    let row: Option<(String, DateTime<Utc>)> = sqlx::query_as(
+/// Latest known expiry, active or not: renewals of an expired subscription start from now.
+pub async fn get_subscription_expiry(tg_id: i64, pool: &PgPool) -> Result<Option<DateTime<Utc>>> {
+    let expires_at: Option<Option<DateTime<Utc>>> = sqlx::query_scalar(
         r#"
-        SELECT s.rw_uuid, s.expires_at
+        SELECT s.expires_at
         FROM subscriptions s
         JOIN users u ON u.id = s.user_id
         WHERE u.tg_id = $1
-          AND s.status = 'active'
-        ORDER BY s.expires_at DESC
-        LIMIT 1
         "#,
     )
     .bind(tg_id)
     .fetch_optional(pool)
     .await?;
 
-    Ok(row)
+    Ok(expires_at.flatten())
 }
 
 pub async fn set_language(tg_id: i64, lang: String, pool: &PgPool) -> Result<()> {
@@ -366,7 +361,7 @@ pub async fn set_trial_used(tg_id: i64, pool: &PgPool) -> Result<()> {
 
 pub async fn upsert_subscription(
     tg_id: i64,
-    rw_uuid: &String,
+    rw_uuid: &str,
     rw_username: &str,
     sub_url: &str,
     plan_id: Option<i32>,

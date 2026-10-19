@@ -2,6 +2,13 @@ use crate::app::database::bot::BotOwnerStats;
 use chrono::{DateTime, Utc};
 use rust_decimal::prelude::ToPrimitive;
 
+/// Escapes text for Telegram HTML parse mode.
+pub fn escape(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 fn t(lang: &str, ru: &str, en: &str) -> String {
     if lang == "ru" {
         ru.to_string()
@@ -299,6 +306,38 @@ Connect your own bot to our network and get <b>50% of all payments</b> from your
     )
 }
 
+pub fn create_bot_usage(lang: &str) -> String {
+    t(
+        lang,
+        "❌ Вы не указали токен. Пример использования:\n<code>/createbot 12345:ABCDEF...</code>",
+        "❌ No token given. Usage:\n<code>/createbot 12345:ABCDEF...</code>",
+    )
+}
+
+pub fn create_bot_done(lang: &str, bot_name: &str) -> String {
+    t(
+        lang,
+        &format!("✅ Бот @{} добавлен и скоро запустится!", bot_name),
+        &format!("✅ Bot @{} added and will start shortly!", bot_name),
+    )
+}
+
+pub fn create_bot_failed(lang: &str) -> String {
+    t(
+        lang,
+        "❌ Не удалось добавить бота: проверьте токен. Возможно, этот бот уже подключён.",
+        "❌ Could not add the bot: check the token. It may already be connected.",
+    )
+}
+
+pub fn create_bot_disabled(lang: &str) -> String {
+    t(
+        lang,
+        "❌ Создание своих ботов в этом боте отключено.",
+        "❌ Creating your own bots is disabled in this bot.",
+    )
+}
+
 pub fn manage_my_bot(lang: &str, multibot_enabled: bool) -> String {
     let base = t(
         lang,
@@ -479,50 +518,52 @@ pub fn stars_invoice(lang: &str) -> String {
     )
 }
 
-pub fn stars_done(lang: &str, sub_url: String) -> String {
+pub fn plan_label(lang: &str, duration_days: i32) -> String {
+    let (ru, en) = match duration_days {
+        3 => ("3 дня", "3 days"),
+        7 => ("1 неделя", "1 week"),
+        30 => ("1 месяц", "1 month"),
+        90 => ("3 месяца", "3 months"),
+        180 => ("6 месяцев", "6 months"),
+        365 => ("1 год", "1 year"),
+        d => return t(lang, &format!("{} дн.", d), &format!("{} days", d)),
+    };
+    t(lang, ru, en)
+}
+
+pub fn payment_done(lang: &str, duration_days: i32, expire_at: &str, sub_url: &str) -> String {
+    let plan = plan_label(lang, duration_days);
+    let sub_url = escape(sub_url);
     match lang {
         "ru" => format!(
             "✅ <b>Оплата прошла успешно!</b>\n\n\
+             📦 <b>Тариф:</b> {}\n\
+             📅 <b>Активен до:</b> {}\n\n\
              🔗 Ваша персональная ссылка для подключения:\n\
              <code>{}</code>\n\n\
-             Скопируйте её и вставьте в приложение VPN.\n\n\
              💡 <b>Важно:</b> Если вы уже подключали подписку раньше - \
              ничего вводить заново не нужно. Подписка продлится автоматически.",
-            sub_url
+            plan, expire_at, sub_url
         ),
         _ => format!(
             "✅ <b>Payment successful!</b>\n\n\
+             📦 <b>Plan:</b> {}\n\
+             📅 <b>Active until:</b> {}\n\n\
              🔗 Your personal connection link:\n\
              <code>{}</code>\n\n\
-             Copy and paste it into your VPN app.\n\n\
              💡 <b>Note:</b> If you've already connected before, \
              no need to re-enter anything. Your subscription will renew automatically.",
-            sub_url
+            plan, expire_at, sub_url
         ),
     }
 }
 
-pub fn cryptobot_done(lang: &str, plan: i32, expire_at: String) -> String {
-    match lang {
-        "ru" => format!(
-            "✅ <b>Оплата прошла успешно!</b>\n\n\
-             📦 <b>Тариф:</b> {} мес.\n\
-             📅 <b>Активен до:</b> {}\n\n\
-             Ваша персональная ссылка для подключения 👇\n\n\
-             💡 <b>Важно:</b> Если вы уже подключали подписку раньше - \
-             ничего вводить заново не нужно. Подписка продлится автоматически.",
-            plan, expire_at
-        ),
-        _ => format!(
-            "✅ <b>Payment successful!</b>\n\n\
-             📦 <b>Plan:</b> {} months\n\
-             📅 <b>Active until:</b> {}\n\n\
-             Your personal connection link 👇\n\n\
-             💡 <b>Note:</b> If you've already connected before, \
-             no need to re-enter anything. Your subscription will renew automatically.",
-            plan, expire_at
-        ),
-    }
+pub fn payment_received_activation_pending(lang: &str) -> String {
+    t(
+        lang,
+        "⏳ Оплата получена! Подписка активируется в течение пары минут — мы пришлём сообщение.",
+        "⏳ Payment received! Your subscription will be activated within a couple of minutes — we'll message you.",
+    )
 }
 
 pub fn crypto_currencies(lang: &str) -> String {
@@ -533,72 +574,33 @@ pub fn crypto_currencies(lang: &str) -> String {
     )
 }
 
-pub fn crypto_plan(
-    lang: &str,
-    currency: &str,
-    day3: f64,
-    week: f64,
-    one: f64,
-    three: f64,
-    six: f64,
-    year: f64,
-) -> String {
+/// `plans` holds (plan length in days, amount) for every offered plan.
+pub fn crypto_plan(lang: &str, currency: &str, plans: &[(i32, String)]) -> String {
     let icon = match currency {
         "BTC" => "₿",
         "LTC" => "Ł",
         "GRAM" => "💎",
         _ => "🪙",
     };
+    let lines: String = plans
+        .iter()
+        .map(|(days, amount)| {
+            format!(
+                "\n• <b>{}</b> - <code>{} {}</code>",
+                plan_label(lang, *days),
+                amount,
+                currency
+            )
+        })
+        .collect();
     match lang {
         "ru" => format!(
-            r#"💳 <b>Оплата в {} {}</b>
-
-Выберите желаемый период подписки:
-• <b>3 дня</b> - <code>{} {}</code>
-• <b>1 неделя</b> - <code>{} {}</code>
-• <b>1 месяц</b> - <code>{} {}</code>
-• <b>3 месяца</b> - <code>{} {}</code>
-• <b>6 месяцев</b> - <code>{} {}</code>
-• <b>1 год</b> - <code>{} {}</code>"#,
-            icon,
-            currency,
-            day3,
-            currency,
-            week,
-            currency,
-            one,
-            currency,
-            three,
-            currency,
-            six,
-            currency,
-            year,
-            currency
+            "💳 <b>Оплата в {} {}</b>\n\nВыберите желаемый период подписки:{}",
+            icon, currency, lines
         ),
         _ => format!(
-            r#"💳 <b>Pay in {} {}</b>
-
-Select the desired subscription period:
-• <b>3 days</b> - <code>{} {}</code>
-• <b>1 week</b> - <code>{} {}</code>
-• <b>1 month</b> - <code>{} {}</code>
-• <b>3 months</b> - <code>{} {}</code>
-• <b>6 months</b> - <code>{} {}</code>
-• <b>1 year</b> - <code>{} {}</code>"#,
-            icon,
-            currency,
-            day3,
-            currency,
-            week,
-            currency,
-            one,
-            currency,
-            three,
-            currency,
-            six,
-            currency,
-            year,
-            currency
+            "💳 <b>Pay in {} {}</b>\n\nSelect the desired subscription period:{}",
+            icon, currency, lines
         ),
     }
 }
@@ -636,31 +638,99 @@ Copy the link above and paste it into your VPN app."#,
     }
 }
 
-pub fn trial_activated(lang: &str, link: &str) -> String {
+pub fn trial_activated(lang: &str, link: &str, days: i64, traffic_bytes: i64) -> String {
+    let gb = traffic_bytes / (1024 * 1024 * 1024);
+    let link = escape(link);
     match lang {
         "ru" => format!(
             r#"🎁 <b>Пробный период активирован!</b>
 
-⏳ <b>Длительность:</b> 3 дня
-📦 <b>Лимит трафика:</b> 5 ГБ
+⏳ <b>Длительность:</b> {} дн.
+📦 <b>Лимит трафика:</b> {} ГБ
 🔗 <b>Ссылка для подключения:</b>
 <code>{}</code>
 
-Скопируйте ссылку и вставьте её в ваше VPN-приложение."#,
-            link
+💡 Скопируйте ссылку, откройте Happ и вставьте её — всё настроится само."#,
+            days, gb, link
         ),
         _ => format!(
             r#"🎁 <b>Trial activated!</b>
 
-⏳ <b>Duration:</b> 3 days
-📦 <b>Traffic limit:</b> 5 GB
+⏳ <b>Duration:</b> {} days
+📦 <b>Traffic limit:</b> {} GB
 🔗 <b>Connection link:</b>
 <code>{}</code>
 
-Copy the link above and paste it into your VPN app."#,
-            link
+💡 Copy the link, open Happ and paste it — everything sets up automatically."#,
+            days, gb, link
         ),
     }
+}
+
+pub fn trial_already_used(lang: &str) -> String {
+    t(
+        lang,
+        "❌ Пробный период уже был использован",
+        "❌ The trial has already been used",
+    )
+}
+
+pub fn sub_link(lang: &str, url: &str) -> String {
+    let url = escape(url);
+    match lang {
+        "ru" => format!(
+            "🔗 <b>Ваша ссылка на подписку:</b>\n<code>{}</code>\n\n\
+             💡 Скопируйте эту ссылку, откройте приложение Happ и вставьте её там.",
+            url
+        ),
+        _ => format!(
+            "🔗 <b>Your subscription link:</b>\n<code>{}</code>\n\n\
+             💡 Copy this link, open the Happ app, and paste it there.",
+            url
+        ),
+    }
+}
+
+pub fn no_subscription(lang: &str) -> String {
+    t(
+        lang,
+        "❌ Подписка не найдена",
+        "❌ No active subscription found",
+    )
+}
+
+pub fn prices_unavailable(lang: &str) -> String {
+    t(
+        lang,
+        "❌ Не удалось загрузить цены, попробуйте позже.",
+        "❌ Could not load prices, please try again later.",
+    )
+}
+
+pub fn invoice_failed(lang: &str) -> String {
+    t(
+        lang,
+        "❌ Ошибка создания инвойса. Попробуйте позже.",
+        "❌ Could not create the invoice. Please try again later.",
+    )
+}
+
+// ─── Errors ──────────────────────────────────────────────────────────────────
+
+pub fn access_denied(lang: &str) -> String {
+    t(
+        lang,
+        "⛔ У вас нет прав на это действие.",
+        "⛔ You are not allowed to do this.",
+    )
+}
+
+pub fn generic_error(lang: &str) -> String {
+    t(
+        lang,
+        "❌ Что-то пошло не так. Попробуйте позже.",
+        "❌ Something went wrong. Please try again later.",
+    )
 }
 
 // ─── Referral ────────────────────────────────────────────────────────────────
@@ -823,6 +893,26 @@ pub fn start_text(lang: &str) -> String {
         lang,
         "📝 Отправьте текст для команды /start.\nПоддерживается HTML.",
         "📝 Send the text for the /start command.\nHTML is supported.",
+    )
+}
+
+pub fn logo_updated(lang: &str) -> String {
+    t(lang, "✅ Картинка бота обновлена!", "✅ Bot image updated!")
+}
+
+pub fn start_text_updated(lang: &str) -> String {
+    t(
+        lang,
+        "✅ Текст приветствия (/start) обновлён!",
+        "✅ Welcome text (/start) updated!",
+    )
+}
+
+pub fn start_text_invalid(lang: &str) -> String {
+    t(
+        lang,
+        "❌ Telegram не принял этот текст: проверьте HTML-разметку и попробуйте ещё раз.",
+        "❌ Telegram rejected this text: check the HTML markup and try again.",
     )
 }
 

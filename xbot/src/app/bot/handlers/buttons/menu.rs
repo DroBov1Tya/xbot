@@ -180,20 +180,31 @@ pub fn bot_plans_keyboard(lang: &str) -> InlineKeyboardMarkup {
     ])
 }
 
+/// Price steps offered to bot owners: (callback value, delta in USD).
+/// The callback handler accepts only these values.
+pub const PRICE_STEPS: [(&str, f64); 8] = [
+    ("-1.0", -1.0),
+    ("-0.50", -0.50),
+    ("-0.10", -0.10),
+    ("-0.01", -0.01),
+    ("0.01", 0.01),
+    ("0.10", 0.10),
+    ("0.50", 0.50),
+    ("1.0", 1.0),
+];
+
 pub fn edit_price_keyboard(lang: &str, plan_id: i32) -> InlineKeyboardMarkup {
+    let step = |(data, delta): (&str, f64)| {
+        let sign = if delta < 0.0 { "−" } else { "+" };
+        cb!(
+            format!("{} ${:.2}", sign, delta.abs()),
+            format!("adj_p:{}:{}", plan_id, data)
+        )
+    };
+
     InlineKeyboardMarkup::new(vec![
-        vec![
-            cb!("− $1.00", format!("adj_p:{}:-1.0", plan_id)),
-            cb!("− $0.50", format!("adj_p:{}:-0.50", plan_id)),
-            cb!("− $0.10", format!("adj_p:{}:-0.10", plan_id)),
-            cb!("− $0.01", format!("adj_p:{}:-0.01", plan_id)),
-        ],
-        vec![
-            cb!("+ $0.01", format!("adj_p:{}:0.01", plan_id)),
-            cb!("+ $0.10", format!("adj_p:{}:0.10", plan_id)),
-            cb!("+ $0.50", format!("adj_p:{}:0.50", plan_id)),
-            cb!("+ $1.00", format!("adj_p:{}:1.0", plan_id)),
-        ],
+        PRICE_STEPS[..4].iter().copied().map(step).collect(),
+        PRICE_STEPS[4..].iter().copied().map(step).collect(),
         vec![cb!(t(lang, "← Назад", "← Back"), "manage_bot_prices")],
     ])
 }

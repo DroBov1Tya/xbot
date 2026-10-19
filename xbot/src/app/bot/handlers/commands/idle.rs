@@ -5,7 +5,7 @@ use teloxide::{
     prelude::*,
     types::{BotCommand, BotCommandScope, InputFile, ParseMode},
 };
-use tracing::error;
+use tracing::{error, info, warn};
 
 use crate::app::bot::handlers::buttons::{admin, menu};
 use crate::app::bot::runner::MyBot;
@@ -96,11 +96,7 @@ pub async fn handle_menu(bot: MyBot, msg: Message, state: Arc<AppState>) -> Resu
     }
 
     let trial_used = user_info.trial_used;
-    let mut is_owner = false;
-
-    if &state.bot_info.owner_uid.as_deref().unwrap() == &user_info.uuid {
-        is_owner = true
-    }
+    let is_owner = state.is_owner(&user_info.uuid);
 
     let caption = bot_settings
         .start_text
@@ -165,52 +161,67 @@ pub async fn create_bot(bot: MyBot, msg: Message, state: Arc<AppState>) -> Resul
         return Ok(());
     };
 
-    let text = msg.text().unwrap_or("").trim();
-    let mut extracted_token = String::new();
+    let lang = user.language.as_str();
 
-    for part in text.split_whitespace() {
-        if part.starts_with('@') {
-            continue;
-        }
-        if part == "/createbot" {
-            continue;
-        }
-
-        extracted_token = part.to_string();
-        break;
+    // The owner of this bot decides whether users may open their own copies.
+    if !bot_service::select_multiple_bot(&state.pool, &state.bot_info.bot_uuid).await? {
+        bot.send_message(user.chat_id, text::create_bot_disabled(lang))
+            .await?;
+        return Ok(());
     }
 
-    let token = extracted_token.trim();
-    if token.is_empty() {
-        bot.send_message(
-                user.chat_id,
-                "❌ Вы не указали токен. Пример использования:\n<code>/createbot 12345:ABCDEF...</code>"
-            )
+    // The token is a secret: remove it from the chat history right away.
+    let _ = bot.delete_message(msg.chat.id, msg.id).await;
+
+    let token = msg
+        .text()
+        .unwrap_or("")
+        .split_whitespace()
+        .find(|part| !part.starts_with('/') && !part.starts_with('@'))
+        .unwrap_or("");
+
+    if !looks_like_bot_token(token) {
+        bot.send_message(user.chat_id, text::create_bot_usage(lang))
             .parse_mode(ParseMode::Html)
             .await?;
         return Ok(());
     }
 
-    let user_info = db::get_user_info(user.tg_id, &state.pool).await?.unwrap();
+    let Some(user_info) = db::get_user_info(user.tg_id, &state.pool).await? else {
+        return Ok(());
+    };
 
     match bot_service::register_new_bot(&state.pool, token, &user_info.uuid).await {
         Ok(bot_name) => {
-            bot.send_message(
-                user.chat_id,
-                format!("✅ Бот @{} добавлен и скоро запустится!", bot_name),
-            )
-            .await?;
+            info!(
+                "🤖 Новый бот @{} зарегистрирован, owner tg_id={}",
+                bot_name, user.tg_id
+            );
+            bot.send_message(user.chat_id, text::create_bot_done(lang, &bot_name))
+                .await?;
         }
         Err(e) => {
-            bot.send_message(
-                user.chat_id,
-                format!("❌ Ошибка: Вероятно данный филиал уже был открыт",),
-            )
-            .await?;
+            warn!("register_new_bot tg_id={} err={:#}", user.tg_id, e);
+            bot.send_message(user.chat_id, text::create_bot_failed(lang))
+                .await?;
         }
     }
 
     Ok(())
+}
+
+/// `<digits>:<35 url-safe chars>`, the shape of BotFather tokens.
+fn looks_like_bot_token(token: &str) -> bool {
+    let Some((id, secret)) = token.split_once(':') else {
+        return false;
+    };
+    !id.is_empty()
+        && id.len() <= 20
+        && id.bytes().all(|b| b.is_ascii_digit())
+        && (30..=64).contains(&secret.len())
+        && secret
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 pub async fn handle_voucher(
@@ -236,4 +247,31 @@ pub async fn handle_voucher(
 
     dialogue.update(State::WaitingForVoucher).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::looks_like_bot_token;
+
+    #[test]
+    fn accepts_botfather_tokens() {
+        assert!(looks_like_bot_token(
+            "123456789:AAH4fXk1-abcdefghijklmnopqrstuvwxyz_"
+        ));
+    }
+
+    #[test]
+    fn rejects_non_tokens() {
+        for token in [
+            "",
+            "abc",
+            "123456789",
+            ":AAH4fXk1abcdefghijklmnopqrstuvwxyz",
+            "12a:AAH4fXk1abcdefghijklmnopqrstuvwxyz",
+            "123:short",
+            "123:AAH4fXk1abcdefghijklmnopqrstuvwxyz<script>",
+        ] {
+            assert!(!looks_like_bot_token(token), "{token}");
+        }
+    }
 }
