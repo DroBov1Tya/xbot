@@ -1,64 +1,57 @@
-use anyhow::Result;
-use serde::Deserialize;
-use sqlx::PgPool;
 use std::sync::Arc;
-use tokio::time::{Duration, interval};
-use tracing::{error, info, warn};
 
+use tokio::time::interval;
+use tracing::{debug, error, info, warn};
+
+use crate::app::context::AppContext;
 use crate::app::database::rates;
-use crate::app::gateway::bybit;
-use crate::config;
+use crate::app::gateway::{bybit, stars_rate};
+use crate::config::xtr_rate_range;
 
-#[derive(Deserialize)]
-pub struct StarsRate {
-    pub usdt_per_star: f64,
-}
-
-pub async fn fetch_stars_rate() -> Result<f64> {
-    let rate = reqwest::get("https://bes-dev.github.io/telegram_stars_rates/api.json")
-        .await?
-        .json::<StarsRate>()
-        .await?;
-
-    Ok(rate.usdt_per_star)
-}
-
-pub async fn run(pool: Arc<PgPool>) {
-    let mut ticker = interval(Duration::from_mins(config::cfg().crypto_rate_interval));
-
+pub async fn run(ctx: Arc<AppContext>) {
+    let mut ticker = interval(ctx.config.crypto_rate_interval);
     info!(
         "💹 Price updater started (interval: {}m)",
-        config::cfg().crypto_rate_interval
+        ctx.config.crypto_rate_interval.as_secs() / 60
     );
 
     loop {
         ticker.tick().await;
+        refresh(&ctx).await;
+    }
+}
 
-        // ── Крипто (Bybit) ───────────────────────────────────────────────
-        match bybit::fetch_all_prices().await {
-            Ok(prices) => {
-                rates::upsert_rates(&prices, &pool).await;
-                info!(
-                    "✅ Синхронизация цен криптовалют завершена ({} активов)",
-                    prices.len()
-                );
+async fn refresh(ctx: &AppContext) {
+    // ── Крипто (Bybit) ───────────────────────────────────────────────
+    match bybit::fetch_prices(&ctx.http).await {
+        Ok(prices) => {
+            let rows: Vec<_> = prices
+                .into_iter()
+                .map(|(asset, price)| (asset.ticker().to_string(), price))
+                .collect();
+            match rates::upsert(&rows, &ctx.pool).await {
+                Ok(()) => debug!("✅ Курсы криптовалют обновлены ({} активов)", rows.len()),
+                Err(e) => error!("❌ Сохранение курсов: {:#}", e),
             }
-            Err(e) => error!("❌ Failed to fetch rates from Bybit: {}", e),
         }
+        Err(e) => error!("❌ Failed to fetch rates from Bybit: {:#}", e),
+    }
 
-        // ── Telegram Stars ───────────────────────────────────────────────
-        match fetch_stars_rate().await {
-            Ok(rate) if !config::XTR_RATE_RANGE.contains(&rate) => {
-                warn!(
-                    "⚠️ Stars rate {} looks wrong, keeping the previous one",
-                    rate
-                )
-            }
-            Ok(rate) => {
-                rates::upsert_stars_rate(rate, &pool).await;
-                info!("⭐️ Stars rate updated: 1 XTR = {:.6} USDT", rate);
-            }
-            Err(e) => warn!("⚠️ Failed to fetch Stars rate: {}", e),
+    // ── Telegram Stars ───────────────────────────────────────────────
+    match stars_rate::fetch_usd_per_star(&ctx.http).await {
+        Ok(rate) if !xtr_rate_range().contains(&rate) => {
+            warn!(
+                "⚠️ Stars rate {} looks wrong, keeping the previous one",
+                rate
+            )
         }
+        Ok(rate) => {
+            let row = [(rates::XTR.to_string(), rate)];
+            match rates::upsert(&row, &ctx.pool).await {
+                Ok(()) => debug!("⭐️ Stars rate updated: 1 XTR = {} USD", rate),
+                Err(e) => error!("❌ Сохранение курса Stars: {:#}", e),
+            }
+        }
+        Err(e) => warn!("⚠️ Failed to fetch Stars rate: {:#}", e),
     }
 }

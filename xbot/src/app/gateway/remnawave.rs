@@ -2,6 +2,9 @@ use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Utc};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::config::Secret;
 
 /// Remnawave error code for "User username already exists".
 const USERNAME_EXISTS: &str = "A019";
@@ -15,13 +18,11 @@ pub struct CreateUserPayload {
     pub expire_at: DateTime<Utc>,
     pub traffic_limit_bytes: i64,
     pub hwid_device_limit: i32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub active_user_inbounds: Option<Vec<String>>,
     #[serde(
         rename = "activeInternalSquads",
         skip_serializing_if = "Option::is_none"
     )]
-    pub internal_squad_uuids: Option<Vec<String>>,
+    pub internal_squad_uuids: Option<Vec<Uuid>>,
 }
 
 /// The panel identifies the user by exactly one field; `username` is stable (`tg_<id>`).
@@ -38,7 +39,7 @@ pub struct UpdateUserPayload {
         rename = "activeInternalSquads",
         skip_serializing_if = "Option::is_none"
     )]
-    pub active_internal_squads: Option<Vec<String>>,
+    pub active_internal_squads: Option<Vec<Uuid>>,
 }
 
 #[derive(Deserialize)]
@@ -67,19 +68,16 @@ struct RemnaError {
 pub struct RemnaClient {
     http: Client,
     base_url: String,
-    token: String,
+    token: Secret,
 }
 
 impl RemnaClient {
-    pub fn new(base_url: impl Into<String>, token: impl Into<String>) -> Result<Self> {
-        Ok(Self {
-            http: Client::builder()
-                .timeout(std::time::Duration::from_secs(15))
-                .build()
-                .context("remnawave: build http client")?,
-            base_url: base_url.into().trim_end_matches('/').to_string(),
-            token: token.into(),
-        })
+    pub fn new(http: Client, base_url: &url::Url, token: Secret) -> Self {
+        Self {
+            http,
+            base_url: base_url.as_str().trim_end_matches('/').to_string(),
+            token,
+        }
     }
 
     fn url(&self, path: &str) -> String {
@@ -87,7 +85,7 @@ impl RemnaClient {
     }
 
     fn auth(&self) -> String {
-        format!("Bearer {}", self.token)
+        format!("Bearer {}", self.token.expose())
     }
 
     async fn parse<T: for<'de> Deserialize<'de>>(

@@ -1,86 +1,89 @@
 use teloxide::types::{InlineKeyboardButton as Btn, InlineKeyboardMarkup};
 use url::Url;
 
+use super::{cb, link};
+use crate::app::bot::callback::Callback;
 use crate::app::bot::utils::text;
-use crate::app::services::payments_service::CryptoQuote;
+use crate::app::domain::{Asset, Lang};
+use crate::app::services::payments_service::{CryptoQuote, StarsQuote};
 
-fn t<'a>(lang: &str, ru: &'a str, en: &'a str) -> &'a str {
-    if lang == "ru" { ru } else { en }
-}
-
-fn nav(lang: &str, back_data: &str) -> Vec<Btn> {
+fn nav(lang: Lang, back: Callback) -> Vec<Btn> {
     vec![
-        Btn::callback(t(lang, "← Назад", "← Back"), back_data),
-        Btn::callback(t(lang, "← В меню", "← Back to Menu"), "back_to_menu"),
+        cb(lang.pick("← Назад", "← Back"), back),
+        cb(
+            lang.pick("← В меню", "← Back to Menu"),
+            Callback::BackToMenu,
+        ),
     ]
 }
 
-pub fn payment_methods(lang: &str) -> InlineKeyboardMarkup {
+pub fn payment_methods(lang: Lang) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
-        vec![Btn::callback("⭐ Telegram Stars", "pay_with_stars")],
-        vec![Btn::callback(
-            t(lang, "🪙 Криптовалюта", "🪙 Crypto"),
-            "pay_with_crypto",
+        vec![cb("⭐ Telegram Stars", Callback::PayWithStars)],
+        vec![cb(
+            lang.pick("🪙 Криптовалюта", "🪙 Crypto"),
+            Callback::PayWithCrypto,
         )],
-        nav(lang, "account_menu"),
+        nav(lang, Callback::Account),
     ])
 }
 
-/// One button per plan: (duration code, price in Stars, plan length in days).
-pub fn stars_plans(lang: &str, plans: &[(&str, u32, i32)]) -> InlineKeyboardMarkup {
-    let mut rows: Vec<Vec<Btn>> = plans
-        .iter()
-        .map(|(duration, stars, days)| {
-            vec![Btn::callback(
-                format!("{} - {} ⭐", text::plan_label(lang, *days), stars),
-                format!("stars_buy:{}", duration),
-            )]
-        })
-        .collect();
-    rows.push(nav(lang, "payment_methods"));
-    InlineKeyboardMarkup::new(rows)
-}
-
-pub fn crypto_currencies(lang: &str) -> InlineKeyboardMarkup {
-    InlineKeyboardMarkup::new(vec![
-        vec![Btn::callback("USDT", "crypto_plans:USDT")],
-        vec![Btn::callback("₿ Bitcoin", "crypto_plans:BTC")],
-        vec![Btn::callback("Ł Litecoin", "crypto_plans:LTC")],
-        vec![Btn::callback("💎 Gram", "crypto_plans:GRAM")],
-        nav(lang, "payment_methods"),
-    ])
-}
-
-/// One button per plan; the amount is shown but never sent back in the callback.
-pub fn crypto_plans(lang: &str, currency: &str, quotes: &[CryptoQuote]) -> InlineKeyboardMarkup {
+pub fn stars_plans(lang: Lang, quotes: &[StarsQuote]) -> InlineKeyboardMarkup {
     let mut rows: Vec<Vec<Btn>> = quotes
         .iter()
         .map(|q| {
-            vec![Btn::callback(
+            vec![cb(
+                format!(
+                    "{} - {} ⭐",
+                    text::plan_label(lang, q.duration_days),
+                    q.stars
+                ),
+                Callback::StarsBuy(q.plan),
+            )]
+        })
+        .collect();
+    rows.push(nav(lang, Callback::PaymentMethods));
+    InlineKeyboardMarkup::new(rows)
+}
+
+pub fn crypto_currencies(lang: Lang) -> InlineKeyboardMarkup {
+    let label = |asset: Asset| match asset {
+        Asset::Usdt => "USDT",
+        Asset::Btc => "₿ Bitcoin",
+        Asset::Ltc => "Ł Litecoin",
+        Asset::Gram => "💎 Gram",
+    };
+    let mut rows: Vec<Vec<Btn>> = Asset::ALL
+        .into_iter()
+        .map(|asset| vec![cb(label(asset), Callback::CryptoPlans(asset))])
+        .collect();
+    rows.push(nav(lang, Callback::PaymentMethods));
+    InlineKeyboardMarkup::new(rows)
+}
+
+/// The amount is shown but never sent back: the server computes it again.
+pub fn crypto_plans(lang: Lang, asset: Asset, quotes: &[CryptoQuote]) -> InlineKeyboardMarkup {
+    let mut rows: Vec<Vec<Btn>> = quotes
+        .iter()
+        .map(|q| {
+            vec![cb(
                 format!(
                     "{} - {} {}",
                     text::plan_label(lang, q.duration_days),
                     q.amount,
-                    currency
+                    asset
                 ),
-                format!("sub_buy:{}:{}", q.duration, currency),
+                Callback::CryptoBuy(q.plan, asset),
             )]
         })
         .collect();
-    rows.push(nav(lang, "pay_with_crypto"));
+    rows.push(nav(lang, Callback::PayWithCrypto));
     InlineKeyboardMarkup::new(rows)
 }
 
-pub fn invoice(lang: &str, pay_url: Url) -> InlineKeyboardMarkup {
+pub fn invoice(lang: Lang, pay_url: Url, back: Callback) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
-        vec![Btn::url(t(lang, "💸 Оплатить", "💸 Pay"), pay_url)],
-        nav(lang, "pay_with_crypto"),
-    ])
-}
-
-pub fn invoice_stars(lang: &str, invoice_link: Url) -> InlineKeyboardMarkup {
-    InlineKeyboardMarkup::new(vec![
-        vec![Btn::url(t(lang, "💸 Оплатить", "💸 Pay"), invoice_link)],
-        nav(lang, "pay_with_stars"),
+        vec![link(lang.pick("💸 Оплатить", "💸 Pay"), pay_url)],
+        nav(lang, back),
     ])
 }

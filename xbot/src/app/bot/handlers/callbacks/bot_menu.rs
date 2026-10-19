@@ -1,6 +1,7 @@
-use anyhow::{Error, Result};
-use rust_decimal::prelude::ToPrimitive;
 use std::sync::Arc;
+
+use anyhow::{Error, Result};
+use rust_decimal::Decimal;
 use teloxide::{
     prelude::*,
     types::{CallbackQuery, ParseMode},
@@ -11,12 +12,14 @@ use crate::app::bot::handlers::buttons::menu;
 use crate::app::bot::runner::{AppState, MyBot, MyDialogue, State};
 use crate::app::bot::utils::register::CallbackContext;
 use crate::app::bot::utils::{register::resolve_callback, text};
+use crate::app::database::{bot as db_bot, plans};
+use crate::app::domain::Lang;
 use crate::app::services::bot_service;
 
 // ─── Guard ────────────────────────────────────────────────────────────────────
 
 /// Resolves the caller and checks that they may manage this bot.
-/// Denied callers get an alert; the handler should stop when this returns `None`.
+/// Denied callers get an alert; the handler stops when this returns `None`.
 async fn manager_ctx(
     bot: &MyBot,
     query: &CallbackQuery,
@@ -26,16 +29,19 @@ async fn manager_ctx(
         return Ok(None);
     };
 
-    let allowed =
-        match bot_service::can_manage_bot(&state.pool, &state.bot_info.bot_uuid, ctx.user.tg_id)
-            .await
-        {
-            Ok(allowed) => allowed,
-            Err(e) => {
-                error!("can_manage_bot tg_id={} err={}", ctx.user.tg_id, e);
-                false
-            }
-        };
+    let allowed = match bot_service::can_manage_bot(
+        &state.ctx,
+        state.bot_info.bot_uuid,
+        ctx.user.tg_id,
+    )
+    .await
+    {
+        Ok(allowed) => allowed,
+        Err(e) => {
+            error!("can_manage_bot tg_id={} err={:#}", ctx.user.tg_id, e);
+            false
+        }
+    };
 
     if !allowed {
         warn!(
@@ -43,7 +49,7 @@ async fn manager_ctx(
             ctx.user.tg_id, state.bot_info.bot_uuid
         );
         bot.answer_callback_query(query.id.clone())
-            .text(text::access_denied(&ctx.user.language))
+            .text(text::access_denied(ctx.user.lang))
             .show_alert(true)
             .await?;
         return Ok(None);
@@ -52,8 +58,24 @@ async fn manager_ctx(
     Ok(Some(ctx))
 }
 
-fn is_not_modified(e: &teloxide::RequestError) -> bool {
-    e.to_string().contains("message is not modified")
+/// Re-rendering the same screen is not an error.
+fn ignore_not_modified(result: Result<Message, teloxide::RequestError>) -> Result<()> {
+    match result {
+        Err(e) if !e.to_string().contains("message is not modified") => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+async fn show_management(bot: &MyBot, ctx: &CallbackContext, multibot: bool) -> Result<()> {
+    let lang = ctx.user.lang;
+    ignore_not_modified(
+        bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
+            .caption(text::manage_my_bot(lang, multibot))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(menu::bot_management_menu(lang))
+            .await,
+    )?;
+    Ok(())
 }
 
 // ─── Menu ─────────────────────────────────────────────────────────────────────
@@ -66,15 +88,9 @@ pub async fn manage_my_bot(
     let Some(ctx) = manager_ctx(&bot, &query, &state).await? else {
         return Ok(());
     };
-    let lang = ctx.user.language.as_str();
 
-    let multibot = bot_service::select_multiple_bot(&state.pool, &state.bot_info.bot_uuid).await?;
-
-    bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
-        .caption(text::manage_my_bot(lang, multibot))
-        .parse_mode(ParseMode::Html)
-        .reply_markup(menu::bot_management_menu(lang))
-        .await?;
+    let multibot = db_bot::allows_clones(state.bot_info.bot_uuid, &state.ctx.pool).await?;
+    show_management(&bot, &ctx, multibot).await?;
 
     bot.answer_callback_query(query.id).await?;
     Ok(())
@@ -88,32 +104,9 @@ pub async fn toggle_multi_bot(
     let Some(ctx) = manager_ctx(&bot, &query, &state).await? else {
         return Ok(());
     };
-    let lang = ctx.user.language.as_str();
 
-    let value = match bot_service::toggle_multi_bot(&state.pool, &state.bot_info.bot_uuid).await {
-        Ok(v) => v,
-        Err(e) => {
-            error!("Ошибка переключения multi_bot: {}", e);
-            bot.answer_callback_query(query.id)
-                .text(text::generic_error(lang))
-                .show_alert(true)
-                .await?;
-            return Ok(());
-        }
-    };
-
-    let edit_result = bot
-        .edit_message_caption(ctx.user.chat_id, ctx.message_id)
-        .caption(text::manage_my_bot(lang, value))
-        .parse_mode(ParseMode::Html)
-        .reply_markup(menu::bot_management_menu(lang))
-        .await;
-
-    if let Err(e) = edit_result
-        && !is_not_modified(&e)
-    {
-        error!("Failed to edit message caption: {}", e);
-    }
+    let multibot = db_bot::toggle_clones(state.bot_info.bot_uuid, &state.ctx.pool).await?;
+    show_management(&bot, &ctx, multibot).await?;
 
     bot.answer_callback_query(query.id).await?;
     Ok(())
@@ -129,49 +122,47 @@ pub async fn manage_bot_prices(
     let Some(ctx) = manager_ctx(&bot, &query, &state).await? else {
         return Ok(());
     };
-    let lang = ctx.user.language.as_str();
+    let lang = ctx.user.lang;
+
+    let bot_plans = plans::with_bot_prices(state.bot_info.bot_uuid, &state.ctx.pool).await?;
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::manage_bot_plans_text(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(menu::bot_plans_keyboard(lang))
+        .reply_markup(menu::bot_plans_keyboard(lang, &bot_plans))
         .await?;
 
     bot.answer_callback_query(query.id).await?;
     Ok(())
 }
 
+fn price_screen(lang: Lang, name: &str, base: Decimal, current: Decimal) -> String {
+    text::edit_plan_price_text(lang, name, base, current)
+}
+
 pub async fn edit_bot_tariffs(
     bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
-    plan_id_str: &str,
+    plan_id: i32,
 ) -> Result<(), Error> {
     let Some(ctx) = manager_ctx(&bot, &query, &state).await? else {
         return Ok(());
     };
-    let lang = ctx.user.language.as_str();
+    let lang = ctx.user.lang;
 
-    let Ok(plan_id) = plan_id_str.parse::<i32>() else {
-        warn!("edit_bot_tariffs invalid plan_id={}", plan_id_str);
-        bot.answer_callback_query(query.id).await?;
-        return Ok(());
-    };
-
-    match bot_service::get_bot_plan_info(&state.pool, &state.bot_info.bot_uuid, plan_id).await {
-        Ok(plan) => {
-            bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
-                .caption(text::edit_plan_price_text(
-                    lang,
-                    &plan.plan_name,
-                    plan.base_price.to_f64().unwrap_or(0.0),
-                    plan.current_price.to_f64().unwrap_or(0.0),
-                ))
-                .parse_mode(ParseMode::Html)
-                .reply_markup(menu::edit_price_keyboard(lang, plan_id))
-                .await?;
-        }
-        Err(e) => error!("Ошибка при получении цены: {}", e),
+    if let Some(plan) = db_bot::plan_info(state.bot_info.bot_uuid, plan_id, &state.ctx.pool).await?
+    {
+        bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
+            .caption(price_screen(
+                lang,
+                &plan.plan_name,
+                plan.base_price,
+                plan.current_price,
+            ))
+            .parse_mode(ParseMode::Html)
+            .reply_markup(menu::edit_price_keyboard(lang, plan_id))
+            .await?;
     }
 
     bot.answer_callback_query(query.id).await?;
@@ -182,63 +173,32 @@ pub async fn adjust_bot_price(
     bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
-    plan_id_str: &str,
-    delta_str: &str,
+    plan_id: i32,
+    cents: i64,
 ) -> Result<(), Error> {
     let Some(ctx) = manager_ctx(&bot, &query, &state).await? else {
         return Ok(());
     };
-    let lang = ctx.user.language.as_str();
+    let lang = ctx.user.lang;
 
-    // Only the steps offered by the keyboard are accepted.
-    let (Ok(plan_id), Some(delta)) = (
-        plan_id_str.parse::<i32>(),
-        menu::PRICE_STEPS.iter().find(|s| s.0 == delta_str),
-    ) else {
-        warn!(
-            "adjust_bot_price rejected plan_id={} delta={}",
-            plan_id_str, delta_str
-        );
-        bot.answer_callback_query(query.id).await?;
-        return Ok(());
-    };
+    let delta = Decimal::new(cents, 2);
+    let adjusted =
+        db_bot::adjust_plan_price(state.bot_info.bot_uuid, plan_id, delta, &state.ctx.pool).await?;
 
-    match bot_service::adjust_bot_plan_price(
-        &state.pool,
-        &state.bot_info.bot_uuid,
-        plan_id,
-        delta.1,
-    )
-    .await
-    {
-        Ok(adj_result) => {
-            let edit_result = bot
-                .edit_message_caption(ctx.user.chat_id, ctx.message_id)
-                .caption(text::edit_plan_price_text(
+    if let Some(adj) = adjusted {
+        ignore_not_modified(
+            bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
+                .caption(price_screen(
                     lang,
-                    &adj_result.plan_name,
-                    adj_result.base_price.to_f64().unwrap_or(0.0),
-                    adj_result.new_price.to_f64().unwrap_or(0.0),
+                    &adj.plan_name,
+                    adj.base_price,
+                    adj.new_price,
                 ))
                 .parse_mode(ParseMode::Html)
                 .reply_markup(menu::edit_price_keyboard(lang, plan_id))
-                .await;
-
-            if let Err(e) = edit_result
-                && !is_not_modified(&e)
-            {
-                error!("Failed to edit message caption: {}", e);
-            }
-        }
-        Err(e) => {
-            error!("Ошибка при обновлении цены: {}", e);
-            bot.answer_callback_query(query.id)
-                .text(text::generic_error(lang))
-                .show_alert(true)
-                .await?;
-            return Ok(());
-        }
-    };
+                .await,
+        )?;
+    }
 
     bot.answer_callback_query(query.id).await?;
     Ok(())
@@ -254,26 +214,12 @@ pub async fn manage_bot_stats(
     let Some(ctx) = manager_ctx(&bot, &query, &state).await? else {
         return Ok(());
     };
-    let lang = ctx.user.language.as_str();
+    let lang = ctx.user.lang;
 
-    // Stats belong to the bot owner, even when an admin opens them.
-    let Some(owner_uuid) = state.bot_info.owner_uid.as_deref() else {
-        bot.answer_callback_query(query.id)
-            .text(text::generic_error(lang))
-            .show_alert(true)
-            .await?;
-        return Ok(());
-    };
-
-    let bot_stats = bot_service::get_bot_owner_stats(
-        &state.pool,
-        owner_uuid,
-        Some(state.bot_info.bot_uuid.as_str()),
-    )
-    .await?;
+    let stats = db_bot::owner_stats(state.bot_info.bot_uuid, &state.ctx.pool).await?;
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
-        .caption(text::manage_bot_stats_text(lang, &bot_stats))
+        .caption(text::manage_bot_stats_text(lang, &stats))
         .parse_mode(ParseMode::Html)
         .reply_markup(menu::bot_management_menu(lang))
         .await?;
@@ -289,14 +235,14 @@ async fn start_dialogue(
     query: CallbackQuery,
     dialogue: MyDialogue,
     state: Arc<AppState>,
-    prompt: fn(&str) -> String,
+    prompt: fn(Lang) -> String,
     next: State,
 ) -> Result<(), Error> {
     let Some(ctx) = manager_ctx(&bot, &query, &state).await? else {
         return Ok(());
     };
 
-    bot.send_message(ctx.user.chat_id, prompt(&ctx.user.language))
+    bot.send_message(ctx.user.chat_id, prompt(ctx.user.lang))
         .parse_mode(ParseMode::Html)
         .await?;
 
@@ -313,10 +259,15 @@ pub async fn request_bot_logo(
     dialogue: MyDialogue,
     state: Arc<AppState>,
 ) -> Result<(), Error> {
-    let next = State::AwaitingBotLogo {
-        bot_uuid: state.bot_info.bot_uuid.clone(),
-    };
-    start_dialogue(bot, query, dialogue, state, text::change_bot_logo, next).await
+    start_dialogue(
+        bot,
+        query,
+        dialogue,
+        state,
+        text::change_bot_logo,
+        State::AwaitingBotLogo,
+    )
+    .await
 }
 
 pub async fn request_bot_start_text(
@@ -325,10 +276,15 @@ pub async fn request_bot_start_text(
     dialogue: MyDialogue,
     state: Arc<AppState>,
 ) -> Result<(), Error> {
-    let next = State::AwaitingBotStartText {
-        bot_uuid: state.bot_info.bot_uuid.clone(),
-    };
-    start_dialogue(bot, query, dialogue, state, text::request_start_text, next).await
+    start_dialogue(
+        bot,
+        query,
+        dialogue,
+        state,
+        text::request_start_text,
+        State::AwaitingBotStartText,
+    )
+    .await
 }
 
 pub async fn request_bot_broadcast(
@@ -337,16 +293,13 @@ pub async fn request_bot_broadcast(
     dialogue: MyDialogue,
     state: Arc<AppState>,
 ) -> Result<(), Error> {
-    let next = State::AwaitingBotBroadcast {
-        bot_uuid: state.bot_info.bot_uuid.clone(),
-    };
     start_dialogue(
         bot,
         query,
         dialogue,
         state,
         text::request_bot_broadcast,
-        next,
+        State::AwaitingBotBroadcast,
     )
     .await
 }

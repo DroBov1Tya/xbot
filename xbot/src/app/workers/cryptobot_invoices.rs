@@ -1,23 +1,27 @@
-use sqlx::PgPool;
 use std::sync::Arc;
-use tokio::sync::mpsc::Sender;
-use tokio::time::{Duration, sleep};
-use tracing::info;
 
-use crate::app::utils::notify::PaymentNotification;
-use crate::{app::services::payments_service, config};
+use tokio::time::sleep;
+use tracing::{error, info};
+
+use crate::app::context::AppContext;
+use crate::app::services::payments_service;
 
 /// One worker for all bots: polls CryptoBot, then activates every confirmed invoice
 /// (CryptoBot and Stars alike), retrying the ones that failed before.
-pub async fn run(notify_tx: Sender<PaymentNotification>, pool: Arc<PgPool>) {
+pub async fn run(ctx: Arc<AppContext>) {
+    let interval = ctx.config.invoices_interval;
     info!(
         "🧾 invoices worker started (interval: {}s)",
-        config::cfg().invoices_w
+        interval.as_secs()
     );
 
     loop {
-        payments_service::poll_cryptobot_invoices(&pool).await;
-        payments_service::activate_confirmed(&notify_tx, &pool).await;
-        sleep(Duration::from_secs(config::cfg().invoices_w)).await;
+        if let Err(e) = payments_service::poll_cryptobot(&ctx).await {
+            error!("❌ CryptoBot polling failed: {:#}", e);
+        }
+        if let Err(e) = payments_service::activate_confirmed(&ctx).await {
+            error!("❌ Invoice activation run failed: {:#}", e);
+        }
+        sleep(interval).await;
     }
 }

@@ -1,104 +1,46 @@
 use anyhow::{Result, anyhow};
-use sqlx::{PgPool, database};
-use std::collections::HashMap;
-use teloxide::prelude::*;
+use teloxide::prelude::Requester;
 use uuid::Uuid;
 
-use crate::app::database::bot::{
-    self, BotOwnerStats, BotSettings, PlanInfo, PriceAdjustmentResult, TgBot,
-};
+use crate::app::context::AppContext;
+use crate::app::database::{bot, user};
 
-pub async fn get_all_bots(pool: &PgPool) -> Result<HashMap<String, TgBot>> {
-    let bots = bot::get_bots(pool).await?;
-
-    Ok(bots)
+/// Bot settings are managed by the bot owner or a platform admin; everyone else is denied.
+pub async fn can_manage_bot(ctx: &AppContext, bot_uuid: Uuid, tg_id: i64) -> Result<bool> {
+    if bot::is_bot_owner(bot_uuid, tg_id, &ctx.pool).await? {
+        return Ok(true);
+    }
+    user::is_admin(tg_id, &ctx.pool).await
 }
 
-pub async fn register_new_bot(pool: &PgPool, token: &str, owner_uid: &str) -> Result<String> {
-    let new_bot = Bot::new(token);
-
-    let me = new_bot
+/// Checks the token with Telegram and registers the bot; the manager starts it shortly.
+pub async fn register_new_bot(ctx: &AppContext, token: &str, owner_tg_id: i64) -> Result<String> {
+    let me = ctx
+        .telegram_bot(token)
         .get_me()
         .await
-        .map_err(|_| anyhow!("Invalid token: Bot not found in Telegram"))?;
+        .map_err(|_| anyhow!("invalid token: bot not found in Telegram"))?;
 
     let bot_name = me.user.username.unwrap_or(me.user.first_name);
-
-    let bot_uuid = Uuid::new_v4().to_string();
-
-    bot::insert_new_bot(pool, &bot_uuid, &bot_name, token, owner_uid).await?;
-
-    bot::insert_default_bot_prices(pool, &bot_uuid).await?;
+    bot::insert_new_bot(&bot_name, token, owner_tg_id, &ctx.pool).await?;
 
     Ok(bot_name)
 }
 
-/// Bot settings are managed by the bot owner or a platform admin; everyone else is denied.
-pub async fn can_manage_bot(pool: &PgPool, bot_uuid: &str, tg_id: i64) -> Result<bool> {
-    if bot::is_bot_owner(pool, bot_uuid, tg_id).await? {
-        return Ok(true);
-    }
-    crate::app::database::user::is_admin(tg_id, pool).await
-}
+/// Registers the bot from `BOT_TOKEN` as the main bot, owned by the first admin.
+pub async fn register_main_bot(ctx: &AppContext) -> Result<Uuid> {
+    let me = ctx
+        .main_bot()
+        .get_me()
+        .await
+        .map_err(|e| anyhow!("BOT_TOKEN is not accepted by Telegram: {e}"))?;
 
-pub async fn adjust_bot_plan_price(
-    pool: &sqlx::PgPool,
-    bot_uuid: &str,
-    plan_id: i32,
-    delta: f64,
-) -> Result<PriceAdjustmentResult> {
-    bot::adjust_bot_plan_price(pool, bot_uuid, plan_id, delta).await
-}
+    let bot_name = me.user.username.unwrap_or(me.user.first_name);
+    let owner = *ctx
+        .config
+        .admin_ids
+        .first()
+        .ok_or_else(|| anyhow!("ADMIN_IDS is empty"))?;
 
-pub async fn get_bot_plan_info(
-    pool: &sqlx::PgPool,
-    bot_uuid: &str,
-    plan_id: i32,
-) -> Result<PlanInfo> {
-    bot::get_bot_plan_info(pool, bot_uuid, plan_id).await
-}
-
-pub async fn toggle_multi_bot(pool: &sqlx::PgPool, bot_uuid: &str) -> Result<bool> {
-    bot::toggle_multi_bot(pool, bot_uuid).await
-}
-
-pub async fn select_multiple_bot(pool: &sqlx::PgPool, bot_uuid: &str) -> Result<bool> {
-    bot::select_multiple_bot(pool, bot_uuid).await
-}
-
-pub async fn get_bot_owner_stats(
-    pool: &PgPool,
-    owner_uid: &str,
-    bot_uuid: Option<&str>, // None = статистика по всем ботам владельца
-) -> Result<BotOwnerStats> {
-    bot::get_bot_owner_stats(pool, owner_uid, bot_uuid).await
-}
-
-pub async fn bot_service(pool: &sqlx::PgPool, bot_uuid: &str) -> Result<bool> {
-    bot::select_multiple_bot(pool, bot_uuid).await
-}
-
-pub async fn save_bot_logo(pool: &PgPool, bot_uuid: &str, photo_base64: &str) -> Result<()> {
-    bot::save_bot_setting(pool, bot_uuid, "bot_logo_base64", photo_base64).await?;
-    Ok(())
-}
-
-pub async fn get_bot_logo(pool: &PgPool, bot_uuid: &str) -> Result<Option<String>> {
-    bot::get_bot_logo_base64(pool, bot_uuid).await
-}
-
-pub async fn save_bot_start_text(pool: &PgPool, bot_uuid: &str, text: &str) -> Result<()> {
-    bot::save_bot_setting(pool, bot_uuid, "start_text", text).await
-}
-
-pub async fn get_bot_start_text(pool: &PgPool, bot_uuid: &str) -> Result<Option<String>> {
-    bot::get_bot_start_text(pool, bot_uuid).await
-}
-
-pub async fn get_bot_users(pool: &PgPool, bot_uuid: &str) -> Result<Vec<i64>> {
-    bot::get_bot_users(pool, bot_uuid).await
-}
-
-pub async fn get_bot_settings(pool: &PgPool, bot_uuid: &str) -> Result<BotSettings> {
-    bot::get_bot_settings(pool, bot_uuid).await
+    bot::upsert_main_bot(&bot_name, ctx.config.bot_token.expose(), owner, &ctx.pool).await
 }

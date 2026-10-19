@@ -1,114 +1,141 @@
-use anyhow::{Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use reqwest::Client;
-use serde_json::Value;
+use rust_decimal::Decimal;
+use serde::Deserialize;
+use serde_json::json;
 
-use crate::config;
+use crate::config::Secret;
 
-#[derive(Debug)]
-pub struct Invoice {
-    pub invoice_id: String,
-    pub hash: String,
-    pub currency_type: String,
-    pub asset: String,
-    pub amount: String,
-    pub description: String,
-    pub status: String,
-    pub created_at: String,
-    pub expiration_date: String,
-    pub pay_url: String,
+/// Invoices expire after this many seconds if unpaid.
+const INVOICE_TTL_SECS: u32 = 300;
+
+/// getInvoices accepts at most this many ids per call.
+const MAX_IDS_PER_CALL: usize = 100;
+
+// ─── DTOs ─────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Deserialize)]
+struct Envelope<T> {
+    ok: bool,
+    result: Option<T>,
+    error: Option<ApiError>,
 }
 
-pub async fn create_invoice(asset: String, amount: String, description: String) -> Result<Invoice> {
-    let client = Client::new();
-    let url = format!("{}/api/createInvoice", config::cfg().cryptobot_url);
+#[derive(Debug, Deserialize)]
+struct ApiError {
+    name: Option<String>,
+}
 
-    let payload = serde_json::json!({
-        "asset":       asset,
-        "amount":      amount,
-        "description": description,
-        "expires_in":  300,
-    });
+#[derive(Debug, Deserialize)]
+pub struct Invoice {
+    pub invoice_id: i64,
+    pub status: String,
+    #[serde(default)]
+    pub pay_url: Option<String>,
+    #[serde(default)]
+    pub bot_invoice_url: Option<String>,
+    #[serde(default)]
+    pub expiration_date: Option<String>,
+}
 
-    let resp = client
-        .post(&url)
-        .header(
-            "Crypto-Pay-API-Token",
-            config::cfg().cryptobot_token.clone(),
-        )
-        .json(&payload)
-        .send()
-        .await?;
+impl Invoice {
+    /// `pay_url` is deprecated in favour of `bot_invoice_url`; accept either.
+    pub fn payment_url(&self) -> Option<&str> {
+        self.bot_invoice_url.as_deref().or(self.pay_url.as_deref())
+    }
+}
 
-    let status = resp.status();
-    let body = resp.text().await?;
+#[derive(Debug, Deserialize)]
+struct InvoiceList {
+    items: Vec<Invoice>,
+}
 
-    tracing::debug!("CryptoBot response: status={}, body={}", status, body);
+// ─── Client ───────────────────────────────────────────────────────────────────
 
-    let json: Value = serde_json::from_str(&body)
-        .map_err(|e| anyhow!("Failed to parse CryptoBot response: {}\nBody: {}", e, body))?;
+pub struct CryptoBotClient {
+    http: Client,
+    base_url: String,
+    token: Secret,
+}
 
-    let ok = json.get("ok").and_then(Value::as_bool).unwrap_or(false);
-    if !ok {
-        let error_msg = json
-            .get("error")
-            .and_then(|e| e.get("name"))
-            .and_then(Value::as_str)
-            .unwrap_or("unknown error");
-        return Err(anyhow!(
-            "CryptoBot API error (HTTP {}): {}",
-            status,
-            error_msg
-        ));
+impl CryptoBotClient {
+    pub fn new(http: Client, base_url: &url::Url, token: Secret) -> Self {
+        Self {
+            http,
+            base_url: base_url.as_str().trim_end_matches('/').to_string(),
+            token,
+        }
     }
 
-    let result = json
-        .get("result")
-        .ok_or_else(|| anyhow!("Missing 'result' in CryptoBot response: {}", body))?;
+    async fn call<T: for<'de> Deserialize<'de>>(
+        &self,
+        request: reqwest::RequestBuilder,
+        method: &'static str,
+    ) -> Result<T> {
+        let resp = request
+            .header("Crypto-Pay-API-Token", self.token.expose())
+            .send()
+            .await
+            .with_context(|| format!("cryptobot: {method}"))?;
 
-    Ok(Invoice {
-        invoice_id: extract_str(result, "invoice_id"),
-        hash: extract_str(result, "hash"),
-        currency_type: extract_str(result, "currency_type"),
-        asset: extract_str(result, "asset"),
-        amount: extract_str(result, "amount"),
-        description: extract_str(result, "description"),
-        status: extract_str(result, "status"),
-        created_at: extract_str(result, "created_at"),
-        expiration_date: extract_str(result, "expiration_date"),
-        pay_url: extract_str(result, "pay_url"),
-    })
-}
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        let envelope: Envelope<T> = serde_json::from_str(&body)
+            .with_context(|| format!("cryptobot: {method} [{status}] unexpected body"))?;
 
-pub async fn get_invoice_status(invoice_id: &str) -> Result<String> {
-    let client = Client::new();
-    let url = format!("{}/api/getInvoices", config::cfg().cryptobot_url);
+        if !envelope.ok {
+            let name = envelope
+                .error
+                .and_then(|e| e.name)
+                .unwrap_or_else(|| "unknown error".into());
+            bail!("cryptobot: {method} [{status}] {name}");
+        }
 
-    let json: Value = client
-        .get(url)
-        .header(
-            "Crypto-Pay-API-Token",
-            config::cfg().cryptobot_token.clone(),
-        )
-        .query(&[("invoice_ids", invoice_id)])
-        .send()
-        .await?
-        .json()
-        .await?;
+        envelope
+            .result
+            .ok_or_else(|| anyhow!("cryptobot: {method} returned no result"))
+    }
 
-    let status = json
-        .pointer("/result/items/0/status")
-        .and_then(Value::as_str)
-        .ok_or_else(|| anyhow!("Missing status in getInvoices response"))?
-        .to_string();
+    pub async fn create_invoice(
+        &self,
+        asset: &str,
+        amount: Decimal,
+        description: &str,
+    ) -> Result<Invoice> {
+        let payload = json!({
+            "asset": asset,
+            "amount": amount.to_string(),
+            "description": description,
+            "expires_in": INVOICE_TTL_SECS,
+        });
 
-    Ok(status)
-}
+        let request = self
+            .http
+            .post(format!("{}/api/createInvoice", self.base_url))
+            .json(&payload);
 
-fn extract_str(value: &Value, key: &str) -> String {
-    match value.get(key) {
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Number(n)) => n.to_string(),
-        Some(v) => v.to_string().trim_matches('"').to_string(),
-        None => String::new(),
+        self.call(request, "createInvoice").await
+    }
+
+    /// Statuses of the given invoices, fetched in batches.
+    pub async fn invoice_statuses(&self, ids: &[i64]) -> Result<Vec<(i64, String)>> {
+        let mut statuses = Vec::with_capacity(ids.len());
+
+        for chunk in ids.chunks(MAX_IDS_PER_CALL) {
+            let joined = chunk
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            let request = self
+                .http
+                .get(format!("{}/api/getInvoices", self.base_url))
+                .query(&[("invoice_ids", joined.as_str()), ("count", "1000")]);
+
+            let list: InvoiceList = self.call(request, "getInvoices").await?;
+            statuses.extend(list.items.into_iter().map(|i| (i.invoice_id, i.status)));
+        }
+
+        Ok(statuses)
     }
 }

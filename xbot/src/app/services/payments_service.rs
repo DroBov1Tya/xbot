@@ -1,69 +1,44 @@
-use anyhow::{Context, Result, anyhow, bail};
-use rust_decimal::prelude::{FromPrimitive, ToPrimitive};
+use anyhow::{Context, Result, anyhow};
+use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::{Decimal, RoundingStrategy};
-use sqlx::PgPool;
-use tokio::sync::mpsc::Sender;
 use tracing::{error, info, warn};
+use url::Url;
+use uuid::Uuid;
 
 use super::subscription_service;
-use crate::app::database::invoices::{self, NewCryptobotInvoice};
+use crate::app::context::AppContext;
+use crate::app::database::invoices::{self, NewInvoice, provider, status};
 use crate::app::database::plans::{self, PlanWithBotPrice};
-use crate::app::database::rates;
-use crate::app::gateway::cryptobot;
+use crate::app::database::{bot as db_bot, rates, referrals};
+use crate::app::domain::{Asset, PlanCode};
 use crate::app::utils::notify::PaymentNotification;
 
-// ─── Plans ────────────────────────────────────────────────────────────────────
+// ─── Pricing ──────────────────────────────────────────────────────────────────
 
-/// Callback duration codes and the seeded plan ids they map to.
-pub const PLAN_CODES: [(&str, i32); 6] = [
-    ("3day", 5),
-    ("week", 6),
-    ("month", 1),
-    ("three", 2),
-    ("six", 3),
-    ("year", 4),
-];
-
-pub fn plan_id_for_duration(duration: &str) -> Option<i32> {
-    PLAN_CODES
-        .iter()
-        .find(|(code, _)| *code == duration)
-        .map(|(_, id)| *id)
-}
-
-// ─── Crypto pricing ───────────────────────────────────────────────────────────
-
-/// Assets accepted for CryptoBot invoices.
-pub const CRYPTO_ASSETS: [&str; 4] = ["USDT", "BTC", "LTC", "GRAM"];
-
-pub fn is_supported_asset(asset: &str) -> bool {
-    CRYPTO_ASSETS.contains(&asset)
-}
-
-/// CryptoBot rejects tiny BTC invoices, so short plans are not offered in BTC.
-pub fn is_plan_offered(asset: &str, duration_days: i32) -> bool {
-    asset != "BTC" || duration_days >= 180
-}
-
-/// Converts a USD price to an asset amount, rounding up so the payment never falls short.
-pub fn crypto_amount(price_usd: Decimal, usd_per_unit: f64, asset: &str) -> Option<Decimal> {
-    if asset == "USDT" {
-        return Some(price_usd.round_dp_with_strategy(2, RoundingStrategy::AwayFromZero));
-    }
-    if !usd_per_unit.is_finite() || usd_per_unit <= 0.0 {
+/// Converts a USD price to an asset amount, rounding up so a payment never falls short.
+pub fn crypto_amount(price_usd: Decimal, usd_per_unit: Decimal, asset: Asset) -> Option<Decimal> {
+    if usd_per_unit <= Decimal::ZERO {
         return None;
     }
-    let rate = Decimal::from_f64(usd_per_unit)?;
-    let amount = price_usd.checked_div(rate)?;
+    let amount = price_usd.checked_div(usd_per_unit)?;
     Some(
         amount
-            .round_dp_with_strategy(6, RoundingStrategy::AwayFromZero)
+            .round_dp_with_strategy(asset.decimals(), RoundingStrategy::AwayFromZero)
             .normalize(),
     )
 }
 
+/// Price in Stars, rounded up; `fallback` is used without a usable live rate.
+pub fn stars_amount(price_usd: Decimal, usd_per_star: Option<Decimal>, fallback: Decimal) -> u32 {
+    let rate = usd_per_star
+        .filter(|r| crate::config::xtr_rate_range().contains(r))
+        .unwrap_or(fallback);
+    let stars = (price_usd / rate).ceil().to_u32().unwrap_or(u32::MAX);
+    stars.max(1)
+}
+
 pub struct CryptoQuote {
-    pub duration: &'static str,
+    pub plan: PlanCode,
     pub plan_id: i32,
     pub duration_days: i32,
     pub price_usd: Decimal,
@@ -71,238 +46,326 @@ pub struct CryptoQuote {
 }
 
 /// Prices of every plan offered in `asset`, computed on the server from the bot's prices.
-pub async fn crypto_quotes(asset: &str, bot_uuid: &str, pool: &PgPool) -> Result<Vec<CryptoQuote>> {
-    if !is_supported_asset(asset) {
-        bail!("unsupported asset {}", asset);
-    }
-
-    let bot_plans = plans::get_plans_with_bot_prices(bot_uuid, pool)
-        .await
-        .with_context(|| format!("get_plans_with_bot_prices bot_uuid={}", bot_uuid))?;
-
-    let usd_per_unit = if asset == "USDT" {
-        1.0
-    } else {
-        rates::get_rate(asset, pool)
-            .await
-            .with_context(|| format!("get_rate ticker={}", asset))?
+pub async fn crypto_quotes(
+    ctx: &AppContext,
+    asset: Asset,
+    bot_uuid: Uuid,
+) -> Result<Vec<CryptoQuote>> {
+    let usd_per_unit = match asset {
+        Asset::Usdt => Decimal::ONE,
+        _ => rates::get(asset.ticker(), &ctx.pool)
+            .await?
+            .ok_or_else(|| anyhow!("no rate for {}", asset))?,
     };
 
-    let mut quotes = Vec::new();
-    for (duration, plan_id) in PLAN_CODES {
-        let Some(plan) = bot_plans.iter().find(|p| p.id == plan_id) else {
-            continue;
-        };
-        if !is_plan_offered(asset, plan.duration_days) {
-            continue;
-        }
-        let amount = crypto_amount(plan.bot_price, usd_per_unit, asset)
-            .ok_or_else(|| anyhow!("invalid rate ticker={} value={}", asset, usd_per_unit))?;
-        quotes.push(CryptoQuote {
-            duration,
-            plan_id,
-            duration_days: plan.duration_days,
-            price_usd: plan.bot_price,
-            amount,
-        });
-    }
+    let quotes = plans::with_bot_prices(bot_uuid, &ctx.pool)
+        .await?
+        .into_iter()
+        .filter(|p| asset.offers(p.duration_days))
+        .filter_map(|p| {
+            Some(CryptoQuote {
+                plan: p.code()?,
+                plan_id: p.id,
+                duration_days: p.duration_days,
+                price_usd: p.bot_price,
+                amount: crypto_amount(p.bot_price, usd_per_unit, asset)?,
+            })
+        })
+        .collect();
 
     Ok(quotes)
 }
 
-// ─── Stars pricing ────────────────────────────────────────────────────────────
-
-/// Price in Stars for a USD price; `fallback_rate` is used without a fresh rate.
-pub fn stars_amount(price_usd: Decimal, usd_per_star: Option<f64>, fallback_rate: f64) -> u32 {
-    let rate = usd_per_star
-        .filter(|r| r.is_finite() && *r > 0.0)
-        .unwrap_or(fallback_rate);
-    let stars = (price_usd.to_f64().unwrap_or(0.0) / rate).ceil();
-    stars.clamp(1.0, u32::MAX as f64) as u32
+pub struct StarsQuote {
+    pub plan: PlanCode,
+    pub duration_days: i32,
+    pub stars: u32,
 }
 
-pub async fn find_bot_plan(
-    bot_uuid: &str,
-    plan_id: i32,
-    pool: &PgPool,
-) -> Result<PlanWithBotPrice> {
-    plans::get_plans_with_bot_prices(bot_uuid, pool)
+pub async fn stars_quotes(ctx: &AppContext, bot_uuid: Uuid) -> Result<Vec<StarsQuote>> {
+    let rate = rates::get(rates::XTR, &ctx.pool).await?;
+    if rate.is_none() {
+        warn!("XTR rate not found in DB, using XTR_FALLBACK_RATE");
+    }
+
+    let quotes = plans::with_bot_prices(bot_uuid, &ctx.pool)
         .await?
         .into_iter()
-        .find(|p| p.id == plan_id)
-        .ok_or_else(|| anyhow!("plan id={} not found for bot_uuid={}", plan_id, bot_uuid))
+        .filter_map(|p| {
+            Some(StarsQuote {
+                plan: p.code()?,
+                duration_days: p.duration_days,
+                stars: stars_amount(p.bot_price, rate, ctx.config.xtr_fallback_rate),
+            })
+        })
+        .collect();
+    Ok(quotes)
 }
 
 // ─── CryptoBot ────────────────────────────────────────────────────────────────
 
-pub struct InvoiceInfo {
-    pub pay_url: String,
-}
-
+/// Creates a CryptoBot invoice for `plan` and returns the payment link.
 pub async fn create_cryptobot_invoice(
+    ctx: &AppContext,
     tg_id: i64,
-    bot_uuid: &str,
-    asset: &str,
-    duration: &str,
-    description: String,
-    pool: &PgPool,
-) -> Result<InvoiceInfo> {
-    let quote = crypto_quotes(asset, bot_uuid, pool)
+    bot_uuid: Uuid,
+    asset: Asset,
+    plan: PlanCode,
+    description: &str,
+) -> Result<Url> {
+    let quote = crypto_quotes(ctx, asset, bot_uuid)
         .await?
         .into_iter()
-        .find(|q| q.duration == duration)
-        .ok_or_else(|| anyhow!("plan {} is not offered in {}", duration, asset))?;
+        .find(|q| q.plan == plan)
+        .ok_or_else(|| anyhow!("plan {} is not offered in {}", plan, asset))?;
 
-    let invoice =
-        cryptobot::create_invoice(asset.to_string(), quote.amount.to_string(), description)
-            .await
-            .with_context(|| format!("create_invoice asset={} tgid={}", asset, tg_id))?;
+    let invoice = ctx
+        .cryptobot
+        .create_invoice(asset.ticker(), quote.amount, description)
+        .await
+        .with_context(|| format!("create_invoice asset={} tg_id={}", asset, tg_id))?;
 
-    let expires_at = chrono::DateTime::parse_from_rfc3339(&invoice.expiration_date)
-        .ok()
-        .map(|dt| dt.with_timezone(&chrono::Utc));
+    let pay_url = invoice
+        .payment_url()
+        .and_then(|u| Url::parse(u).ok())
+        .ok_or_else(|| anyhow!("CryptoBot returned no valid payment url"))?;
+
+    let expires_at = invoice
+        .expiration_date
+        .as_deref()
+        .and_then(|d| chrono::DateTime::parse_from_rfc3339(d).ok())
+        .map(|d| d.with_timezone(&chrono::Utc));
 
     // Without a stored invoice the payment could never be matched, so this is fatal.
-    invoices::create_cryptobot(
-        NewCryptobotInvoice {
+    invoices::insert(
+        NewInvoice {
             tg_id,
             bot_uuid,
             plan_id: quote.plan_id,
-            provider_invoice_id: &invoice.invoice_id,
+            provider: provider::CRYPTOBOT,
+            provider_invoice_id: &invoice.invoice_id.to_string(),
             amount_usd: quote.price_usd,
-            asset,
+            asset: asset.ticker(),
+            asset_amount: Some(quote.amount),
+            status: status::PENDING,
             expires_at,
         },
-        pool,
+        &ctx.pool,
     )
     .await?;
 
     info!(
-        "✅ Инвойс создан, TGID: {}, ID: {}, {} {}",
+        "✅ Инвойс создан, tg_id={} id={} {} {}",
         tg_id, invoice.invoice_id, quote.amount, asset
     );
-
-    Ok(InvoiceInfo {
-        pay_url: invoice.pay_url,
-    })
+    Ok(pay_url)
 }
 
 /// Moves pending CryptoBot invoices to `confirmed` or `expired` by their provider status.
-pub async fn poll_cryptobot_invoices(pool: &PgPool) {
-    let pending = match invoices::get_pending_cryptobot(pool).await {
-        Ok(list) => list,
-        Err(e) => {
-            error!("❌ get_pending err={}", e);
-            return;
-        }
-    };
-
+pub async fn poll_cryptobot(ctx: &AppContext) -> Result<()> {
+    let pending = invoices::pending_cryptobot_ids(&ctx.pool).await?;
     if pending.is_empty() {
-        return;
+        return Ok(());
     }
 
-    info!("🔄 Pending инвойсов: {}", pending.len());
+    let ids: Vec<i64> = pending.iter().filter_map(|id| id.parse().ok()).collect();
+    let statuses = ctx.cryptobot.invoice_statuses(&ids).await?;
 
-    for invoice_id in &pending {
-        let status = match cryptobot::get_invoice_status(invoice_id).await {
-            Ok(s) => s,
-            Err(e) => {
-                error!("❌ Статус инвойса {}, Ошибка: {}", invoice_id, e);
-                continue;
-            }
-        };
-
-        let new_status = match status.as_str() {
-            "paid" => invoices::status::CONFIRMED,
-            "expired" => invoices::status::EXPIRED,
+    for (invoice_id, provider_status) in statuses {
+        let new_status = match provider_status.as_str() {
+            "paid" => status::CONFIRMED,
+            "expired" => status::EXPIRED,
             _ => continue,
         };
-
-        if let Err(e) = invoices::set_status_if_pending(invoice_id, new_status, pool).await {
-            error!("❌ set_status id={} err={}", invoice_id, e);
+        if invoices::resolve_pending(&invoice_id.to_string(), new_status, &ctx.pool).await? {
+            info!("🧾 Инвойс {} → {}", invoice_id, new_status);
         }
     }
+    Ok(())
+}
+
+// ─── Stars ────────────────────────────────────────────────────────────────────
+
+/// Records a Stars charge as a confirmed invoice. `None` means the charge was
+/// already recorded (a repeated update).
+pub async fn record_stars_payment(
+    ctx: &AppContext,
+    tg_id: i64,
+    bot_uuid: Uuid,
+    plan: &PlanWithBotPrice,
+    charge_id: &str,
+    stars: u32,
+) -> Result<Option<i64>> {
+    invoices::insert(
+        NewInvoice {
+            tg_id,
+            bot_uuid,
+            plan_id: plan.id,
+            provider: provider::STARS,
+            provider_invoice_id: charge_id,
+            amount_usd: plan.bot_price,
+            asset: rates::XTR,
+            asset_amount: Some(Decimal::from(stars)),
+            status: status::CONFIRMED,
+            expires_at: None,
+        },
+        &ctx.pool,
+    )
+    .await
 }
 
 // ─── Activation ───────────────────────────────────────────────────────────────
 
 /// Activates every confirmed invoice; failures stay queued for the next run.
-pub async fn activate_confirmed(notify_tx: &Sender<PaymentNotification>, pool: &PgPool) {
-    let ids = match invoices::list_confirmed(pool).await {
-        Ok(ids) => ids,
-        Err(e) => {
-            error!("❌ list_confirmed err={}", e);
-            return;
-        }
-    };
-
-    for id in ids {
-        if let Err(e) = activate_invoice(id, notify_tx, pool).await {
+pub async fn activate_confirmed(ctx: &AppContext) -> Result<()> {
+    for id in invoices::confirmed_ids(&ctx.pool).await? {
+        if let Err(e) = activate_invoice(ctx, id).await {
             error!("❌ Активация инвойса id={} не удалась: {:#}", id, e);
         }
     }
+    Ok(())
 }
 
 /// Activates one confirmed invoice. Safe to call concurrently: only one caller claims it.
-pub async fn activate_invoice(
-    id: i64,
-    notify_tx: &Sender<PaymentNotification>,
-    pool: &PgPool,
-) -> Result<()> {
-    let Some(invoice) = invoices::claim_confirmed(id, pool).await? else {
+pub async fn activate_invoice(ctx: &AppContext, id: i64) -> Result<()> {
+    let Some(invoice) = invoices::claim(id, &ctx.pool).await? else {
         return Ok(());
     };
 
-    let outcome = activate_claimed(&invoice, pool).await;
-    invoices::finish_activation(id, outcome.is_ok(), pool).await?;
-    let (plan, result) = outcome?;
+    let activated = match activate_claimed(ctx, &invoice).await {
+        Ok(activated) => activated,
+        Err(e) => {
+            invoices::release(id, &format!("{e:#}"), &ctx.pool).await?;
+            return Err(e);
+        }
+    };
 
     info!(
         "✅ Инвойс оплачен и активирован, id={} tg_id={} план={} до={}",
         id,
         invoice.tg_id,
-        plan.id,
-        result.expire_at.format("%d.%m.%Y")
+        activated.plan.id,
+        activated.expire_at.format("%d.%m.%Y")
     );
+
+    let referrer_tg_id = match activated.first_payment_of_referee {
+        Some(referrer) => reward_referrer(ctx, referrer).await,
+        None => None,
+    };
 
     let notification = PaymentNotification {
         tg_id: invoice.tg_id,
-        bot_uuid: invoice.bot_uuid.clone(),
-        plan_id: plan.id,
-        duration_days: plan.duration_days,
-        expire_at: result.expire_at.format("%d.%m.%Y").to_string(),
-        subscription_url: result.subscription_url,
-        referrer_tg_id: result.referrer_tg_id,
+        bot_uuid: invoice.bot_uuid,
+        plan_id: activated.plan.id,
+        duration_days: activated.plan.duration_days,
+        expire_at: activated.expire_at,
+        subscription_url: activated.subscription_url,
+        referrer_tg_id,
     };
-
-    if notify_tx.send(notification).await.is_err() {
+    if ctx.notify_tx.send(notification).await.is_err() {
         warn!("⚠️ notification channel closed, invoice id={}", id);
     }
 
     Ok(())
 }
 
+struct Activated {
+    plan: PlanWithBotPrice,
+    expire_at: chrono::DateTime<chrono::Utc>,
+    subscription_url: String,
+    first_payment_of_referee: Option<i64>,
+}
+
+/// Panel first, then one transaction: subscription, invoice status, revenue shares
+/// and the referral flag either all change or none do.
 async fn activate_claimed(
-    invoice: &invoices::InvoiceDetails,
-    pool: &PgPool,
-) -> Result<(PlanWithBotPrice, subscription_service::ActivationResult)> {
+    ctx: &AppContext,
+    invoice: &invoices::ClaimedInvoice,
+) -> Result<Activated> {
     let plan_id = invoice
         .plan_id
         .ok_or_else(|| anyhow!("invoice id={} has no plan", invoice.id))?;
-    let plan = find_bot_plan(&invoice.bot_uuid, plan_id, pool).await?;
+    let plan = plans::find_by_id(invoice.bot_uuid, plan_id, &ctx.pool)
+        .await?
+        .ok_or_else(|| anyhow!("plan id={} is not available", plan_id))?;
 
-    let result = subscription_service::activate_paid(
+    let ext = subscription_service::extend_on_panel(
+        ctx,
         invoice.tg_id,
         plan.duration_days as i64,
-        plan.traffic_bytes,
-        plan.id,
-        &invoice.bot_uuid,
-        invoice.amount,
-        pool,
+        Some(plan.traffic_bytes),
     )
     .await?;
 
-    Ok((plan, result))
+    let owner = db_bot::owner_share(invoice.bot_uuid, &ctx.pool).await?;
+
+    let mut tx = ctx.pool.begin().await?;
+
+    subscription_service::save(&ext, Some(plan.id), &mut *tx).await?;
+    invoices::mark_paid(invoice.id, &mut tx).await?;
+
+    if let Some(referrer) = referrals::get_referrer(invoice.tg_id, &mut *tx).await? {
+        let share = percent(invoice.amount_usd, ctx.config.referral_pct as i64);
+        invoices::credit_share(
+            referrer.user_id,
+            invoice.bot_uuid,
+            invoice.id,
+            share,
+            "referral_share",
+            &mut tx,
+        )
+        .await?;
+    }
+
+    if let Some(owner) = owner {
+        let share = percent(invoice.amount_usd, owner.owner_pct as i64);
+        invoices::credit_share(
+            owner.owner_id,
+            invoice.bot_uuid,
+            invoice.id,
+            share,
+            "owner_share",
+            &mut tx,
+        )
+        .await?;
+    }
+
+    let first_payment_of_referee = referrals::activate(invoice.tg_id, &mut tx).await?;
+
+    tx.commit().await?;
+
+    Ok(Activated {
+        plan,
+        expire_at: ext.expire_at,
+        subscription_url: ext.user.subscription_url,
+        first_payment_of_referee,
+    })
+}
+
+fn percent(amount: Decimal, pct: i64) -> Decimal {
+    (amount * Decimal::from(pct) / Decimal::from(100)).round_dp(2)
+}
+
+/// Bonus days for the referrer on the referee's first payment. Returns the
+/// referrer to notify, or `None` if the bonus could not be applied.
+async fn reward_referrer(ctx: &AppContext, referrer_tg_id: i64) -> Option<i64> {
+    let days = ctx.config.referral_bonus_days as i64;
+    match subscription_service::add_days(ctx, referrer_tg_id, days).await {
+        Ok(_) => {
+            info!(
+                "🤝 Бонус начислен рефереру tg_id={} дней={}",
+                referrer_tg_id, days
+            );
+            Some(referrer_tg_id)
+        }
+        Err(e) => {
+            error!(
+                "❌ Бонус рефереру tg_id={} ({} дн.) не начислен, нужно начислить вручную: {:#}",
+                referrer_tg_id, days, e
+            );
+            None
+        }
+    }
 }
 
 #[cfg(test)]
@@ -315,53 +378,49 @@ mod tests {
     }
 
     #[test]
-    fn usdt_amount_is_price_in_cents() {
-        assert_eq!(crypto_amount(dec("3.00"), 1.0, "USDT"), Some(dec("3.00")));
-        assert_eq!(crypto_amount(dec("8.555"), 1.0, "USDT"), Some(dec("8.56")));
+    fn usdt_amount_is_rounded_up_to_cents() {
+        assert_eq!(
+            crypto_amount(dec("3.00"), Decimal::ONE, Asset::Usdt),
+            Some(dec("3"))
+        );
+        assert_eq!(
+            crypto_amount(dec("8.551"), Decimal::ONE, Asset::Usdt),
+            Some(dec("8.56"))
+        );
     }
 
     #[test]
     fn crypto_amount_rounds_up() {
-        // 15.84 / 100_000 = 0.0001584 exactly; 1 / 3 rounds up at the 6th digit.
         assert_eq!(
-            crypto_amount(dec("15.84"), 100_000.0, "BTC"),
+            crypto_amount(dec("15.84"), dec("100000"), Asset::Btc),
             Some(dec("0.000159"))
         );
-        assert_eq!(crypto_amount(dec("1"), 3.0, "LTC"), Some(dec("0.333334")));
+        assert_eq!(
+            crypto_amount(dec("1"), dec("3"), Asset::Ltc),
+            Some(dec("0.333334"))
+        );
     }
 
     #[test]
     fn crypto_amount_rejects_bad_rates() {
-        assert_eq!(crypto_amount(dec("1"), 0.0, "BTC"), None);
-        assert_eq!(crypto_amount(dec("1"), -2.0, "BTC"), None);
-        assert_eq!(crypto_amount(dec("1"), f64::NAN, "BTC"), None);
+        assert_eq!(crypto_amount(dec("1"), Decimal::ZERO, Asset::Btc), None);
+        assert_eq!(crypto_amount(dec("1"), dec("-2"), Asset::Btc), None);
     }
 
     #[test]
     fn stars_amount_rounds_up_and_falls_back() {
-        assert_eq!(stars_amount(dec("3.00"), Some(0.013), 0.02), 231);
-        assert_eq!(stars_amount(dec("3.00"), None, 0.015), 200);
-        assert_eq!(stars_amount(dec("3.00"), Some(0.0), 0.015), 200);
-        assert_eq!(stars_amount(dec("0.001"), Some(0.013), 0.013), 1);
+        let fallback = dec("0.015");
+        assert_eq!(stars_amount(dec("3.00"), Some(dec("0.013")), fallback), 231);
+        assert_eq!(stars_amount(dec("3.00"), None, fallback), 200);
+        // An implausible live rate is ignored.
+        assert_eq!(stars_amount(dec("3.00"), Some(dec("5")), fallback), 200);
+        assert_eq!(stars_amount(dec("0.001"), Some(dec("0.013")), fallback), 1);
     }
 
     #[test]
-    fn btc_offers_only_long_plans() {
-        assert!(!is_plan_offered("BTC", 30));
-        assert!(is_plan_offered("BTC", 180));
-        assert!(is_plan_offered("USDT", 3));
-    }
-
-    #[test]
-    fn plan_codes_are_unique() {
-        for (i, (code, id)) in PLAN_CODES.iter().enumerate() {
-            assert_eq!(plan_id_for_duration(code), Some(*id));
-            assert!(
-                PLAN_CODES[i + 1..]
-                    .iter()
-                    .all(|(c, p)| c != code && p != id)
-            );
-        }
-        assert_eq!(plan_id_for_duration("forever"), None);
+    fn shares_are_rounded_to_cents() {
+        assert_eq!(percent(dec("3.00"), 15), dec("0.45"));
+        assert_eq!(percent(dec("8.55"), 15), dec("1.28"));
+        assert_eq!(percent(dec("8.55"), 0), dec("0"));
     }
 }

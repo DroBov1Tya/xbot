@@ -1,33 +1,43 @@
 [package]
 name = "xbot"
-version = "1.1.0"
+version = "2.0.0"
 edition = "2024"
+rust-version = "1.91"
+description = "Telegram bot for selling VPN subscriptions on top of a Remnawave panel"
+license = "MIT"
+repository = "https://github.com/DroBov1Tya/xbot"
+readme = "../README.md"
+publish = false
+build = "build.rs"
 
 [dependencies]
 anyhow = "1.0.97"
-base64 = "0.22.1"
-chrono = { version = "0.4.40", features = ["serde"] }
-dotenv = "0.15.0"
+chrono = { version = "0.4.40", default-features = false, features = ["clock", "serde", "std"] }
+clap = { version = "4.5.54", features = ["derive"] }
+dotenvy = "0.15.7"
 dptree = "0.5.1"
-futures = "0.3.31"
-hex = "0.4.3"
-image = "0.25.5"
-lazy_static = "1.5.0"
 moka = { version = "0.12.14", features = ["future"] }
-obfstr = "0.4.4"
-oorandom = "11.1.5"
 owo-colors = "4.3.0"
-qrcode = "0.14.1"
 rand = "0.9.0"
-reqwest = { version = "0.12.14", features = ["cookies", "json"] }
+reqwest = { version = "0.12.15", default-features = false, features = ["json", "rustls-tls"] }
 rust_decimal = "1.40.0"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.140"
-sqlx = { version = "0.8.3", features = ["chrono", "postgres", "runtime-tokio-native-tls", "runtime-tokio-rustls", "rust_decimal", "uuid"] }
-teloxide = { version = "0.17.0", features = ["macros", "throttle"] }
-tokio = { version = "1.44.1", features = ["full"] }
+sqlx = { version = "0.8.6", default-features = false, features = ["chrono", "macros", "migrate", "postgres", "runtime-tokio", "rust_decimal", "tls-rustls", "uuid"] }
+teloxide = { version = "0.17.0", default-features = false, features = ["ctrlc_handler", "macros", "rustls", "throttle"] }
+thiserror = "2.0.12"
+tokio = { version = "1.44.1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
 tracing = "0.1.41"
 tracing-appender = "0.2.4"
-tracing-subscriber = { version = "0.3.19", features = ["env-filter", "ansi"] }
+tracing-subscriber = { version = "0.3.19", features = ["ansi", "env-filter"] }
 url = "2.5.4"
-uuid = "1.16.0"
+uuid = { version = "1.16.0", features = ["serde", "v4"] }
+
+[dev-dependencies]
+proptest = "1.6.0"
+wiremock = "0.6.3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

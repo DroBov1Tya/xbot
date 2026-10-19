@@ -1,27 +1,43 @@
-use teloxide::types::{InlineKeyboardButton as Btn, InlineKeyboardMarkup};
+use teloxide::types::InlineKeyboardMarkup;
 
-pub fn admin_menu() -> InlineKeyboardMarkup {
+use super::cb;
+use crate::app::bot::callback::{Callback, VOUCHER_DAYS};
+use crate::app::bot::utils::text;
+use crate::app::domain::Lang;
+
+pub fn admin_menu(lang: Lang) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
-        vec![Btn::callback("🎫 Создать ваучер", "admin_voucher_create")],
-        vec![Btn::callback("📊 Статистика", "admin_stats")],
+        vec![cb(
+            lang.pick("🎫 Создать ваучер", "🎫 Create voucher"),
+            Callback::AdminVoucherCreate,
+        )],
         vec![
-            Btn::callback("← В меню", "back_to_menu"),
-            Btn::callback("✕ Закрыть", "delete"),
+            cb(
+                lang.pick("← В меню", "← Back to Menu"),
+                Callback::BackToMenu,
+            ),
+            cb(lang.pick("✕ Закрыть", "✕ Close"), Callback::Delete),
         ],
     ])
 }
 
-pub fn admin_voucher_duration() -> InlineKeyboardMarkup {
-    InlineKeyboardMarkup::new(vec![
-        vec![
-            Btn::callback("1 день", "admin_voucher_new:1"),
-            Btn::callback("7 дней", "admin_voucher_new:7"),
-        ],
-        vec![
-            Btn::callback("30 дней", "admin_voucher_new:30"),
-            Btn::callback("180 дней", "admin_voucher_new:180"),
-        ],
-        vec![Btn::callback("365 дней", "admin_voucher_new:365")],
-        vec![Btn::callback("← Назад", "admin_menu")],
-    ])
+pub fn admin_voucher_duration(lang: Lang) -> InlineKeyboardMarkup {
+    let mut rows: Vec<_> = VOUCHER_DAYS
+        .chunks(2)
+        .map(|pair| {
+            pair.iter()
+                .map(|days| {
+                    cb(
+                        text::plan_label(lang, *days),
+                        Callback::AdminVoucherNew(*days),
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    rows.push(vec![cb(
+        lang.pick("← Назад", "← Back"),
+        Callback::AdminMenu,
+    )]);
+    InlineKeyboardMarkup::new(rows)
 }

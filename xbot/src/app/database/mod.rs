@@ -4,5 +4,6 @@ pub mod plans;
 pub mod postgres;
 pub mod rates;
 pub mod referrals;
+pub mod subscriptions;
 pub mod user;
 pub mod voucher;

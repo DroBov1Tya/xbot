@@ -1,7 +1,8 @@
-use owo_colors::OwoColorize;
 use std::fmt;
-use tracing::Level;
-use tracing::{Event, Subscriber};
+use std::path::Path;
+
+use owo_colors::OwoColorize;
+use tracing::{Event, Level, Subscriber};
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_subscriber::fmt::layer;
 use tracing_subscriber::registry::LookupSpan;
@@ -15,31 +16,46 @@ use tracing_subscriber::{
     util::SubscriberInitExt,
 };
 
-pub fn init() -> WorkerGuard {
-    #[cfg(windows)]
-    let _ = enable_ansi_support::enable_ansi_support();
-
+/// Colored console output plus daily files in `log_dir`. When the directory is not
+/// writable (e.g. a read-only container), only the console is used.
+pub fn init(log_dir: &Path) -> Option<WorkerGuard> {
     let is_debug = std::env::var("APP_ENV")
         .map(|v| v == "dev" || v == "debug")
         .unwrap_or(false);
 
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
         if is_debug {
-            EnvFilter::new("debug")
+            EnvFilter::new("debug,hyper=info,reqwest=info,sqlx=warn")
         } else {
             EnvFilter::new("warn,xbot=info,teloxide=warn")
         }
     });
 
-    let file_appender = tracing_appender::rolling::daily("logs", "app.log");
-    let (file_writer, guard) = tracing_appender::non_blocking(file_appender);
+    let file = std::fs::create_dir_all(log_dir).ok().map(|()| {
+        let appender = tracing_appender::rolling::daily(log_dir, "app.log");
+        tracing_appender::non_blocking(appender)
+    });
+
+    let (file_layer, guard) = match file {
+        Some((writer, guard)) => (
+            Some(layer().with_ansi(false).with_writer(writer)),
+            Some(guard),
+        ),
+        None => (None, None),
+    };
 
     tracing_subscriber::registry()
         .with(filter)
         .with(layer().event_format(PrettyFormat).with_ansi(true))
-        .with(layer().with_ansi(false).with_writer(file_writer))
+        .with(file_layer)
         .init();
 
+    if guard.is_none() {
+        tracing::warn!(
+            "log directory {} is not writable, logging to console only",
+            log_dir.display()
+        );
+    }
     guard
 }
 

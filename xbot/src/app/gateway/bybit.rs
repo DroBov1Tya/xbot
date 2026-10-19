@@ -1,14 +1,20 @@
 use anyhow::{Result, anyhow};
 use reqwest::Client;
+use rust_decimal::Decimal;
 use serde::Deserialize;
-use std::collections::HashMap;
-use tracing::{info, warn};
+use std::str::FromStr;
+use tracing::warn;
+
+use crate::app::domain::Asset;
+
+const TICKERS_URL: &str = "https://api.bybit.com/v5/market/tickers";
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct BybitResponse {
-    retCode: i32,
-    retMsg: String,
-    result: BybitResult,
+    ret_code: i32,
+    ret_msg: String,
+    result: Option<BybitResult>,
 }
 
 #[derive(Deserialize)]
@@ -17,79 +23,55 @@ struct BybitResult {
 }
 
 #[derive(Deserialize)]
-#[allow(non_snake_case)]
+#[serde(rename_all = "camelCase")]
 struct BybitTicker {
-    symbol: String,
-    lastPrice: String,
+    last_price: String,
 }
 
-const TRACKED_PAIRS: &[(&str, &str)] = &[
-    ("BTC", "BTCUSDT"),
-    ("ETH", "ETHUSDT"),
-    ("LTC", "LTCUSDT"),
-    ("GRAM", "GRAMUSDT"),
-    ("BNB", "BNBUSDT"),
-    ("SOL", "SOLUSDT"),
-    ("XRP", "XRPUSDT"),
-    ("DOGE", "DOGEUSDT"),
-    ("ADA", "ADAUSDT"),
-    ("TRX", "TRXUSDT"),
-    ("AVAX", "AVAXUSDT"),
-    ("DOT", "DOTUSDT"),
-    ("LINK", "LINKUSDT"),
-    ("UNI", "UNIUSDT"),
-    ("XMR", "XMRUSDT"),
-];
+/// USD prices of the assets we sell in; USDT is 1 by definition and not fetched.
+pub async fn fetch_prices(http: &Client) -> Result<Vec<(Asset, Decimal)>> {
+    let mut prices = Vec::new();
 
-pub async fn fetch_all_prices() -> Result<HashMap<String, f64>> {
-    let url = "https://api.bybit.com/v5/market/tickers?category=spot";
-
-    let client = Client::new();
-    let resp = client.get(url).send().await?;
-    let status = resp.status();
-
-    if !status.is_success() {
-        let body = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("Bybit HTTP error {}: {}", status, body));
-    }
-
-    let parsed: BybitResponse = resp.json().await?;
-
-    if parsed.retCode != 0 {
-        return Err(anyhow!(
-            "Bybit API error {}: {}",
-            parsed.retCode,
-            parsed.retMsg
-        ));
-    }
-
-    let lookup: HashMap<&str, f64> = parsed
-        .result
-        .list
-        .iter()
-        .filter_map(|t| {
-            let price = t.lastPrice.parse::<f64>().ok().filter(|&p| p > 0.0)?;
-            Some((t.symbol.as_str(), price))
-        })
-        .collect();
-
-    let mut prices = HashMap::new();
-
-    for (ticker, pair) in TRACKED_PAIRS {
-        match lookup.get(pair) {
-            Some(&price) => {
-                prices.insert(ticker.to_string(), price);
-            }
-            None => {
-                warn!("⚠️ Pair {} not found in Bybit response", pair);
-            }
+    for asset in Asset::ALL.into_iter().filter(|a| *a != Asset::Usdt) {
+        match fetch_price(http, asset).await {
+            Ok(price) => prices.push((asset, price)),
+            Err(e) => warn!("⚠️ Bybit price {} unavailable: {:#}", asset, e),
         }
     }
 
     if prices.is_empty() {
         return Err(anyhow!("Bybit returned no valid prices"));
     }
-
-    info!("💹 Fetched {} prices from Bybit", prices.len());
     Ok(prices)
+}
+
+async fn fetch_price(http: &Client, asset: Asset) -> Result<Decimal> {
+    let symbol = format!("{}USDT", asset.ticker());
+    let resp: BybitResponse = http
+        .get(TICKERS_URL)
+        .query(&[("category", "spot"), ("symbol", symbol.as_str())])
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+
+    if resp.ret_code != 0 {
+        return Err(anyhow!(
+            "Bybit API error {}: {}",
+            resp.ret_code,
+            resp.ret_msg
+        ));
+    }
+
+    let ticker = resp
+        .result
+        .and_then(|r| r.list.into_iter().next())
+        .ok_or_else(|| anyhow!("pair {} not found", symbol))?;
+
+    let price = Decimal::from_str(&ticker.last_price)?;
+    if price <= Decimal::ZERO {
+        return Err(anyhow!("non-positive price for {}", symbol));
+    }
+    Ok(price)
 }

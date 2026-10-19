@@ -1,532 +1,161 @@
-use anyhow::{Context, Error, Result};
+use anyhow::Result;
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
-use sqlx::Row;
-use sqlx::postgres::PgPool;
-use tracing::{error, info, warn};
+use sqlx::{FromRow, PgPool};
+use tracing::info;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, sqlx::FromRow)]
+use crate::app::domain::Lang;
+
+#[derive(Debug, Clone, FromRow)]
 pub struct User {
     pub id: i64,
-    pub uuid: String,
     pub tg_id: i64,
-    pub balance: Decimal,
     pub username: Option<String>,
     pub full_name: Option<String>,
-    pub lang: String,
-    pub is_banned: bool,
+    lang: String,
+    pub balance_usd: Decimal,
     pub is_admin: bool,
+    pub is_banned: bool,
     pub trial_used: bool,
-    pub referrer_id: Option<i64>,
-    pub created_at: DateTime<Utc>,
     pub tos_accepted: bool,
+    pub created_at: DateTime<Utc>,
 }
 
-#[derive(Debug)]
-pub struct Subscription {
-    pub id: i64,
-    pub user_id: i64,
-    pub plan_id: Option<i32>,
-    pub rw_username: String,
-    pub rw_uuid: Option<String>,
-    pub status: String,
-    pub expires_at: Option<DateTime<Utc>>,
-}
-
-pub struct SubInfo {
-    pub rw_uuid: Option<String>,
-    pub expires_at: Option<DateTime<Utc>>,
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-async fn sync_sequence(pool: &PgPool) {
-    let sql = r#"
-        SELECT setval(
-            'users_id_seq',
-            (SELECT COALESCE(MAX(id), 1) FROM users)
-        );
-    "#;
-
-    match sqlx::query(sql).execute(pool).await {
-        Ok(_) => info!("✅ Действие: Синхронизация id для users, Результат: Успешно"),
-        Err(e) => error!(
-            "❌ Действие: Синхронизация id для users, Результат: Провал, Ошибка: {}",
-            e
-        ),
+impl User {
+    pub fn lang(&self) -> Lang {
+        Lang::from_code(&self.lang)
     }
 }
 
 // ─── User ─────────────────────────────────────────────────────────────────────
 
-pub async fn user_create(
+/// Creates or refreshes the user and records activity in `bot_uuid`, in one round trip.
+pub async fn upsert_seen(
     tg_id: i64,
     username: Option<&str>,
     full_name: &str,
-    current_time: i64,
+    bot_uuid: Uuid,
     pool: &PgPool,
-) -> Result<()> {
-    let uuid = Uuid::new_v4().to_string();
-
+) -> Result<User> {
     let sql = r#"
-        INSERT INTO users (uuid, tg_id, username, full_name, lang)
-        VALUES ($1, $2, $3, $4, 'en')
-        ON CONFLICT (tg_id) DO NOTHING
+        WITH u AS (
+            INSERT INTO users (tg_id, username, full_name)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (tg_id) DO UPDATE
+                SET username  = EXCLUDED.username,
+                    full_name = EXCLUDED.full_name
+            RETURNING *
+        ), seen AS (
+            INSERT INTO bot_users (bot_uuid, user_id, last_active)
+            SELECT $4, u.id, now() FROM u
+            ON CONFLICT (bot_uuid, user_id) DO UPDATE SET last_active = now()
+        )
+        SELECT * FROM u
     "#;
 
-    sqlx::query(sql)
-        .bind(&uuid)
+    let user = sqlx::query_as::<_, User>(sql)
         .bind(tg_id)
         .bind(username)
         .bind(full_name)
-        .execute(pool)
-        .await
-        .map(|_| {
-            info!(
-                "✅ Действие: Регистрация пользователя, tg_id: {}, uuid: {}",
-                tg_id, uuid
-            );
-        })
-        .map_err(|e| {
-            error!(
-                "❌ Действие: Регистрация пользователя, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Error::new(e)
-        })
+        .bind(bot_uuid)
+        .fetch_one(pool)
+        .await?;
+
+    Ok(user)
 }
 
-pub async fn register_user_activity(pool: &PgPool, tg_id: i64, bot_uuid: &str) -> Result<()> {
-    let sql = r#"
-        INSERT INTO bot_users (bot_uuid, tg_id, last_active)
-        VALUES ($1, $2, NOW())
-        ON CONFLICT (bot_uuid, tg_id) 
-        DO UPDATE SET last_active = NOW()
-    "#;
+pub async fn get_by_tg_id(tg_id: i64, pool: &PgPool) -> Result<Option<User>> {
+    let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE tg_id = $1")
+        .bind(tg_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(user)
+}
 
-    sqlx::query(sql)
-        .bind(bot_uuid)
+pub async fn get_language(tg_id: i64, pool: &PgPool) -> Result<Lang> {
+    let lang: Option<String> = sqlx::query_scalar("SELECT lang FROM users WHERE tg_id = $1")
+        .bind(tg_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(lang.as_deref().map(Lang::from_code).unwrap_or_default())
+}
+
+pub async fn set_language(tg_id: i64, lang: Lang, pool: &PgPool) -> Result<()> {
+    sqlx::query("UPDATE users SET lang = $1 WHERE tg_id = $2")
+        .bind(lang.code())
         .bind(tg_id)
         .execute(pool)
         .await?;
-
     Ok(())
 }
 
-pub async fn get_user_info(tg_id: i64, pool: &PgPool) -> Result<Option<User>> {
-    let sql = r#"
-        SELECT * FROM users WHERE tg_id = $1;
-    "#;
-
-    match sqlx::query_as::<_, User>(sql)
+pub async fn set_tos_accepted(tg_id: i64, pool: &PgPool) -> Result<()> {
+    sqlx::query("UPDATE users SET tos_accepted = true WHERE tg_id = $1")
         .bind(tg_id)
-        .fetch_optional(pool)
-        .await
-    {
-        Ok(Some(user)) => {
-            info!(
-                "✅ Действие: Получение информации о пользователе, Результат: Найден, tg_id: {}",
-                tg_id
-            );
-            Ok(Some(user))
-        }
-        Ok(None) => {
-            warn!(
-                "⚠️ Действие: Получение информации о пользователе, Результат: Не найден, tg_id: {}",
-                tg_id
-            );
-            Ok(None)
-        }
-        Err(e) => {
-            error!(
-                "❌ Действие: Получение информации о пользователе, Результат: Провал, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Err(Error::new(e))
-        }
-    }
-}
-
-pub async fn get_user_id(tg_id: i64, pool: &PgPool) -> Result<bool> {
-    let sql = r#"
-        SELECT id FROM users WHERE tg_id = $1;
-    "#;
-
-    match sqlx::query(sql).bind(tg_id).fetch_optional(pool).await {
-        Ok(Some(_)) => {
-            info!(
-                "✅ Действие: Получение информации о пользователе, Результат: Найден, tg_id: {}",
-                tg_id
-            );
-            Ok(true)
-        }
-        Ok(None) => {
-            warn!(
-                "⚠️ Действие: Получение информации о пользователе, Результат: Не найден, tg_id: {}",
-                tg_id
-            );
-            Ok(false)
-        }
-        Err(e) => {
-            error!(
-                "❌ Действие: Получение информации о пользователе, Результат: Провал, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Err(Error::new(e))
-        }
-    }
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 pub async fn is_admin(tg_id: i64, pool: &PgPool) -> Result<bool> {
-    let sql = r#"
-        SELECT is_admin FROM users WHERE tg_id = $1;
-    "#;
-
-    sqlx::query_scalar::<_, bool>(sql)
+    let admin: Option<bool> = sqlx::query_scalar("SELECT is_admin FROM users WHERE tg_id = $1")
         .bind(tg_id)
         .fetch_optional(pool)
-        .await
-        .map(|admin| admin.unwrap_or(false))
-        .map_err(|e| {
-            error!(
-                "❌ Действие: Проверка прав администратора, Результат: Провал, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Error::new(e)
-        })
+        .await?;
+    Ok(admin.unwrap_or(false))
 }
 
-pub async fn get_user_subscription_info(
-    tg_id: i64,
-    pool: &PgPool,
-) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
-    let sql = r#"
-        SELECT s.expires_at
-        FROM subscriptions s
-        JOIN users u ON u.id = s.user_id
-        WHERE u.tg_id = $1
-          AND s.status = 'active'
-          AND s.expires_at > NOW()
-        ORDER BY s.expires_at DESC
-        LIMIT 1
-    "#;
+/// `ADMIN_IDS` is the only source of admin rights: listed users become admins
+/// (created if needed), everyone else loses the flag.
+pub async fn sync_admins(admin_ids: &[i64], pool: &PgPool) -> Result<()> {
+    let mut tx = pool.begin().await?;
 
-    sqlx::query(sql)
-        .bind(tg_id)
-        .fetch_optional(pool)
-        .await
-        .map(|row| row.and_then(|r| r.get("expires_at")))
-        .map_err(|e| {
-            error!("❌ Получение подписки, tg_id: {}, Ошибка: {}", tg_id, e);
-            Error::new(e)
-        })
-}
-
-/// Latest known expiry, active or not: renewals of an expired subscription start from now.
-pub async fn get_subscription_expiry(tg_id: i64, pool: &PgPool) -> Result<Option<DateTime<Utc>>> {
-    let expires_at: Option<Option<DateTime<Utc>>> = sqlx::query_scalar(
+    sqlx::query(
         r#"
-        SELECT s.expires_at
-        FROM subscriptions s
-        JOIN users u ON u.id = s.user_id
-        WHERE u.tg_id = $1
+        INSERT INTO users (tg_id, is_admin, trial_used, tos_accepted)
+        SELECT unnest($1::BIGINT[]), true, true, true
+        ON CONFLICT (tg_id) DO UPDATE SET is_admin = true
         "#,
     )
-    .bind(tg_id)
-    .fetch_optional(pool)
+    .bind(admin_ids)
+    .execute(&mut *tx)
     .await?;
 
-    Ok(expires_at.flatten())
+    let demoted =
+        sqlx::query("UPDATE users SET is_admin = false WHERE is_admin AND NOT tg_id = ANY($1)")
+            .bind(admin_ids)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+
+    tx.commit().await?;
+
+    if demoted > 0 {
+        info!("🔐 Сняты права администратора у {} пользователей", demoted);
+    }
+    Ok(())
 }
 
-pub async fn set_language(tg_id: i64, lang: String, pool: &PgPool) -> Result<()> {
-    let sql = r#"
-        UPDATE users SET lang = $1 WHERE tg_id = $2;
-    "#;
+// ─── Trial ────────────────────────────────────────────────────────────────────
 
-    sqlx::query(sql)
-        .bind(&lang)
+/// Marks the trial as used; returns `false` if it already was. Claiming before the
+/// panel call means a double tap cannot start two trials.
+pub async fn claim_trial(tg_id: i64, pool: &PgPool) -> Result<bool> {
+    let claimed =
+        sqlx::query("UPDATE users SET trial_used = true WHERE tg_id = $1 AND NOT trial_used")
+            .bind(tg_id)
+            .execute(pool)
+            .await?
+            .rows_affected();
+    Ok(claimed > 0)
+}
+
+/// Gives the trial back when activation failed for a technical reason.
+pub async fn release_trial(tg_id: i64, pool: &PgPool) -> Result<()> {
+    sqlx::query("UPDATE users SET trial_used = false WHERE tg_id = $1")
         .bind(tg_id)
         .execute(pool)
-        .await
-        .map(|_| {
-            info!(
-                "✅ Действие: Смена языка, Результат: Успешно, tg_id: {}, Язык: {}",
-                tg_id, lang
-            );
-        })
-        .map_err(|e| {
-            error!(
-                "❌ Действие: Смена языка, Результат: Провал, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Error::new(e)
-        })
-}
-
-pub async fn set_tos_accepted(tg_id: i64, pool: &PgPool) -> Result<()> {
-    let sql = r#"
-        UPDATE users SET tos_accepted = true WHERE tg_id = $1;
-    "#;
-
-    sqlx::query(sql)
-        .bind(tg_id)
-        .execute(pool)
-        .await
-        .map(|_| {
-            info!(
-                "✅ Действие: Принятие TOS, Результат: Успешно, tg_id: {}",
-                tg_id
-            );
-        })
-        .map_err(|e| {
-            error!(
-                "❌ Действие: Принятие TOS, Результат: Провал, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Error::new(e)
-        })
-}
-
-pub async fn get_user_language(tg_id: i64, pool: &PgPool) -> Result<String> {
-    let sql = r#"
-        SELECT lang FROM users WHERE tg_id = $1;
-    "#;
-
-    sqlx::query(sql)
-        .bind(tg_id)
-        .fetch_one(pool)
-        .await
-        .map_err(|e| {
-            error!(
-                "❌ Действие: Получение языка, Результат: Провал, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Error::new(e)
-        })
-        .and_then(|row| {
-            let lang: String = row.try_get("lang")?;
-            info!(
-                "✅ Действие: Получение языка, Результат: Успешно, tg_id: {}",
-                tg_id
-            );
-            Ok(lang)
-        })
-}
-
-pub async fn get_trial_used(tg_id: i64, pool: &PgPool) -> Result<bool> {
-    let sql = r#"
-        SELECT trial_used FROM users WHERE tg_id = $1
-    "#;
-
-    sqlx::query_scalar(sql)
-        .bind(tg_id)
-        .fetch_one(pool)
-        .await
-        .map_err(|e| {
-            error!(
-                "❌ Действие: Получение trial_used, Результат: Провал, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Error::new(e)
-        })
-}
-
-pub async fn set_trial_used(tg_id: i64, pool: &PgPool) -> Result<()> {
-    let sql = r#"
-        UPDATE users SET trial_used = true WHERE tg_id = $1
-    "#;
-
-    sqlx::query(sql)
-        .bind(tg_id)
-        .execute(pool)
-        .await
-        .map(|_| {
-            info!(
-                "✅ Действие: Активация триала, Результат: Успешно, tg_id: {}",
-                tg_id
-            );
-        })
-        .map_err(|e| {
-            error!(
-                "❌ Действие: Активация триала, Результат: Провал, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Error::new(e)
-        })
-}
-
-// ─── Subscriptions ────────────────────────────────────────────────────────────
-
-pub async fn upsert_subscription(
-    tg_id: i64,
-    rw_uuid: &str,
-    rw_username: &str,
-    sub_url: &str,
-    plan_id: Option<i32>,
-    expire_at: DateTime<Utc>,
-    pool: &PgPool,
-) -> Result<()> {
-    let sql = r#"
-        INSERT INTO subscriptions (
-            user_id, plan_id, rw_username, sub_url, rw_uuid, status, expires_at, notified_expiry
-        )
-        VALUES (
-            (SELECT id FROM users WHERE tg_id = $1),
-            $2, $3, $4, $5, 'active', $6, false
-        )
-        ON CONFLICT (user_id) 
-        DO UPDATE SET 
-            plan_id = EXCLUDED.plan_id,
-            rw_username = EXCLUDED.rw_username,
-            sub_url = EXCLUDED.sub_url,
-            rw_uuid = EXCLUDED.rw_uuid,
-            status = 'active',
-            expires_at = EXCLUDED.expires_at,
-            notified_expiry = false
-    "#;
-
-    sqlx::query(sql)
-        .bind(tg_id)
-        .bind(plan_id)
-        .bind(rw_username)
-        .bind(sub_url)
-        .bind(rw_uuid)
-        .bind(expire_at)
-        .execute(pool)
-        .await
-        .map(|_| {
-            info!(
-                "✅ Действие: Upsert подписки, Результат: Успешно, tg_id: {}",
-                tg_id
-            );
-        })
-        .map_err(|e| {
-            error!(
-                "❌ Действие: Upsert подписки, Результат: Провал, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Error::new(e)
-        })
-}
-
-pub async fn get_subscription_rw_uuid(tg_id: i64, pool: &PgPool) -> Result<Option<String>> {
-    let sql = r#"
-        SELECT s.rw_uuid
-        FROM subscriptions s
-        JOIN users u ON u.id = s.user_id
-        WHERE u.tg_id = $1
-    "#;
-
-    sqlx::query_scalar(sql)
-        .bind(tg_id)
-        .fetch_optional(pool)
-        .await
-        .map_err(|e| {
-            error!(
-                "❌ Действие: Получение rw_uuid, Результат: Провал, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Error::new(e)
-        })
-}
-
-pub async fn set_subscription_status(tg_id: i64, status: &str, pool: &PgPool) -> Result<()> {
-    let sql = r#"
-        UPDATE subscriptions
-        SET status = $1
-        WHERE user_id = (SELECT id FROM users WHERE tg_id = $2)
-    "#;
-
-    sqlx::query(sql)
-        .bind(status)
-        .bind(tg_id)
-        .execute(pool)
-        .await
-        .map(|_| {
-            info!(
-                "✅ Действие: Смена статуса подписки, Результат: Успешно, tg_id: {}, Статус: {}",
-                tg_id, status
-            );
-        })
-        .map_err(|e| {
-            error!(
-                "❌ Действие: Смена статуса подписки, Результат: Провал, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Error::new(e)
-        })
-}
-
-pub async fn mark_expiry_notified(tg_id: i64, pool: &PgPool) -> Result<()> {
-    let sql = r#"
-        UPDATE subscriptions
-        SET notified_expiry = true
-        WHERE user_id = (SELECT id FROM users WHERE tg_id = $1)
-    "#;
-
-    sqlx::query(sql)
-        .bind(tg_id)
-        .execute(pool)
-        .await
-        .map(|_| {
-            info!(
-                "✅ Действие: Пометка уведомления об истечении, Результат: Успешно, tg_id: {}",
-                tg_id
-            );
-        })
-        .map_err(|e| {
-            error!(
-                "❌ Действие: Пометка уведомления об истечении, Результат: Провал, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Error::new(e)
-        })
-}
-
-pub async fn get_subscription_sub_url(tg_id: i64, pool: &PgPool) -> Result<Option<String>> {
-    let sql = r#"
-        SELECT s.sub_url
-        FROM subscriptions s
-        JOIN users u ON u.id = s.user_id
-        WHERE u.tg_id = $1
-    "#;
-
-    sqlx::query(sql)
-        .bind(tg_id)
-        .fetch_optional(pool)
-        .await
-        .map(|row_opt| {
-            row_opt.map(|row| {
-                let url: String = row.get("sub_url");
-                info!(
-                    "✅ Действие: Получение sub_url, Результат: Успешно, tg_id: {}",
-                    tg_id
-                );
-                url
-            })
-        })
-        .map_err(|e| {
-            error!(
-                "❌ Действие: Получение sub_url, Результат: Провал, tg_id: {}, Ошибка: {}",
-                tg_id, e
-            );
-            Error::new(e)
-        })
-}
-
-pub async fn add_balance(user_uuid: &str, amount: Decimal, pool: &PgPool) -> Result<()> {
-    sqlx::query(r#"UPDATE users SET balance = balance + $1 WHERE uuid = $2"#)
-        .bind(amount)
-        .bind(user_uuid)
-        .execute(pool)
-        .await
-        .map(|_| {
-            info!("✅ Баланс начислен uuid={} amount={}", user_uuid, amount);
-        })
-        .map_err(|e| {
-            error!("❌ add_balance uuid={} err={}", user_uuid, e);
-            Error::new(e)
-        })
+        .await?;
+    Ok(())
 }

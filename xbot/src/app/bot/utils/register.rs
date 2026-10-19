@@ -1,19 +1,23 @@
-use anyhow::Result;
 use std::sync::Arc;
-use teloxide::prelude::*;
-use teloxide::types::{CallbackQuery, ChatId, Message, MessageId};
-use tracing::error;
+
+use teloxide::types::{CallbackQuery, ChatId, Message, MessageId, User as TgUser};
+use tracing::{error, warn};
 
 use crate::app::bot::runner::AppState;
-use crate::app::services::user_service;
+use crate::app::database::user;
+use crate::app::domain::Lang;
 
+/// The sender of an update, registered and loaded in one query.
 #[derive(Debug, Clone)]
 pub struct TelegramUser {
+    /// Database id.
+    pub user_id: i64,
     pub tg_id: i64,
     pub chat_id: ChatId,
-    pub username: Option<String>,
-    pub full_name: String,
-    pub language: String,
+    pub lang: Lang,
+    pub is_admin: bool,
+    pub trial_used: bool,
+    pub tos_accepted: bool,
 }
 
 pub struct CallbackContext {
@@ -21,80 +25,74 @@ pub struct CallbackContext {
     pub message_id: MessageId,
 }
 
+fn full_name(from: &TgUser) -> String {
+    format!(
+        "{} {}",
+        from.first_name,
+        from.last_name.as_deref().unwrap_or("")
+    )
+    .trim()
+    .to_string()
+}
+
+/// Registers the sender and records activity in this bot. Banned users are only
+/// loaded when `allow_banned` is set (payments must never be dropped).
+async fn load(from: &TgUser, state: &Arc<AppState>, allow_banned: bool) -> Option<TelegramUser> {
+    let tg_id = from.id.0 as i64;
+
+    let db_user = match user::upsert_seen(
+        tg_id,
+        from.username.as_deref(),
+        &full_name(from),
+        state.bot_info.bot_uuid,
+        &state.ctx.pool,
+    )
+    .await
+    {
+        Ok(u) => u,
+        Err(e) => {
+            error!("❌ Регистрация пользователя tg_id={} err={:#}", tg_id, e);
+            return None;
+        }
+    };
+
+    if db_user.is_banned && !allow_banned {
+        warn!("⛔ Заблокированный пользователь tg_id={}", tg_id);
+        return None;
+    }
+
+    Some(TelegramUser {
+        user_id: db_user.id,
+        tg_id,
+        // Private chats share the user's id; replies always go to the user.
+        chat_id: ChatId(tg_id),
+        lang: db_user.lang(),
+        is_admin: db_user.is_admin,
+        trial_used: db_user.trial_used,
+        tos_accepted: db_user.tos_accepted,
+    })
+}
+
+/// Identity always comes from the sender, never from the chat the button lives in.
 pub async fn resolve_callback(
     query: &CallbackQuery,
     state: &Arc<AppState>,
 ) -> Option<CallbackContext> {
     let msg = query.message.as_ref()?;
-    let chat_id = msg.chat().id;
-    let message_id = msg.id();
+    let mut user = load(&query.from, state, false).await?;
+    user.chat_id = msg.chat().id;
 
-    // Identity always comes from the sender, never from the chat the button lives in.
-    let from = &query.from;
-    let tg_id = from.id.0 as i64;
-    let username = from.username.clone();
-    let full_name = format!(
-        "{} {}",
-        from.first_name,
-        from.last_name.as_deref().unwrap_or("")
-    )
-    .trim()
-    .to_string();
-
-    let mut user = ensure_and_load(tg_id, username, full_name, state).await?;
-    user.chat_id = chat_id;
-
-    Some(CallbackContext { user, message_id })
+    Some(CallbackContext {
+        user,
+        message_id: msg.id(),
+    })
 }
 
 pub async fn resolve_message(msg: &Message, state: &Arc<AppState>) -> Option<TelegramUser> {
-    let from = msg.from.as_ref()?;
-
-    let tg_id = from.id.0 as i64;
-    let username = from.username.clone();
-    let full_name = format!(
-        "{} {}",
-        from.first_name,
-        from.last_name.as_deref().unwrap_or("")
-    )
-    .trim()
-    .to_string();
-
-    ensure_and_load(tg_id, username, full_name, state).await
+    load(msg.from.as_ref()?, state, false).await
 }
 
-async fn ensure_and_load(
-    tg_id: i64,
-    username: Option<String>,
-    full_name: String,
-    state: &Arc<AppState>,
-) -> Option<TelegramUser> {
-    let mut user = TelegramUser {
-        tg_id,
-        chat_id: ChatId(tg_id),
-        username,
-        full_name,
-        language: "en".to_string(),
-    };
-
-    match user_service::get_user_id(tg_id, &state.pool).await {
-        Ok(false) | Err(_) => {
-            if let Err(e) =
-                user_service::user_create(&user, &state.pool, state.bot_info.bot_uuid.clone()).await
-            {
-                error!("❌ Создание пользователя, tg_id: {}, Ошибка: {}", tg_id, e);
-            }
-        }
-        Ok(true) => {}
-    }
-
-    user.language = match user_service::get_user_language(tg_id, &state.pool).await {
-        Ok(lang) => lang,
-        Err(e) => {
-            error!("❌ Получение языка, tg_id: {}, Ошибка: {}", tg_id, e);
-            return None;
-        }
-    };
-
-    Some(user)
+/// The payer of a successful payment, banned or not.
+pub async fn resolve_payer(msg: &Message, state: &Arc<AppState>) -> Option<TelegramUser> {
+    load(msg.from.as_ref()?, state, true).await
 }

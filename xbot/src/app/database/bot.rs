@@ -1,61 +1,55 @@
-use anyhow::{Error, Result};
-use chrono::{DateTime, Utc};
-use rust_decimal::{Decimal, prelude::FromPrimitive};
-use serde::{Deserialize, Serialize};
-use sqlx::types::Json;
-use sqlx::{FromRow, PgPool, Row};
-use std::collections::HashMap;
-use tracing::{error, info, warn};
+use std::fmt;
 
-#[derive(Debug, Clone, sqlx::FromRow)]
+use anyhow::Result;
+use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
+use sqlx::{FromRow, PgPool};
+use uuid::Uuid;
+
+#[derive(Clone, FromRow)]
 pub struct TgBot {
-    pub id: i32,
-    pub bot_uuid: String,
+    pub bot_uuid: Uuid,
     pub bot_name: String,
     pub bot_token: String,
-    pub owner_uid: Option<String>,
-    pub owner_pct: i32,
-    pub allow_multiple_bot: bool,
-    pub settings: Option<Json<BotSettings>>,
-    pub is_banned: bool,
+    pub owner_id: Option<i64>,
+    pub is_main: bool,
 }
 
-impl TgBot {
-    pub fn get_settings(&self) -> BotSettings {
-        self.settings
-            .as_ref()
-            .map(|j| j.0.clone())
-            .unwrap_or_default()
+/// The token is a credential; it never goes to logs.
+impl fmt::Debug for TgBot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TgBot")
+            .field("bot_uuid", &self.bot_uuid)
+            .field("bot_name", &self.bot_name)
+            .field("owner_id", &self.owner_id)
+            .field("is_main", &self.is_main)
+            .finish_non_exhaustive()
     }
 }
 
-#[derive(Debug, sqlx::FromRow)]
+#[derive(Debug, FromRow)]
 pub struct PriceAdjustmentResult {
     pub new_price: Decimal,
     pub base_price: Decimal,
     pub plan_name: String,
 }
 
-#[derive(Debug, sqlx::FromRow)]
+#[derive(Debug, FromRow)]
 pub struct PlanInfo {
     pub plan_name: String,
     pub base_price: Decimal,
     pub current_price: Decimal,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct BotSettings {
+/// What the bot shows on its main screen.
+#[derive(Debug, Default, FromRow)]
+pub struct Branding {
     pub start_text: Option<String>,
-    pub bot_logo_base64: Option<String>,
-    pub support_username: Option<String>,
+    pub logo: Option<Vec<u8>>,
+    pub logo_file_id: Option<String>,
 }
 
-pub struct BotOwnerInfo {
-    pub owner_uuid: String,
-    pub owner_pct: i32,
-}
-
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow)]
 pub struct BotOwnerStats {
     pub total_users: i64,
     pub active_users_30d: i64,
@@ -71,433 +65,310 @@ pub struct BotOwnerStats {
     pub last_sale_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Debug, FromRow)]
-pub struct OwnerBotSummary {
-    pub bot_uuid: String,
-    pub bot_name: Option<String>,
-    pub total_users: i64,
-    pub total_revenue: Decimal,
-    pub your_earned: Decimal,
+pub struct OwnerShare {
+    pub owner_id: i64,
     pub owner_pct: i32,
 }
 
-pub async fn get_bots(pool: &PgPool) -> Result<HashMap<String, TgBot>> {
-    let sql = r#"
-        SELECT 
-            id, bot_uuid, bot_name, bot_token,
-            owner_uid, owner_pct, allow_multiple_bot, settings, is_banned
-        FROM tg_bots
-    "#;
+// ─── Bots ─────────────────────────────────────────────────────────────────────
 
-    match sqlx::query_as::<_, TgBot>(sql).fetch_all(pool).await {
-        Ok(rows) => {
-            let mut bots_map = HashMap::new();
-            for bot in rows {
-                bots_map.insert(bot.bot_token.clone(), bot);
-            }
-            if bots_map.is_empty() {
-                warn!(
-                    "⚠️ Действие: Получение списка ботов, Результат: Боты не найдены (таблица пуста)"
-                );
-            } else {
-                info!(
-                    "✅ Действие: Получение списка ботов, Результат: Успешно, Найдено ботов: {}",
-                    bots_map.len()
-                );
-            }
-            Ok(bots_map)
-        }
-        Err(e) => {
-            error!(
-                "❌ Действие: Получение списка ботов, Результат: Провал, Ошибка: {}",
-                e
-            );
-            Err(Error::new(e))
-        }
-    }
+/// Bots that should be running.
+pub async fn list_active(pool: &PgPool) -> Result<Vec<TgBot>> {
+    let bots = sqlx::query_as::<_, TgBot>(
+        r#"
+        SELECT bot_uuid, bot_name, bot_token, owner_id, is_main
+        FROM tg_bots
+        WHERE NOT is_banned
+        ORDER BY id
+        "#,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(bots)
 }
 
+pub async fn get_token(bot_uuid: Uuid, pool: &PgPool) -> Result<Option<String>> {
+    let token =
+        sqlx::query_scalar("SELECT bot_token FROM tg_bots WHERE bot_uuid = $1 AND NOT is_banned")
+            .bind(bot_uuid)
+            .fetch_optional(pool)
+            .await?;
+    Ok(token)
+}
+
+/// Registers a user's bot with the default prices, atomically.
 pub async fn insert_new_bot(
-    pool: &PgPool,
-    bot_uuid: &str,
     bot_name: &str,
     bot_token: &str,
-    owner_uid: &str,
-) -> Result<()> {
-    let sql = r#"
-        INSERT INTO tg_bots (bot_uuid, bot_name, bot_token, owner_uid, owner_pct, settings, is_banned)
-        VALUES ($1, $2, $3, $4, 50, '{}'::jsonb, false)
-    "#;
+    owner_tg_id: i64,
+    pool: &PgPool,
+) -> Result<Uuid> {
+    let mut tx = pool.begin().await?;
 
-    sqlx::query(sql)
-        .bind(bot_uuid)
-        .bind(bot_name)
+    let bot_uuid: Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO tg_bots (bot_name, bot_token, owner_id)
+        SELECT $1, $2, id FROM users WHERE tg_id = $3
+        RETURNING bot_uuid
+        "#,
+    )
+    .bind(bot_name)
+    .bind(bot_token)
+    .bind(owner_tg_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    insert_default_prices(bot_uuid, &mut *tx).await?;
+
+    tx.commit().await?;
+    Ok(bot_uuid)
+}
+
+/// Registers the bot from `BOT_TOKEN` as the main bot, owned by the first admin.
+pub async fn upsert_main_bot(
+    bot_name: &str,
+    bot_token: &str,
+    owner_tg_id: i64,
+    pool: &PgPool,
+) -> Result<Uuid> {
+    let mut tx = pool.begin().await?;
+
+    sqlx::query("UPDATE tg_bots SET is_main = false WHERE is_main AND bot_token <> $1")
         .bind(bot_token)
-        .bind(owner_uid)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
 
+    let bot_uuid: Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO tg_bots (bot_name, bot_token, owner_id, owner_pct, is_main)
+        SELECT $1, $2, id, 100, true FROM users WHERE tg_id = $3
+        ON CONFLICT (bot_token) DO UPDATE
+            SET bot_name  = EXCLUDED.bot_name,
+                is_main   = true,
+                is_banned = false,
+                owner_id  = COALESCE(tg_bots.owner_id, EXCLUDED.owner_id)
+        RETURNING bot_uuid
+        "#,
+    )
+    .bind(bot_name)
+    .bind(bot_token)
+    .bind(owner_tg_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    insert_default_prices(bot_uuid, &mut *tx).await?;
+
+    tx.commit().await?;
+    Ok(bot_uuid)
+}
+
+async fn insert_default_prices<'e>(bot_uuid: Uuid, db: impl sqlx::PgExecutor<'e>) -> Result<()> {
+    sqlx::query(
+        r#"
+        INSERT INTO bot_plan_prices (bot_uuid, plan_id, price_usd)
+        SELECT $1, id, price_usd FROM plans
+        ON CONFLICT (bot_uuid, plan_id) DO NOTHING
+        "#,
+    )
+    .bind(bot_uuid)
+    .execute(db)
+    .await?;
     Ok(())
 }
 
-pub async fn get_bot_users(pool: &PgPool, bot_uuid: &str) -> Result<Vec<i64>> {
-    let sql = r#"
-        SELECT bu.tg_id 
-        FROM bot_users bu
-        JOIN users u ON bu.tg_id = u.tg_id
-        WHERE bu.bot_uuid = $1 AND u.is_banned = false
-    "#;
-
-    let users_tg_ids: Vec<i64> = sqlx::query_scalar(sql)
-        .bind(bot_uuid)
-        .fetch_all(pool)
-        .await?;
-
-    Ok(users_tg_ids)
-}
-
-pub async fn insert_default_bot_prices(pool: &PgPool, bot_uuid: &str) -> Result<()> {
-    let sql = r#"
-        INSERT INTO bot_plan_prices (bot_uuid, plan_id, price)
-        SELECT $1, id, price 
-        FROM plans
-    "#;
-
-    match sqlx::query(sql).bind(bot_uuid).execute(pool).await {
-        Ok(result) => {
-            info!(
-                "✅ Действие: Установка базовых цен для бота, Бот: {}, Добавлено тарифов: {}",
-                bot_uuid,
-                result.rows_affected()
-            );
-            Ok(())
-        }
-        Err(e) => {
-            error!("❌ Действие: Установка базовых цен для бота, Ошибка: {}", e);
-            Err(Error::new(e))
-        }
-    }
-}
-
-pub async fn is_bot_owner(pool: &PgPool, bot_uuid: &str, tg_id: i64) -> Result<bool> {
-    let sql = r#"
+pub async fn is_bot_owner(bot_uuid: Uuid, tg_id: i64, pool: &PgPool) -> Result<bool> {
+    let owner: bool = sqlx::query_scalar(
+        r#"
         SELECT EXISTS(
             SELECT 1
             FROM tg_bots b
-            JOIN users u ON u.uuid = b.owner_uid
+            JOIN users u ON u.id = b.owner_id
             WHERE b.bot_uuid = $1 AND u.tg_id = $2
         )
-    "#;
-    let exists: bool = sqlx::query_scalar(sql)
-        .bind(bot_uuid)
-        .bind(tg_id)
-        .fetch_one(pool)
-        .await?;
-    Ok(exists)
+        "#,
+    )
+    .bind(bot_uuid)
+    .bind(tg_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(owner)
 }
 
-pub async fn adjust_bot_plan_price(
-    pool: &PgPool,
-    bot_unique_id: &str,
-    plan_id: i32,
-    delta: f64,
-) -> Result<PriceAdjustmentResult> {
-    let fixed_number = Decimal::from_f64(delta)
-        .ok_or_else(|| anyhow::anyhow!("invalid delta f64 value: {}", delta))?;
+pub async fn owner_share(bot_uuid: Uuid, pool: &PgPool) -> Result<Option<OwnerShare>> {
+    let row: Option<(i64, i32)> = sqlx::query_as(
+        r#"
+        SELECT owner_id, owner_pct
+        FROM tg_bots
+        WHERE bot_uuid = $1 AND owner_id IS NOT NULL
+        "#,
+    )
+    .bind(bot_uuid)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|(owner_id, owner_pct)| OwnerShare {
+        owner_id,
+        owner_pct,
+    }))
+}
 
-    let sql = r#"
+// ─── Settings ─────────────────────────────────────────────────────────────────
+
+pub async fn allows_clones(bot_uuid: Uuid, pool: &PgPool) -> Result<bool> {
+    let allowed: Option<bool> =
+        sqlx::query_scalar("SELECT allow_multiple_bot FROM tg_bots WHERE bot_uuid = $1")
+            .bind(bot_uuid)
+            .fetch_optional(pool)
+            .await?;
+    Ok(allowed.unwrap_or(false))
+}
+
+pub async fn toggle_clones(bot_uuid: Uuid, pool: &PgPool) -> Result<bool> {
+    let value = sqlx::query_scalar(
+        r#"
+        UPDATE tg_bots
+        SET allow_multiple_bot = NOT allow_multiple_bot
+        WHERE bot_uuid = $1
+        RETURNING allow_multiple_bot
+        "#,
+    )
+    .bind(bot_uuid)
+    .fetch_one(pool)
+    .await?;
+    Ok(value)
+}
+
+pub async fn get_branding(bot_uuid: Uuid, pool: &PgPool) -> Result<Branding> {
+    let branding = sqlx::query_as::<_, Branding>(
+        "SELECT start_text, logo, logo_file_id FROM tg_bots WHERE bot_uuid = $1",
+    )
+    .bind(bot_uuid)
+    .fetch_optional(pool)
+    .await?;
+    Ok(branding.unwrap_or_default())
+}
+
+pub async fn set_start_text(bot_uuid: Uuid, text: &str, pool: &PgPool) -> Result<()> {
+    sqlx::query("UPDATE tg_bots SET start_text = $2 WHERE bot_uuid = $1")
+        .bind(bot_uuid)
+        .bind(text)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Telegram keeps the image; once we have its file id the stored bytes are not needed.
+pub async fn set_logo_file_id(bot_uuid: Uuid, file_id: &str, pool: &PgPool) -> Result<()> {
+    sqlx::query("UPDATE tg_bots SET logo_file_id = $2, logo = NULL WHERE bot_uuid = $1")
+        .bind(bot_uuid)
+        .bind(file_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+// ─── Prices ───────────────────────────────────────────────────────────────────
+
+/// Moves the bot's price by `delta`, never below the base plan price.
+pub async fn adjust_plan_price(
+    bot_uuid: Uuid,
+    plan_id: i32,
+    delta: Decimal,
+    pool: &PgPool,
+) -> Result<Option<PriceAdjustmentResult>> {
+    let result = sqlx::query_as::<_, PriceAdjustmentResult>(
+        r#"
         UPDATE bot_plan_prices bpp
-        SET price = GREATEST(bpp.price + $1, p.price)
+        SET price_usd = LEAST(GREATEST(bpp.price_usd + $1, p.price_usd), 9999.99)
         FROM plans p
         WHERE bpp.plan_id = p.id
           AND bpp.bot_uuid = $2
           AND bpp.plan_id = $3
         RETURNING
-            bpp.price AS new_price,
-            p.price   AS base_price,
-            p.name    AS plan_name
-    "#;
-
-    let result = sqlx::query_as::<_, PriceAdjustmentResult>(sql)
-        .bind(fixed_number)
-        .bind(bot_unique_id)
-        .bind(plan_id)
-        .fetch_one(pool)
-        .await?;
-
+            bpp.price_usd AS new_price,
+            p.price_usd   AS base_price,
+            p.name        AS plan_name
+        "#,
+    )
+    .bind(delta)
+    .bind(bot_uuid)
+    .bind(plan_id)
+    .fetch_optional(pool)
+    .await?;
     Ok(result)
 }
 
-pub async fn get_bot_plan_info(pool: &PgPool, bot_uuid: &str, plan_id: i32) -> Result<PlanInfo> {
-    let sql = r#"
-        SELECT 
-            p.name      AS plan_name,
-            p.price     AS base_price,
-            bpp.price   AS current_price
+pub async fn plan_info(bot_uuid: Uuid, plan_id: i32, pool: &PgPool) -> Result<Option<PlanInfo>> {
+    let info = sqlx::query_as::<_, PlanInfo>(
+        r#"
+        SELECT
+            p.name        AS plan_name,
+            p.price_usd   AS base_price,
+            bpp.price_usd AS current_price
         FROM plans p
         JOIN bot_plan_prices bpp ON p.id = bpp.plan_id
         WHERE bpp.bot_uuid = $1 AND p.id = $2
-    "#;
-
-    let result = sqlx::query_as::<_, PlanInfo>(sql)
-        .bind(bot_uuid)
-        .bind(plan_id)
-        .fetch_one(pool)
-        .await?;
-
-    Ok(result)
-}
-
-pub async fn toggle_multi_bot(pool: &PgPool, bot_uuid: &str) -> Result<bool> {
-    let sql = r#"
-        UPDATE tg_bots
-        SET allow_multiple_bot = NOT allow_multiple_bot
-        WHERE bot_uuid = $1
-        RETURNING allow_multiple_bot
-    "#;
-
-    let new_value: bool = sqlx::query_scalar(sql)
-        .bind(bot_uuid)
-        .fetch_one(pool)
-        .await?;
-
-    info!(
-        "✅ Действие: Переключение allow_multiple_bot, bot_uuid: {}, новое значение: {}",
-        bot_uuid, new_value
-    );
-
-    Ok(new_value)
-}
-
-pub async fn select_multiple_bot(pool: &PgPool, bot_uuid: &str) -> Result<bool> {
-    let sql = r#"
-        SELECT allow_multiple_bot
-        FROM tg_bots
-        WHERE bot_uuid = $1
-    "#;
-
-    let value: bool = sqlx::query_scalar(sql)
-        .bind(bot_uuid)
-        .fetch_one(pool)
-        .await?;
-
-    Ok(value)
-}
-
-pub async fn get_token_by_uuid(bot_uuid: &str, pool: &PgPool) -> Option<String> {
-    let sql = r#"
-        SELECT bot_token
-        FROM tg_bots
-        WHERE bot_uuid = $1
-          AND is_banned = false
-        LIMIT 1
-    "#;
-
-    sqlx::query_scalar::<_, String>(sql)
-        .bind(bot_uuid)
-        .fetch_optional(pool)
-        .await
-        .map_err(|e| tracing::error!("❌ get_token_by_uuid uuid={} err={}", bot_uuid, e))
-        .ok()
-        .flatten()
-}
-
-pub async fn get_owner_info(bot_uuid: &str, pool: &PgPool) -> Option<BotOwnerInfo> {
-    sqlx::query_as::<_, (String, i32)>(
-        r#"
-        SELECT u.uuid, b.owner_pct
-        FROM tg_bots b
-        JOIN users u ON u.uuid = b.owner_uid
-        WHERE b.bot_uuid = $1
-          AND b.is_banned = false
-          AND b.owner_uid IS NOT NULL
-        LIMIT 1
         "#,
     )
     .bind(bot_uuid)
+    .bind(plan_id)
     .fetch_optional(pool)
-    .await
-    .map_err(|e| tracing::error!("❌ get_owner_info bot_uuid={} err={}", bot_uuid, e))
-    .ok()
-    .flatten()
-    .map(|(uuid, pct)| BotOwnerInfo {
-        owner_uuid: uuid,
-        owner_pct: pct,
-    })
+    .await?;
+    Ok(info)
 }
 
-pub async fn get_bot_owner_stats(
-    pool: &PgPool,
-    owner_uid: &str,
-    bot_uuid: Option<&str>, // None = статистика по всем ботам владельца
-) -> Result<BotOwnerStats> {
-    let sql = r#"
-        WITH bot_filter AS (
-            SELECT bot_uuid 
-            FROM tg_bots 
-            WHERE owner_uid = $1 
-              AND (bot_uuid = $2 OR $2 IS NULL)
-              AND is_banned = false
+// ─── Users & stats ────────────────────────────────────────────────────────────
+
+/// Telegram ids of everyone who used the bot, for broadcasts.
+pub async fn user_tg_ids(bot_uuid: Uuid, pool: &PgPool) -> Result<Vec<i64>> {
+    let ids = sqlx::query_scalar(
+        r#"
+        SELECT u.tg_id
+        FROM bot_users bu
+        JOIN users u ON u.id = bu.user_id
+        WHERE bu.bot_uuid = $1 AND NOT u.is_banned
+        "#,
+    )
+    .bind(bot_uuid)
+    .fetch_all(pool)
+    .await?;
+    Ok(ids)
+}
+
+pub async fn owner_stats(bot_uuid: Uuid, pool: &PgPool) -> Result<BotOwnerStats> {
+    let stats = sqlx::query_as::<_, BotOwnerStats>(
+        r#"
+        WITH b AS (
+            SELECT bot_uuid, owner_id, owner_pct FROM tg_bots WHERE bot_uuid = $1
         ),
-        bot_users_stats AS (
-            SELECT 
-                COUNT(DISTINCT bu.tg_id) AS total_users,
-                COUNT(DISTINCT CASE WHEN bu.last_active >= NOW() - INTERVAL '30 days' THEN bu.tg_id END) AS active_users_30d,
-                COUNT(DISTINCT r.referrer_id) AS total_referrals,           -- рефералы через этот бот
-                COUNT(DISTINCT CASE WHEN r.activated = true THEN r.referrer_id END) AS paid_referrals
-            FROM bot_filter bf
-            LEFT JOIN bot_users bu ON bu.bot_uuid = bf.bot_uuid
-            LEFT JOIN referrals r ON r.referrer_id = bu.tg_id   -- рефералы от пользователей этого бота
-        ),
-        sales_stats AS (
-            SELECT 
-                COUNT(DISTINCT i.user_id) AS users_with_subscription,
-                COUNT(DISTINCT s.user_id) AS active_subscriptions,
-                COALESCE(SUM(i.amount), 0) AS total_revenue_usd,
-                MAX(i.created_at) AS last_sale_at,
-                AVG(i.amount) AS avg_order_value
-            FROM bot_filter bf
-            LEFT JOIN invoices i ON i.bot_uuid = bf.bot_uuid 
-                                AND i.status = 'paid'
-            LEFT JOIN subscriptions s ON s.user_id = i.user_id 
-                                     AND s.status = 'active'
-                                     AND (s.expires_at IS NULL OR s.expires_at > NOW())
-        ),
-        owner_info AS (
-            SELECT 
-                COALESCE(t.owner_pct, 50) AS owner_pct,
-                COALESCE(u.balance, 0) AS your_balance_usd
-            FROM tg_bots t
-            LEFT JOIN users u ON u.uuid = t.owner_uid
-            WHERE t.owner_uid = $1 
-              AND (t.bot_uuid = $2 OR $2 IS NULL)
-            LIMIT 1
+        paid AS (
+            SELECT user_id, amount_usd, paid_at
+            FROM invoices
+            WHERE bot_uuid = $1 AND status = 'paid'
         )
-
-        SELECT 
-            COALESCE(bus.total_users, 0) AS total_users,
-            COALESCE(bus.active_users_30d, 0) AS active_users_30d,
-            COALESCE(ss.users_with_subscription, 0) AS users_with_subscription,
-            COALESCE(ss.active_subscriptions, 0) AS active_subscriptions,
-            COALESCE(ss.total_revenue_usd, 0) AS total_revenue_usd,
-            COALESCE(oi.owner_pct, 50) AS your_share_percent,
-            ROUND(COALESCE(ss.total_revenue_usd, 0) * COALESCE(oi.owner_pct, 50)::numeric / 100, 2) AS your_earned_usd,
-            COALESCE(oi.your_balance_usd, 0) AS your_balance_usd,
-            COALESCE(bus.total_referrals, 0) AS total_referrals,
-            COALESCE(bus.paid_referrals, 0) AS paid_referrals,
-            ss.avg_order_value AS avg_order_value,
-            ss.last_sale_at AS last_sale_at
-        FROM bot_users_stats bus
-        CROSS JOIN sales_stats ss
-        CROSS JOIN owner_info oi;
-    "#;
-
-    let stats: BotOwnerStats = sqlx::query_as(sql)
-        .bind(owner_uid)
-        .bind(bot_uuid)
-        .fetch_one(pool)
-        .await?;
-
+        SELECT
+            (SELECT count(*) FROM bot_users WHERE bot_uuid = $1)                          AS total_users,
+            (SELECT count(*) FROM bot_users
+              WHERE bot_uuid = $1 AND last_active >= now() - INTERVAL '30 days')          AS active_users_30d,
+            (SELECT count(DISTINCT user_id) FROM paid)                                    AS users_with_subscription,
+            (SELECT count(*) FROM subscriptions s
+              JOIN bot_users bu ON bu.user_id = s.user_id AND bu.bot_uuid = $1
+              WHERE s.expires_at > now())                                                 AS active_subscriptions,
+            COALESCE((SELECT sum(amount_usd) FROM paid), 0)                               AS total_revenue_usd,
+            b.owner_pct                                                                   AS your_share_percent,
+            ROUND(COALESCE((SELECT sum(amount_usd) FROM paid), 0) * b.owner_pct / 100, 2) AS your_earned_usd,
+            COALESCE((SELECT balance_usd FROM users WHERE id = b.owner_id), 0)            AS your_balance_usd,
+            (SELECT count(*) FROM referrals r
+              JOIN bot_users bu ON bu.user_id = r.referee_id AND bu.bot_uuid = $1)        AS total_referrals,
+            (SELECT count(*) FROM referrals r
+              JOIN bot_users bu ON bu.user_id = r.referee_id AND bu.bot_uuid = $1
+              WHERE r.activated)                                                          AS paid_referrals,
+            (SELECT avg(amount_usd) FROM paid)                                            AS avg_order_value,
+            (SELECT max(paid_at) FROM paid)                                               AS last_sale_at
+        FROM b
+        "#,
+    )
+    .bind(bot_uuid)
+    .fetch_one(pool)
+    .await?;
     Ok(stats)
-}
-
-pub async fn get_owner_bots_summary(
-    pool: &PgPool,
-    owner_uid: &str,
-) -> Result<Vec<OwnerBotSummary>> {
-    let sql = r#"
-        SELECT 
-            b.bot_uuid,
-            b.bot_name,
-            COUNT(DISTINCT bu.tg_id) AS total_users,
-            COALESCE(SUM(i.amount), 0) AS total_revenue,
-            ROUND(COALESCE(SUM(i.amount), 0) * b.owner_pct::numeric / 100, 2) AS your_earned,
-            b.owner_pct
-        FROM tg_bots b
-        LEFT JOIN bot_users bu ON bu.bot_uuid = b.bot_uuid
-        LEFT JOIN invoices i ON i.bot_uuid = b.bot_uuid AND i.status = 'paid'
-        WHERE b.owner_uid = $1 
-          AND b.is_banned = false
-        GROUP BY b.bot_uuid, b.bot_name, b.owner_pct
-        ORDER BY total_revenue DESC;
-    "#;
-
-    let summaries: Vec<OwnerBotSummary> =
-        sqlx::query_as(sql).bind(owner_uid).fetch_all(pool).await?;
-
-    Ok(summaries)
-}
-
-pub async fn get_owner_balance(pool: &PgPool, owner_uid: &str) -> Result<Decimal> {
-    let balance: Option<Decimal> = sqlx::query_scalar("SELECT balance FROM users WHERE uuid = $1")
-        .bind(owner_uid)
-        .fetch_optional(pool)
-        .await?;
-
-    Ok(balance.unwrap_or_default())
-}
-
-pub async fn save_bot_setting(
-    pool: &PgPool,
-    bot_uuid: &str,
-    key: &str,
-    value: impl Into<serde_json::Value>,
-) -> Result<()> {
-    let value = value.into();
-    let sql = r#"
-    UPDATE tg_bots
-    SET settings = COALESCE(settings, '{}'::jsonb) || 
-                   jsonb_build_object($2, $3)
-    WHERE bot_uuid = $1
-    "#;
-
-    sqlx::query(sql)
-        .bind(bot_uuid)
-        .bind(key)
-        .bind(value)
-        .execute(pool)
-        .await?;
-
-    Ok(())
-}
-
-pub async fn get_bot_logo_base64(pool: &PgPool, bot_uuid: &str) -> Result<Option<String>> {
-    let sql = r#"
-    SELECT settings->>'logo_base64' AS logo_base64
-    FROM tg_bots 
-    WHERE bot_uuid = $1
-    "#;
-
-    let row = sqlx::query(sql).bind(bot_uuid).fetch_optional(pool).await?;
-
-    Ok(row.and_then(|r| r.get("logo_base64")))
-}
-
-pub async fn get_bot_start_text(pool: &PgPool, bot_uuid: &str) -> Result<Option<String>> {
-    let sql = r#"
-    SELECT settings->>'start_text' AS start_text
-    FROM tg_bots 
-    WHERE bot_uuid = $1
-    "#;
-
-    let row = sqlx::query(sql).bind(bot_uuid).fetch_optional(pool).await?;
-
-    Ok(row.and_then(|r| r.get("start_text")))
-}
-
-pub async fn get_bot_settings(pool: &PgPool, bot_uuid: &str) -> Result<BotSettings> {
-    let sql = r#"
-        SELECT settings
-        FROM tg_bots
-        WHERE bot_uuid = $1
-        LIMIT 1
-    "#;
-
-    let settings: Option<Json<BotSettings>> = sqlx::query_scalar(sql)
-        .bind(bot_uuid)
-        .fetch_optional(pool)
-        .await?
-        .flatten();
-
-    Ok(settings.map(|j| j.0).unwrap_or_default())
 }

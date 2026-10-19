@@ -1,28 +1,34 @@
-use chrono::Utc;
-use sqlx::PgPool;
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::sync::Arc;
-use teloxide::Bot;
+
+use chrono::{DateTime, Utc};
 use teloxide::RequestError;
 use teloxide::prelude::*;
-use teloxide::types::InputFile;
-use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup, ParseMode};
+use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup, InputFile, ParseMode};
 use tokio::sync::mpsc::{self, Receiver, Sender};
 use tokio::time::{Duration, sleep};
-use tracing::error;
+use tracing::{error, info, warn};
+use uuid::Uuid;
 
+use crate::app::bot::callback::Callback;
 use crate::app::bot::utils::text;
-use crate::app::database::{bot as db_bot, user};
-use crate::app::services::bot_service;
-use crate::config::cfg;
+use crate::app::context::AppContext;
+use crate::app::database::{bot as db_bot, subscriptions, user};
+use crate::app::domain::Lang;
+
+const SEND_ATTEMPTS: u32 = 15;
+const RETRY_DELAY: Duration = Duration::from_secs(5);
 
 #[derive(Debug)]
 pub struct PaymentNotification {
     pub tg_id: i64,
-    pub bot_uuid: String,
+    pub bot_uuid: Uuid,
     pub plan_id: i32,
     pub duration_days: i32,
-    pub expire_at: String,
+    pub expire_at: DateTime<Utc>,
     pub subscription_url: String,
+    /// Set when the referrer just received bonus days for this payment.
     pub referrer_tg_id: Option<i64>,
 }
 
@@ -31,216 +37,166 @@ pub fn create_channel() -> (Sender<PaymentNotification>, Receiver<PaymentNotific
 }
 
 /// One worker for all bots: each notification is sent by the bot the user paid in.
-pub fn spawn_notification_worker(pool: Arc<PgPool>, mut rx: Receiver<PaymentNotification>) {
+pub fn spawn_notification_worker(ctx: Arc<AppContext>, mut rx: Receiver<PaymentNotification>) {
     tokio::spawn(async move {
         while let Some(event) = rx.recv().await {
-            handle_payment_notification(&pool, event).await;
+            handle_payment_notification(&ctx, event).await;
         }
     });
 }
 
-fn plan_image(plan_id: i32) -> String {
-    let file = match plan_id {
+// ─── Payments ─────────────────────────────────────────────────────────────────
+
+fn plan_image(ctx: &AppContext, plan_id: i32) -> InputFile {
+    let name = match plan_id {
         1..=4 => format!("{}.jpg", plan_id),
         _ => "1.jpg".to_string(),
     };
-    format!("./images/{}", file)
+    InputFile::file(ctx.config.images_dir.join(name))
 }
 
-async fn handle_payment_notification(pool: &PgPool, event: PaymentNotification) {
-    let token = match db_bot::get_token_by_uuid(&event.bot_uuid, pool).await {
-        Some(t) => t,
-        None => {
-            error!(
-                "❌ bot token not found for bot_uuid={}, skipping notification tg_id={}",
-                event.bot_uuid, event.tg_id
-            );
-            return;
+async fn bot_for(ctx: &AppContext, bot_uuid: Uuid) -> Option<Bot> {
+    match db_bot::get_token(bot_uuid, &ctx.pool).await {
+        Ok(Some(token)) => Some(ctx.telegram_bot(&token)),
+        Ok(None) => {
+            error!("❌ bot_uuid={} not found or banned", bot_uuid);
+            None
         }
+        Err(e) => {
+            error!("❌ get_token bot_uuid={} err={:#}", bot_uuid, e);
+            None
+        }
+    }
+}
+
+async fn language(ctx: &AppContext, tg_id: i64) -> Lang {
+    user::get_language(tg_id, &ctx.pool)
+        .await
+        .unwrap_or_default()
+}
+
+async fn handle_payment_notification(ctx: &AppContext, event: PaymentNotification) {
+    let Some(bot) = bot_for(ctx, event.bot_uuid).await else {
+        return;
     };
 
-    let bot = Bot::new(token);
-
-    let lang = user::get_user_language(event.tg_id, pool)
-        .await
-        .unwrap_or_else(|_| "ru".to_string());
-
+    let lang = language(ctx, event.tg_id).await;
     let caption = text::payment_done(
-        &lang,
+        lang,
         event.duration_days,
-        &event.expire_at,
+        &event.expire_at.format("%d.%m.%Y").to_string(),
         &event.subscription_url,
     );
+    let keyboard = payment_done_keyboard(lang, &event.subscription_url);
 
-    let mut attempts = 0;
-    loop {
-        let mut request = bot
-            .send_photo(
-                ChatId(event.tg_id),
-                InputFile::file(plan_image(event.plan_id)),
-            )
+    send_with_retries(event.tg_id, || {
+        let request = bot
+            .send_photo(ChatId(event.tg_id), plan_image(ctx, event.plan_id))
             .caption(caption.clone())
-            .parse_mode(ParseMode::Html);
-        if let Some(keyboard) = payment_done_keyboard(&lang, &event.subscription_url) {
-            request = request.reply_markup(keyboard);
-        }
-
-        match request.await {
-            Ok(_) => break,
-            Err(e) => {
-                attempts += 1;
-                error!(
-                    "❌ Ошибка отправки фото tg_id={} (попытка {}): {}",
-                    event.tg_id, attempts, e
-                );
-
-                if let RequestError::Api(api_err) = &e {
-                    error!(
-                        "🛑 API Telegram вернул ошибку: {:?}. Прерываем повторы.",
-                        api_err
-                    );
-                    break;
-                }
-
-                if attempts >= 15 {
-                    error!(
-                        "🛑 Достигнут лимит попыток отправки для tg_id={}",
-                        event.tg_id
-                    );
-                    break;
-                }
-
-                sleep(Duration::from_secs(5)).await;
-            }
-        }
-    }
+            .parse_mode(ParseMode::Html)
+            .reply_markup(keyboard.clone());
+        async move { request.await.map(|_| ()) }
+    })
+    .await;
 
     if let Some(referrer_id) = event.referrer_tg_id {
-        let ref_lang = user::get_user_language(referrer_id, pool)
-            .await
-            .unwrap_or_else(|_| "ru".to_string());
+        let lang = language(ctx, referrer_id).await;
+        let text = text::referral_reward_credited(lang, ctx.config.referral_bonus_days);
+        send_with_retries(referrer_id, || {
+            let request = bot.send_message(ChatId(referrer_id), text.clone());
+            async move { request.await.map(|_| ()) }
+        })
+        .await;
+    }
+}
 
-        let ref_text = text::referral_reward_credited(&ref_lang, cfg().referral_bonus_days);
-
-        let mut ref_attempts = 0;
-        loop {
-            match bot
-                .send_message(ChatId(referrer_id), ref_text.clone())
-                .await
-            {
-                Ok(_) => break,
-                Err(e) => {
-                    ref_attempts += 1;
-                    error!(
-                        "❌ Ошибка рефереру tg_id={} (попытка {}): {}",
-                        referrer_id, ref_attempts, e
-                    );
-
-                    if let RequestError::Api(_) = &e {
-                        break;
-                    }
-                    if ref_attempts >= 15 {
-                        break;
-                    }
-                    sleep(Duration::from_secs(5)).await;
-                }
+/// Retries network failures; an API error (blocked bot, bad chat) is final.
+async fn send_with_retries<F, Fut>(tg_id: i64, send: F)
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = Result<(), RequestError>>,
+{
+    for attempt in 1..=SEND_ATTEMPTS {
+        match send().await {
+            Ok(()) => return,
+            Err(RequestError::Api(e)) => {
+                warn!("⚠️ Telegram отклонил сообщение tg_id={}: {:?}", tg_id, e);
+                return;
+            }
+            Err(e) => {
+                error!(
+                    "❌ Ошибка отправки tg_id={} (попытка {}): {}",
+                    tg_id, attempt, e
+                );
+                sleep(RETRY_DELAY).await;
             }
         }
     }
+    error!("🛑 Достигнут лимит попыток отправки для tg_id={}", tg_id);
 }
 
 /// The "Connect VPN" button is skipped when the panel returned a non-URL link.
-fn payment_done_keyboard(lang: &str, subscription_url: &str) -> Option<InlineKeyboardMarkup> {
-    let url = url::Url::parse(subscription_url).ok()?;
-    let label = if lang == "ru" {
-        "🔗 Подключить VPN"
-    } else {
-        "🔗 Connect VPN"
-    };
-    Some(InlineKeyboardMarkup::new(vec![
-        vec![InlineKeyboardButton::url(label, url)],
-        vec![InlineKeyboardButton::callback(
-            if lang == "ru" {
-                "← В меню"
-            } else {
-                "← Back to Menu"
-            },
-            "menu",
-        )],
-    ]))
+fn payment_done_keyboard(lang: Lang, subscription_url: &str) -> InlineKeyboardMarkup {
+    let mut rows = Vec::new();
+    if let Ok(url) = url::Url::parse(subscription_url) {
+        rows.push(vec![InlineKeyboardButton::url(
+            lang.pick("🔗 Подключить VPN", "🔗 Connect VPN"),
+            url,
+        )]);
+    }
+    rows.push(vec![InlineKeyboardButton::callback(
+        lang.pick("← В меню", "← Back to Menu"),
+        Callback::Menu.to_string(),
+    )]);
+    InlineKeyboardMarkup::new(rows)
 }
 
-pub async fn notify_subscription(pool: &PgPool, bot_uuid: &str) -> Vec<i64> {
-    let users: Vec<i64> = bot_service::get_bot_users(pool, bot_uuid)
-        .await
-        .unwrap_or_default();
+// ─── Expiry reminders ─────────────────────────────────────────────────────────
 
-    let bot_token = match db_bot::get_token_by_uuid(bot_uuid, pool).await {
-        Some(t) => t,
-        None => {
-            error!(
-                "notify_subscription: token not found for bot_uuid={}",
-                bot_uuid
-            );
-            return users;
-        }
-    };
-
-    let bot = Bot::new(bot_token);
-
-    for user_id in &users {
-        let expires_at = match user::get_user_subscription_info(*user_id, pool).await {
-            Ok(Some(dt)) => dt,
-            _ => continue,
-        };
-
-        let now = Utc::now();
-        let days_remaining = (expires_at - now).num_days();
-
-        if days_remaining < 0 {
-            continue;
-        }
-
-        let lang = user::get_user_language(*user_id, pool)
-            .await
-            .unwrap_or_else(|_| "ru".to_string());
-
-        let text = if days_remaining <= 1 {
-            match lang.as_str() {
-                "ru" => "⚠️ <b>Подписка истекает сегодня!</b>\n\n\
-                     Продлите её, чтобы не потерять доступ к VPN.\n\
-                     Нажмите 💳 Оплатить VPN в меню."
-                    .to_string(),
-                _ => "⚠️ <b>Your subscription expires today!</b>\n\n\
-                     Renew now to keep your VPN access.\n\
-                     Tap 💳 Buy VPN in the menu."
-                    .to_string(),
-            }
-        } else if days_remaining < 7 {
-            match lang.as_str() {
-                "ru" => format!(
-                    "⏳ <b>Подписка истекает через {} дн.</b>\n\n\
-                     Не забудьте продлить — подписка не отключается сама,\n\
-                     но доступ может прерваться.\n\n\
-                     Нажмите 💳 Оплатить VPN в меню.",
-                    days_remaining
-                ),
-                _ => format!(
-                    "⏳ <b>Your subscription expires in {} days</b>\n\n\
-                     Don't forget to renew, or your access may be interrupted.\n\n\
-                     Tap 💳 Buy VPN in the menu.",
-                    days_remaining
-                ),
-            }
-        } else {
-            continue;
-        };
-
-        let _ = bot
-            .send_message(ChatId(*user_id), text)
-            .parse_mode(ParseMode::Html)
-            .await;
+/// Sends each due reminder once, from the bot the user was last active in.
+pub async fn send_expiry_reminders(ctx: &AppContext) -> anyhow::Result<()> {
+    let due = subscriptions::due_reminders(&ctx.pool).await?;
+    if due.is_empty() {
+        return Ok(());
     }
 
-    users
+    let mut bots: HashMap<Uuid, Option<Bot>> = HashMap::new();
+    let mut sent = 0;
+
+    for reminder in &due {
+        if let Entry::Vacant(slot) = bots.entry(reminder.bot_uuid) {
+            slot.insert(bot_for(ctx, reminder.bot_uuid).await);
+        }
+        let Some(Some(bot)) = bots.get(&reminder.bot_uuid) else {
+            continue;
+        };
+
+        let days_left = (reminder.expires_at - Utc::now()).num_days();
+        let text = text::expiry_reminder(reminder.lang(), days_left);
+
+        match bot
+            .send_message(ChatId(reminder.tg_id), text)
+            .parse_mode(ParseMode::Html)
+            .await
+        {
+            Ok(_) => sent += 1,
+            Err(RequestError::Api(e)) => {
+                warn!(
+                    "⚠️ Напоминание не доставлено tg_id={}: {:?}",
+                    reminder.tg_id, e
+                )
+            }
+            // A network failure is retried on the next run.
+            Err(e) => {
+                error!("❌ Напоминание tg_id={} err={}", reminder.tg_id, e);
+                continue;
+            }
+        }
+
+        subscriptions::set_reminder_stage(reminder.subscription_id, reminder.stage, &ctx.pool)
+            .await?;
+    }
+
+    info!("⏰ Напоминания отправлены: {}/{}", sent, due.len());
+    Ok(())
 }
