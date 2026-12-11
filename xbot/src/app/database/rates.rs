@@ -1,94 +1,52 @@
 use anyhow::Result;
+use rust_decimal::Decimal;
 use sqlx::PgPool;
-use sqlx::Row;
-use std::collections::HashMap;
-use tracing::error;
 
-pub async fn upsert_rates(rates: &HashMap<String, f64>, pool: &PgPool) {
-    let sql = r#"
-        INSERT INTO crypto_rates (ticker, usd_price, updated_at)
-        VALUES ($1, $2, NOW())
-        ON CONFLICT (ticker) DO UPDATE
-            SET usd_price  = EXCLUDED.usd_price,
-                updated_at = NOW()
-    "#;
+/// Ticker of one Telegram Star.
+pub const XTR: &str = "XTR";
 
-    for (ticker, price) in rates {
-        if let Err(e) = sqlx::query(sql)
-            .bind(ticker)
-            .bind(price)
-            .execute(pool)
-            .await
-        {
-            error!("❌ Обновление курса {}, Ошибка: {}", ticker, e);
-        }
-    }
+/// Crypto prices are refreshed every few minutes; older ones are not used.
+pub fn crypto_max_age() -> chrono::Duration {
+    chrono::Duration::minutes(30)
 }
 
-pub async fn get_rate(ticker: &str, pool: &PgPool) -> Result<f64> {
-    let sql = r#"
-        SELECT usd_price FROM crypto_rates WHERE ticker = $1
-    "#;
-
-    sqlx::query(sql)
-        .bind(ticker)
-        .fetch_one(pool)
-        .await
-        .map(|row| row.get::<f64, _>("usd_price"))
-        .map_err(|e| {
-            error!("❌ Получение курса {}, Ошибка: {}", ticker, e);
-            e.into()
-        })
+/// The Stars price barely moves; without a fresh one the configured fallback is used.
+pub fn stars_max_age() -> chrono::Duration {
+    chrono::Duration::days(2)
 }
 
-pub async fn get_all_rates(pool: &PgPool) -> Result<HashMap<String, f64>> {
-    let sql = r#"
-        SELECT ticker, usd_price FROM crypto_rates
-    "#;
-
-    sqlx::query(sql)
-        .fetch_all(pool)
-        .await
-        .map(|rows| {
-            rows.iter()
-                .map(|row| {
-                    (
-                        row.get::<String, _>("ticker"),
-                        row.get::<f64, _>("usd_price"),
-                    )
-                })
-                .collect()
-        })
-        .map_err(|e| {
-            error!("❌ Получение всех курсов, Ошибка: {}", e);
-            e.into()
-        })
-}
-
-pub async fn upsert_stars_rate(rate: f64, pool: &PgPool) {
-    let result = sqlx::query(
+/// Stores all prices in one statement.
+pub async fn upsert(prices: &[(String, Decimal)], pool: &PgPool) -> Result<()> {
+    let (tickers, values): (Vec<String>, Vec<Decimal>) = prices.iter().cloned().unzip();
+    sqlx::query(
         r#"
         INSERT INTO crypto_rates (ticker, usd_price, updated_at)
-        VALUES ('XTR', $1, NOW())
+        SELECT t, p, now() FROM unnest($1::TEXT[], $2::NUMERIC[]) AS x(t, p)
         ON CONFLICT (ticker) DO UPDATE
-            SET usd_price = EXCLUDED.usd_price,
-                updated_at = NOW()
+            SET usd_price  = EXCLUDED.usd_price,
+                updated_at = now()
         "#,
     )
-    .bind(rate)
+    .bind(tickers)
+    .bind(values)
     .execute(pool)
-    .await;
-
-    if let Err(e) = result {
-        tracing::error!("❌ upsert_stars_rate err={}", e);
-    }
+    .await?;
+    Ok(())
 }
 
-pub async fn get_xtr_rate(pool: &PgPool) -> Option<f64> {
-    sqlx::query_scalar::<_, f64>("SELECT usd_price FROM crypto_rates WHERE ticker = 'XTR' LIMIT 1")
-        .fetch_optional(pool)
-        .await
-        .map_err(|e| tracing::error!("❌ get_xtr_rate err={}", e))
-        .ok()
-        .flatten()
+/// USD price of one unit, if it was updated within `max_age`. A stale rate is
+/// treated as unknown: selling at last month's price loses money.
+pub async fn get_fresh(
+    ticker: &str,
+    max_age: chrono::Duration,
+    pool: &PgPool,
+) -> Result<Option<Decimal>> {
+    let price = sqlx::query_scalar(
+        "SELECT usd_price FROM crypto_rates WHERE ticker = $1 AND updated_at > now() - $2",
+    )
+    .bind(ticker)
+    .bind(max_age)
+    .fetch_optional(pool)
+    .await?;
+    Ok(price)
 }

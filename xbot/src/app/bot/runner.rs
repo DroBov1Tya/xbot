@@ -1,9 +1,11 @@
+use std::sync::Arc;
+
 use anyhow::Error;
 use dptree::case;
 use moka::future::Cache;
-use sqlx::PgPool;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use teloxide::adaptors::throttle::{Limits, Throttle};
+use teloxide::{ApiError, RequestError};
 use teloxide::{
     dispatching::{
         UpdateHandler,
@@ -11,35 +13,44 @@ use teloxide::{
     },
     filter_command,
     prelude::*,
-    types::{CallbackQuery, Message, PreCheckoutQuery, Update, UpdateKind},
+    types::{CallbackQuery, Message, Update, UpdateKind},
     utils::command::BotCommands,
 };
-use tokio::sync::mpsc::Receiver;
+use tokio::sync::{Notify, watch};
 use tokio::time::Duration;
-use tracing::info;
+use tracing::{error, info, warn};
 
+use super::callback::Callback;
 use super::handlers::{callbacks, commands};
-use crate::app::{database::bot::TgBot, utils::notify};
-use crate::config;
+use super::utils::text;
+use crate::app::context::AppContext;
+use crate::app::database::bot::TgBot;
+use crate::app::database::{bot as db_bot, user};
+use crate::app::domain::Lang;
 
 pub type MyBot = Throttle<Bot>;
 pub type HandlerResult = Result<(), Error>;
 pub type MyDialogue = Dialogue<State, InMemStorage<State>>;
+
+/// Minimum gap between two updates from one user; extra updates are dropped.
+const USER_UPDATE_GAP: Duration = Duration::from_millis(300);
+
+/// Outgoing message limits per bot (Telegram allows more; this keeps a margin).
+const LIMITS: Limits = Limits {
+    messages_per_sec_chat: 3,
+    messages_per_sec_overall: 3,
+    messages_per_min_chat: 40,
+    messages_per_min_channel_or_supergroup: 40,
+};
 
 #[derive(Clone, Debug, Default)]
 pub enum State {
     #[default]
     Idle,
     WaitingForVoucher,
-    AwaitingBotLogo {
-        bot_uuid: String,
-    },
-    AwaitingBotStartText {
-        bot_uuid: String,
-    },
-    AwaitingBotBroadcast {
-        bot_uuid: String,
-    },
+    AwaitingBotLogo,
+    AwaitingBotStartText,
+    AwaitingBotBroadcast,
 }
 
 #[derive(BotCommands, Clone)]
@@ -59,84 +70,183 @@ pub enum Command {
     Createbot,
 }
 
-#[derive(Clone)]
+/// Per-bot state shared by its handlers.
 pub struct AppState {
-    pub pool: Arc<PgPool>,
+    pub ctx: Arc<AppContext>,
     pub bot_info: TgBot,
-    pub rate_limit_cache: Cache<i64, ()>,
+    rate_limit_cache: Cache<i64, ()>,
+    /// Users who asked for a withdrawal recently; admins get one request per hour.
+    pub withdraw_cooldown: Cache<i64, ()>,
 }
 
 impl AppState {
-    pub fn new(pool: Arc<PgPool>, bot_info: TgBot) -> Self {
+    pub fn new(ctx: Arc<AppContext>, bot_info: TgBot) -> Self {
         Self {
-            pool,
+            ctx,
             bot_info,
-            rate_limit_cache: Cache::builder()
-                .time_to_live(Duration::from_millis(config::cfg().users_to_bot))
+            rate_limit_cache: Cache::builder().time_to_live(USER_UPDATE_GAP).build(),
+            withdraw_cooldown: Cache::builder()
+                .time_to_live(Duration::from_secs(3600))
                 .build(),
         }
     }
-}
 
-async fn check_global_rate_limit(update: Update, state: Arc<AppState>) -> bool {
-    match &update.kind {
-        UpdateKind::PreCheckoutQuery(_) => return true,
-        UpdateKind::Message(msg) if msg.successful_payment().is_some() => return true,
-        _ => {}
+    /// The Mini App link for this bot (`?b=<bot_uuid>` tells the app which bot signs requests).
+    pub fn webapp_url(&self) -> Option<url::Url> {
+        if !self.bot_info.trusted {
+            return None;
+        }
+        let mut url = self.ctx.config.webapp_url.clone()?;
+        url.query_pairs_mut()
+            .clear()
+            .append_pair("b", &self.bot_info.bot_uuid.to_string());
+        Some(url)
     }
 
+    async fn user_lang(&self, tg_id: i64) -> Lang {
+        user::get_language(tg_id, &self.ctx.pool)
+            .await
+            .unwrap_or_default()
+    }
+}
+
+/// Drops floods from one user. A dropped button press is still answered, so the
+/// client's loading spinner never hangs.
+async fn check_global_rate_limit(update: Update, state: Arc<AppState>, bot: MyBot) -> bool {
     let tg_id = match &update.kind {
-        UpdateKind::Message(msg) | UpdateKind::EditedMessage(msg) => {
-            if let Some(user) = msg.from() {
-                user.id.0 as i64
-            } else {
-                return true;
-            }
-        }
+        // Payments are never dropped.
+        UpdateKind::PreCheckoutQuery(_) => return true,
+        UpdateKind::Message(msg) if msg.successful_payment().is_some() => return true,
+        UpdateKind::Message(msg) | UpdateKind::EditedMessage(msg) => match &msg.from {
+            Some(user) => user.id.0 as i64,
+            None => return true,
+        },
         UpdateKind::CallbackQuery(query) => query.from.id.0 as i64,
-        UpdateKind::PreCheckoutQuery(query) => query.from.id.0 as i64,
         _ => return true,
     };
 
     if state.rate_limit_cache.contains_key(&tg_id) {
+        if let UpdateKind::CallbackQuery(query) = &update.kind {
+            let _ = bot.answer_callback_query(query.id.clone()).await;
+        }
         return false;
     }
-
     state.rate_limit_cache.insert(tg_id, ()).await;
     true
 }
 
+/// Why a bot stopped.
+#[derive(Debug, PartialEq, Eq)]
+pub enum BotExit {
+    /// Asked to stop (shutdown, bot removed or banned).
+    Stopped,
+    /// Telegram rejects the token: the bot was deleted or the token revoked.
+    InvalidToken,
+    /// Telegram was unreachable at start; worth retrying later.
+    Unavailable,
+}
+
+fn is_invalid_token(e: &RequestError) -> bool {
+    matches!(e, RequestError::Api(ApiError::InvalidToken))
+}
+
+/// Runs one bot until `stop` fires or Telegram rejects its token.
 pub async fn start_bot(
+    ctx: Arc<AppContext>,
     bot_info: TgBot,
-    pool: Arc<PgPool>,
-    mut notify_rx: Receiver<notify::PaymentNotification>,
-) {
-    let bot = Bot::new(&bot_info.bot_token);
-    let state = Arc::new(AppState::new(pool.clone(), bot_info.clone()));
+    mut stop: watch::Receiver<bool>,
+) -> BotExit {
+    let bot = ctx.telegram_bot(&bot_info.bot_token).throttle(LIMITS);
 
-    notify::spawn_notification_worker(bot.clone(), pool.clone(), notify_rx);
-
-    let custom_limits = Limits {
-        messages_per_sec_chat: config::cfg().messages_per_sec_chat,
-        messages_per_sec_overall: config::cfg().messages_per_sec_overall,
-        messages_per_min_chat: config::cfg().messages_per_min_chat,
-        messages_per_min_channel_or_supergroup: config::cfg()
-            .messages_per_min_channel_or_supergroup,
+    let me = match bot.get_me().await {
+        Ok(me) => me,
+        Err(e) if is_invalid_token(&e) => return BotExit::InvalidToken,
+        Err(e) => {
+            warn!("⚠️ Bot {} is unreachable: {}", bot_info.bot_name, e);
+            return BotExit::Unavailable;
+        }
     };
-    let throttled_bot = bot.throttle(custom_limits);
 
-    if let Err(e) = commands::idle::set_commands(&throttled_bot).await {
-        eprintln!("set_commands failed: {e}");
+    // Links like t.me/<name>?start=ref_… need the real username, which can change.
+    let mut bot_info = bot_info;
+    if let Some(username) = me.user.username.as_deref()
+        && username != bot_info.bot_name
+    {
+        info!("✏️ Bot {} is now @{}", bot_info.bot_name, username);
+        if let Err(e) = db_bot::rename(bot_info.bot_uuid, username, &ctx.pool).await {
+            warn!("rename bot_uuid={} err={:#}", bot_info.bot_uuid, e);
+        }
+        bot_info.bot_name = username.to_string();
     }
 
-    let msg = format!("🤖 Bot {} is running", bot_info.bot_name);
-    info!(msg);
+    if let Err(e) = commands::idle::set_commands(&bot).await {
+        warn!("set_commands failed bot={}: {}", bot_info.bot_name, e);
+    }
 
-    Dispatcher::builder(throttled_bot, schema())
+    let state = Arc::new(AppState::new(ctx, bot_info.clone()));
+    let mut dispatcher = Dispatcher::builder(bot.clone(), schema())
         .dependencies(dptree::deps![InMemStorage::<State>::new(), state])
-        .build()
-        .dispatch()
+        // Updates nobody handles (e.g. the user blocked the bot) are expected, not warnings.
+        .default_handler(|_| async {})
+        .error_handler(Arc::new(|e: Error| async move {
+            error!("❌ Handler failed: {:#}", e);
+        }))
+        .build();
+
+    // Stops this dispatcher on shutdown, or when polling reports a revoked token.
+    let token = dispatcher.shutdown_token();
+    let revoked = Arc::new(Notify::new());
+    let revoked_flag = Arc::new(AtomicBool::new(false));
+    {
+        let revoked = revoked.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                _ = stop.wait_for(|stop| *stop) => {}
+                _ = revoked.notified() => {}
+            }
+            if let Ok(done) = token.shutdown() {
+                done.await;
+            }
+        });
+    }
+
+    let name = bot_info.bot_name.clone();
+    let listener_errors = {
+        let revoked = revoked.clone();
+        let revoked_flag = revoked_flag.clone();
+        move |e: RequestError| {
+            let revoked = revoked.clone();
+            let revoked_flag = revoked_flag.clone();
+            let name = name.clone();
+            async move {
+                if is_invalid_token(&e) {
+                    if !revoked_flag.swap(true, Ordering::SeqCst) {
+                        error!(
+                            "🛑 Telegram rejected the token of bot {}, stopping it",
+                            name
+                        );
+                        revoked.notify_one();
+                    }
+                } else {
+                    // Network blips are retried by the listener itself.
+                    warn!("⚠️ Polling error bot={}: {}", name, e);
+                }
+            }
+        }
+    };
+
+    info!("🤖 Bot {} is running", bot_info.bot_name);
+    let listener = teloxide::update_listeners::polling_default(bot).await;
+    dispatcher
+        .dispatch_with_listener(listener, Arc::new(listener_errors))
         .await;
+    info!("🔌 Bot {} stopped", bot_info.bot_name);
+
+    if revoked_flag.load(Ordering::SeqCst) {
+        BotExit::InvalidToken
+    } else {
+        BotExit::Stopped
+    }
 }
 
 fn schema() -> UpdateHandler<Error> {
@@ -150,54 +260,46 @@ fn schema() -> UpdateHandler<Error> {
 fn message_handler() -> UpdateHandler<Error> {
     Update::filter_message()
         .enter_dialogue::<Message, InMemStorage<State>, State>()
-        .branch(
-            filter_command::<Command, _>()
-                .branch(
-                    case![State::Idle]
-                        .branch(case![Command::Start].endpoint(commands::idle::handle_start)),
-                )
-                .branch(
-                    case![State::Idle]
-                        .branch(case![Command::Menu].endpoint(commands::idle::handle_menu)),
-                )
-                .branch(
-                    case![State::Idle]
-                        .branch(case![Command::Help].endpoint(commands::idle::handle_help)),
-                )
-                .branch(
-                    case![State::Idle]
-                        .branch(case![Command::Voucher].endpoint(commands::idle::handle_voucher)),
-                )
-                .branch(
-                    case![State::Idle]
-                        .branch(case![Command::Admin].endpoint(commands::idle::handle_admin)),
-                )
-                .branch(
-                    case![State::Idle]
-                        .branch(case![Command::Createbot].endpoint(commands::idle::create_bot)),
-                ),
-        )
-        .branch(case![State::WaitingForVoucher].endpoint(commands::voucher::receive_voucher))
-        .branch(
-            case![State::AwaitingBotLogo { bot_uuid }]
-                .endpoint(commands::bot_management::handle_awaiting_logo),
-        )
-        .branch(
-            case![State::AwaitingBotStartText { bot_uuid }]
-                .endpoint(commands::bot_management::handle_awaiting_start_text),
-        )
-        .branch(
-            case![State::AwaitingBotBroadcast { bot_uuid }]
-                .endpoint(commands::bot_management::handle_awaiting_broadcast),
-        )
+        // Payments first: a pending dialogue (e.g. waiting for a voucher) must never swallow them.
         .branch(
             dptree::filter(|msg: Message| msg.successful_payment().is_some())
                 .endpoint(callbacks::rw_controller::handle_successful_payment_stars),
         )
-    // .branch(
-    //     dptree::filter(|msg: Message| msg.refunded_payment().is_some())
-    //         .endpoint(callbacks::rw_controller::handle_refunded_payment)
-    // )
+        // Commands work in any state and cancel a pending dialogue, so a user who
+        // changed their mind is never stuck in "waiting for a voucher code".
+        .branch(filter_command::<Command, _>().endpoint(route_command))
+        .branch(case![State::WaitingForVoucher].endpoint(commands::voucher::receive_voucher))
+        .branch(
+            case![State::AwaitingBotLogo].endpoint(commands::bot_management::handle_awaiting_logo),
+        )
+        .branch(
+            case![State::AwaitingBotStartText]
+                .endpoint(commands::bot_management::handle_awaiting_start_text),
+        )
+        .branch(
+            case![State::AwaitingBotBroadcast]
+                .endpoint(commands::bot_management::handle_awaiting_broadcast),
+        )
+}
+
+async fn route_command(
+    bot: MyBot,
+    msg: Message,
+    cmd: Command,
+    dialogue: MyDialogue,
+    state: Arc<AppState>,
+) -> HandlerResult {
+    dialogue.update(State::Idle).await?;
+
+    use commands::idle;
+    match cmd {
+        Command::Start => idle::handle_start(bot, msg, state).await,
+        Command::Menu => idle::handle_menu(bot, msg, state).await,
+        Command::Help => idle::handle_help(bot, msg, state).await,
+        Command::Voucher => idle::handle_voucher(bot, msg, state, dialogue).await,
+        Command::Admin => idle::handle_admin(bot, msg, state).await,
+        Command::Createbot => idle::create_bot(bot, msg, state).await,
+    }
 }
 
 fn callback_handler() -> UpdateHandler<Error> {
@@ -216,93 +318,88 @@ async fn route_callback(
     dialogue: MyDialogue,
     state: Arc<AppState>,
 ) -> HandlerResult {
-    let data = match &query.data {
-        Some(d) => d.clone(),
-        None => return Ok(()),
+    let Some(data) = query.data.clone() else {
+        return Ok(());
     };
 
-    info!("callback: {}", data);
+    let Ok(callback) = data.parse::<Callback>() else {
+        warn!("unknown callback from tg_id={}: {:?}", query.from.id, data);
+        bot.answer_callback_query(query.id).await?;
+        return Ok(());
+    };
 
-    let parts: Vec<&str> = data.split(':').collect();
+    let query_id = query.id.clone();
+    let lang = state.user_lang(query.from.id.0 as i64).await;
+    let result = dispatch_callback(bot.clone(), query, dialogue, state, callback).await;
 
-    match parts.as_slice() {
+    // A failed handler must still answer the button, or the client spins forever.
+    if let Err(e) = &result {
+        error!("❌ Callback {:?} failed: {:#}", data, e);
+        let _ = bot
+            .answer_callback_query(query_id)
+            .text(text::generic_error(lang))
+            .show_alert(true)
+            .await;
+    }
+    Ok(())
+}
+
+async fn dispatch_callback(
+    bot: MyBot,
+    query: CallbackQuery,
+    dialogue: MyDialogue,
+    state: Arc<AppState>,
+    callback: Callback,
+) -> HandlerResult {
+    use Callback::*;
+    use callbacks::{admin, bot_menu, menu, payment, rw_controller};
+
+    match callback {
         // ── Navigation ────────────────────────────────────────────────────────
-        ["menu"] => callbacks::menu::open(bot, query, state).await,
-        ["back_to_menu"] => callbacks::menu::back(bot, query, state).await,
-        ["account_menu"] => callbacks::menu::account(bot, query, state).await,
-        ["accept_tos"] => callbacks::menu::accept_tos(bot, query, state).await,
-        ["help_menu"] => callbacks::menu::help(bot, query, state).await,
-        ["help_windows"] => callbacks::menu::help_windows(bot, query, state).await,
-        ["help_mac"] => callbacks::menu::help_mac(bot, query, state).await,
-        ["help_ios"] => callbacks::menu::help_ios(bot, query, state).await,
-        ["help_android"] => callbacks::menu::help_android(bot, query, state).await,
-        ["create_bot_info"] => callbacks::menu::create_bot_info(bot, query, state).await,
-        ["delete"] => callbacks::menu::delete(bot, query, state).await,
-
-        // ── Bot Manage Center ──────────────────────────────────────────────────────────
-        ["manage_my_bot"] => callbacks::bot_menu::manage_my_bot(bot, query, state).await,
-        ["toggle_multi_bot"] => callbacks::bot_menu::toggle_multi_bot(bot, query, state).await,
-        ["manage_bot_prices"] => callbacks::bot_menu::manage_bot_prices(bot, query, state).await,
-        ["manage_bot_stats"] => callbacks::bot_menu::manage_bot_stats(bot, query, state).await,
-        ["edit_tariff", plan_id] => {
-            callbacks::bot_menu::edit_bot_tariffs(bot, query, state, plan_id).await
-        }
-        ["adj_p", plan_id, delta] => {
-            callbacks::bot_menu::adjust_bot_price(bot, query, state, plan_id, delta).await
-        }
-        ["manage_bot_logo"] => {
-            callbacks::bot_menu::request_bot_logo(bot, query, dialogue, state).await
-        }
-        ["manage_bot_text"] => {
-            callbacks::bot_menu::request_bot_start_text(bot, query, dialogue, state).await
-        }
-        ["manage_bot_broadcast"] => {
-            callbacks::bot_menu::request_bot_broadcast(bot, query, dialogue, state).await
-        }
-
-        // ── Language ──────────────────────────────────────────────────────────
-        ["language_en"] => callbacks::menu::set_language(bot, query, state, "en").await,
-        ["language_ru"] => callbacks::menu::set_language(bot, query, state, "ru").await,
+        Menu => menu::open(bot, query, state).await,
+        BackToMenu => menu::back(bot, query, state).await,
+        Account => menu::account(bot, query, state).await,
+        AcceptTos => menu::accept_tos(bot, query, state).await,
+        Help => menu::help(bot, query, state).await,
+        HelpPlatform(platform) => menu::help_platform(bot, query, state, platform).await,
+        CreateBotInfo => menu::create_bot_info(bot, query, state).await,
+        Delete => menu::delete(bot, query, state).await,
+        Language(lang) => menu::set_language(bot, query, state, lang).await,
 
         // ── Trial & Subscription ──────────────────────────────────────────────
-        ["trial_activate"] => callbacks::rw_controller::handle_trial(bot, query, state).await,
-        ["get_sub_link"] => callbacks::rw_controller::handle_get_sub_link(bot, query, state).await,
+        Trial => rw_controller::handle_trial(bot, query, state).await,
+        SubLink => rw_controller::handle_get_sub_link(bot, query, state).await,
 
-        // ── Referals ──────────────────────────────────────────────
-        ["referral_menu"] => callbacks::menu::referrals(bot, query, state).await,
-        ["withdraw_funds"] => callbacks::menu::referrals(bot, query, state).await,
+        // ── Referrals ─────────────────────────────────────────────────────────
+        Referrals => menu::referrals(bot, query, state).await,
+        WithdrawFunds => menu::withdraw(bot, query, state).await,
 
-        // ── Payment methods ───────────────────────────────────────────────────
-        ["payment_methods"] => callbacks::payment::select_method(bot, query, state).await,
-        ["pay_with_stars"] => callbacks::payment::select_stars(bot, query, state).await,
-        ["pay_with_crypto"] => callbacks::payment::select_crypto(bot, query, state).await,
-
-        // ── Stars plans: "stars_buy month" | "stars_buy six" | "stars_buy year"
-        ["stars_buy", duration] => {
-            callbacks::payment::create_stars_invoice(bot, query, state, duration).await
+        // ── Payment ───────────────────────────────────────────────────────────
+        PaymentMethods => payment::select_method(bot, query, state).await,
+        PayWithStars => payment::select_stars(bot, query, state).await,
+        PayWithCrypto => payment::select_crypto(bot, query, state).await,
+        StarsBuy(plan) => payment::create_stars_invoice(bot, query, state, plan).await,
+        CryptoPlans(asset) => payment::select_crypto_plan(bot, query, state, asset).await,
+        CryptoBuy(plan, asset) => {
+            payment::create_crypto_invoice(bot, query, state, plan, asset).await
         }
 
-        // ── Crypto currency: "crypto_plans USDT" | "crypto_plans BTC" | ...
-        ["crypto_plans", currency] => {
-            callbacks::payment::select_crypto_plan(bot, query, state, currency).await
+        // ── Bot Manage Center ─────────────────────────────────────────────────
+        ManageBot => bot_menu::manage_my_bot(bot, query, state).await,
+        ToggleMultiBot => bot_menu::toggle_multi_bot(bot, query, state).await,
+        ManagePrices => bot_menu::manage_bot_prices(bot, query, state).await,
+        ManageStats => bot_menu::manage_bot_stats(bot, query, state).await,
+        EditTariff(plan_id) => bot_menu::edit_bot_tariffs(bot, query, state, plan_id).await,
+        AdjustPrice { plan_id, cents } => {
+            bot_menu::adjust_bot_price(bot, query, state, plan_id, cents).await
         }
-
-        // ── Crypto invoice: "sub_buy month USDT 4.99"
-        ["sub_buy", duration, currency, amount] => {
-            callbacks::payment::create_crypto_invoice(bot, query, state, duration, currency, amount)
-                .await
-        }
+        ManageLogo => bot_menu::request_bot_logo(bot, query, dialogue, state).await,
+        ManageText => bot_menu::request_bot_start_text(bot, query, dialogue, state).await,
+        ManageBroadcast => bot_menu::request_bot_broadcast(bot, query, dialogue, state).await,
 
         // ── Admin ─────────────────────────────────────────────────────────────
-        ["admin_menu"] => callbacks::admin::menu(bot, query, state).await,
-        ["admin_voucher_create"] => callbacks::admin::voucher_duration(bot, query, state).await,
-        ["admin_voucher_new", days] => {
-            callbacks::admin::create_voucher(bot, query, state, days).await
-        }
-
-        _ => {
-            info!("unknown callback: {}", data);
-            Ok(())
-        }
+        AdminMenu => admin::menu(bot, query, state).await,
+        AdminVoucherCreate => admin::voucher_duration(bot, query, state).await,
+        AdminVoucherNew(days) => admin::create_voucher(bot, query, state, days).await,
     }
 }

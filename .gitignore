@@ -14,7 +14,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
-docker/initdb/02-seed.sql
 
 # Rust
 xbot/target/

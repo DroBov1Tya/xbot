@@ -1,107 +1,115 @@
 use teloxide::types::{
     InlineKeyboardButton as Btn, InlineKeyboardButtonKind, InlineKeyboardMarkup,
-    SwitchInlineQueryChosenChat,
+    SwitchInlineQueryChosenChat, WebAppInfo,
 };
+use url::Url;
 
-fn url(s: &str) -> reqwest::Url {
-    reqwest::Url::parse(s).expect("Invalid URL")
-}
+use super::{cb, link};
+use crate::app::bot::callback::{Callback, PRICE_STEPS_CENTS};
+use crate::app::bot::utils::text;
+use crate::app::database::plans::PlanWithBotPrice;
+use crate::app::domain::{Lang, Platform};
 
-macro_rules! cb {
-    ($label:expr, $data:expr) => {
-        Btn::callback($label, $data)
-    };
-}
-
-fn t<'a>(lang: &str, ru: &'a str, en: &'a str) -> &'a str {
-    if lang == "ru" { ru } else { en }
+fn to_menu(lang: Lang) -> Vec<Btn> {
+    vec![cb(
+        lang.pick("← В меню", "← Back to Menu"),
+        Callback::BackToMenu,
+    )]
 }
 
 // ======================== Главное меню ========================
 
-pub fn main_menu(lang: &str, trial_used: bool, is_owner: bool) -> InlineKeyboardMarkup {
-    let mut rows: Vec<Vec<Btn>> = vec![
-        vec![cb!(
-            t(lang, "👤 Мой аккаунт", "👤 My Account"),
-            "account_menu"
+pub fn main_menu(
+    lang: Lang,
+    trial_used: bool,
+    is_owner: bool,
+    trial_days: i64,
+    webapp: Option<Url>,
+) -> InlineKeyboardMarkup {
+    let mut rows: Vec<Vec<Btn>> = Vec::new();
+    if let Some(url) = webapp {
+        rows.push(vec![Btn::web_app(
+            lang.pick("📱 Открыть приложение", "📱 Open the app"),
+            WebAppInfo { url },
+        )]);
+    }
+    rows.extend([
+        vec![cb(
+            lang.pick("👤 Мой аккаунт", "👤 My Account"),
+            Callback::Account,
         )],
-        vec![cb!(
-            t(lang, "💳 Оплатить VPN", "💳 Buy VPN"),
-            "payment_methods"
+        vec![cb(
+            lang.pick("💳 Оплатить VPN", "💳 Buy VPN"),
+            Callback::PaymentMethods,
         )],
-    ];
+    ]);
 
     if !trial_used {
-        rows.push(vec![cb!(
-            t(lang, "🎁 Бесплатно на 3 дня", "🎁 3 Days Free Trial"),
-            "trial_activate"
+        rows.push(vec![cb(
+            lang.pick(
+                format!("🎁 Бесплатно на {} дн.", trial_days),
+                format!("🎁 {}-Day Free Trial", trial_days),
+            ),
+            Callback::Trial,
         )]);
     }
 
     if is_owner {
-        rows.push(vec![cb!(
-            t(lang, "⚙️ Настройки бота", "⚙️ Bot Settings"),
-            "manage_my_bot"
+        rows.push(vec![cb(
+            lang.pick("⚙️ Настройки бота", "⚙️ Bot Settings"),
+            Callback::ManageBot,
         )]);
     }
 
-    rows.push(vec![cb!(
-        t(lang, "🤝 Пригласить друга", "🤝 Invite Friends"),
-        "referral_menu"
+    rows.push(vec![cb(
+        lang.pick("🤝 Пригласить друга", "🤝 Invite Friends"),
+        Callback::Referrals,
     )]);
-
-    rows.push(vec![cb!(t(lang, "📖 Помощь?", "📖 Help?"), "help_menu")]);
+    rows.push(vec![cb(
+        lang.pick("📖 Помощь?", "📖 Help?"),
+        Callback::Help,
+    )]);
 
     InlineKeyboardMarkup::new(rows)
 }
 
 // ======================== Меню аккаунта ========================
 
-pub fn account_menu(lang: &str) -> InlineKeyboardMarkup {
-    let mut rows: Vec<Vec<Btn>> = vec![
-        vec![cb!(
-            t(lang, "🔗 Ссылка для подключения", "🔗 Connection Link"),
-            "get_sub_link"
+pub fn account_menu(lang: Lang) -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![
+        vec![cb(
+            lang.pick("🔗 Ссылка для подключения", "🔗 Connection Link"),
+            Callback::SubLink,
         )],
-        vec![cb!(
-            t(lang, "💳 Продлить подписку", "💳 Renew Subscription"),
-            "payment_methods"
+        vec![cb(
+            lang.pick("💳 Продлить подписку", "💳 Renew Subscription"),
+            Callback::PaymentMethods,
         )],
-    ];
-
-    rows.push(vec![cb!(
-        t(lang, "← В меню", "← Back to Menu"),
-        "back_to_menu"
-    )]);
-
-    InlineKeyboardMarkup::new(rows)
+        to_menu(lang),
+    ])
 }
 
 // ======================== Создание бота ========================
 
-pub fn create_bot_menu(lang: &str) -> InlineKeyboardMarkup {
-    InlineKeyboardMarkup::new(vec![vec![cb!(
-        t(lang, "← В меню", "← Back to Menu"),
-        "back_to_menu"
-    )]])
+pub fn create_bot_menu(lang: Lang) -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![to_menu(lang)])
 }
 
 // ======================== Реферальное меню ========================
 
 pub fn referral_menu(
-    lang: &str,
-    tg_id: i64,
-    bot_username: &str,
+    lang: Lang,
+    referral_link: &str,
     allow_multibot: bool,
 ) -> InlineKeyboardMarkup {
-    let referral_link = format!("https://t.me/{}?start=ref_{}", bot_username, tg_id);
-
     let mut rows = vec![
         vec![Btn {
-            text: t(lang, "📤 Поделиться ссылкой", "📤 Share Link").to_string(),
+            text: lang
+                .pick("📤 Поделиться ссылкой", "📤 Share Link")
+                .to_string(),
             kind: InlineKeyboardButtonKind::SwitchInlineQueryChosenChat(
                 SwitchInlineQueryChosenChat {
-                    query: Some(referral_link),
+                    query: Some(referral_link.to_string()),
                     allow_user_chats: true,
                     allow_bot_chats: false,
                     allow_group_chats: true,
@@ -109,165 +117,173 @@ pub fn referral_menu(
                 },
             ),
         }],
-        vec![cb!(
-            t(lang, "💸 Вывести деньги", "💸 Withdraw Money"),
-            "withdraw_funds"
+        vec![cb(
+            lang.pick("💸 Вывести деньги", "💸 Withdraw Money"),
+            Callback::WithdrawFunds,
         )],
     ];
 
     if allow_multibot {
-        rows.push(vec![cb!(
-            t(lang, "🤖 Создать своего бота", "🤖 Create Your Bot"),
-            "create_bot_info"
+        rows.push(vec![cb(
+            lang.pick("🤖 Создать своего бота", "🤖 Create Your Bot"),
+            Callback::CreateBotInfo,
         )]);
     }
 
-    rows.push(vec![cb!(
-        t(lang, "← В меню", "← Back to Menu"),
-        "back_to_menu"
-    )]);
-
+    rows.push(to_menu(lang));
     InlineKeyboardMarkup::new(rows)
 }
 
 // ======================== Управление ботом ========================
 
-pub fn bot_management_menu(lang: &str) -> InlineKeyboardMarkup {
+pub fn bot_management_menu(lang: Lang) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
-        vec![cb!(
-            t(lang, "📊 Статистика", "📊 Statistics"),
-            "manage_bot_stats"
+        vec![cb(
+            lang.pick("📊 Статистика", "📊 Statistics"),
+            Callback::ManageStats,
         )],
-        vec![cb!(
-            t(lang, "🏷 Изменить цены", "🏷 Change Prices"),
-            "manage_bot_prices"
+        vec![cb(
+            lang.pick("🏷 Изменить цены", "🏷 Change Prices"),
+            Callback::ManagePrices,
         )],
-        vec![cb!(
-            t(lang, "🌐 Копии бота (вкл/выкл)", "🌐 Bot Clones (on/off)"),
-            "toggle_multi_bot"
+        vec![cb(
+            lang.pick("🌐 Копии бота (вкл/выкл)", "🌐 Bot Clones (on/off)"),
+            Callback::ToggleMultiBot,
         )],
         vec![
-            cb!(
-                t(lang, "🖼 Изменить картинку", "🖼 Change Image"),
-                "manage_bot_logo"
+            cb(
+                lang.pick("🖼 Изменить картинку", "🖼 Change Image"),
+                Callback::ManageLogo,
             ),
-            cb!(
-                t(lang, "📝 Текст приветствия", "📝 Welcome Message"),
-                "manage_bot_text"
+            cb(
+                lang.pick("📝 Текст приветствия", "📝 Welcome Message"),
+                Callback::ManageText,
             ),
         ],
-        vec![cb!(
-            t(lang, "📢 Написать всем", "📢 Message to All"),
-            "manage_bot_broadcast"
+        vec![cb(
+            lang.pick("📢 Написать всем", "📢 Message to All"),
+            Callback::ManageBroadcast,
         )],
-        vec![cb!(t(lang, "← В меню", "← Back to Menu"), "back_to_menu")],
+        to_menu(lang),
     ])
 }
 
 // ======================== Тарифы ========================
 
-pub fn bot_plans_keyboard(lang: &str) -> InlineKeyboardMarkup {
-    InlineKeyboardMarkup::new(vec![
-        vec![
-            cb!(t(lang, "1 месяц", "1 month"), "edit_tariff:1"),
-            cb!(t(lang, "3 месяца", "3 months"), "edit_tariff:2"),
-        ],
-        vec![
-            cb!(t(lang, "6 месяцев", "6 months"), "edit_tariff:3"),
-            cb!(t(lang, "1 год", "1 year"), "edit_tariff:4"),
-        ],
-        vec![cb!(t(lang, "← Назад", "← Back"), "manage_my_bot")],
-    ])
+pub fn bot_plans_keyboard(lang: Lang, plans: &[PlanWithBotPrice]) -> InlineKeyboardMarkup {
+    let mut rows: Vec<Vec<Btn>> = plans
+        .chunks(2)
+        .map(|pair| {
+            pair.iter()
+                .map(|p| {
+                    cb(
+                        text::plan_label(lang, p.duration_days),
+                        Callback::EditTariff(p.id),
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    rows.push(vec![cb(
+        lang.pick("← Назад", "← Back"),
+        Callback::ManageBot,
+    )]);
+    InlineKeyboardMarkup::new(rows)
 }
 
-pub fn edit_price_keyboard(lang: &str, plan_id: i32) -> InlineKeyboardMarkup {
+pub fn edit_price_keyboard(lang: Lang, plan_id: i32) -> InlineKeyboardMarkup {
+    let step = |cents: i64| {
+        let sign = if cents < 0 { "−" } else { "+" };
+        let abs = cents.abs();
+        cb(
+            format!("{} ${}.{:02}", sign, abs / 100, abs % 100),
+            Callback::AdjustPrice { plan_id, cents },
+        )
+    };
+
     InlineKeyboardMarkup::new(vec![
-        vec![
-            cb!("− $1.00", format!("adj_p:{}:-1.0", plan_id)),
-            cb!("− $0.50", format!("adj_p:{}:-0.50", plan_id)),
-            cb!("− $0.10", format!("adj_p:{}:-0.10", plan_id)),
-            cb!("− $0.01", format!("adj_p:{}:-0.01", plan_id)),
-        ],
-        vec![
-            cb!("+ $0.01", format!("adj_p:{}:0.01", plan_id)),
-            cb!("+ $0.10", format!("adj_p:{}:0.10", plan_id)),
-            cb!("+ $0.50", format!("adj_p:{}:0.50", plan_id)),
-            cb!("+ $1.00", format!("adj_p:{}:1.0", plan_id)),
-        ],
-        vec![cb!(t(lang, "← Назад", "← Back"), "manage_bot_prices")],
+        PRICE_STEPS_CENTS[..4].iter().copied().map(step).collect(),
+        PRICE_STEPS_CENTS[4..].iter().copied().map(step).collect(),
+        vec![cb(lang.pick("← Назад", "← Back"), Callback::ManagePrices)],
     ])
 }
 
 // ======================== Справка по платформам ========================
 
-pub fn help_platforms(lang: &str) -> InlineKeyboardMarkup {
+fn static_url(raw: &str) -> Url {
+    Url::parse(raw).expect("static URL is valid")
+}
+
+pub fn help_platforms(lang: Lang, support_url: Url, tos_url: Url) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
-        vec![cb!("🪟 Windows", "help_windows"), cb!("🍏 Mac", "help_mac")],
-        vec![cb!("📱 iOS", "help_ios"), cb!("🤖 Android", "help_android")],
-        vec![Btn {
-            text: t(lang, "⬇️ Скачать Happ", "⬇️ Download Happ").to_string(),
-            kind: InlineKeyboardButtonKind::Url(url("https://github.com/Happ-proxy")),
-        }],
-        vec![Btn {
-            text: t(lang, "🙋 Поддержка", "🙋 Support").to_string(),
-            kind: InlineKeyboardButtonKind::Url(url("https://t.me/talon_admin")),
-        }],
-        vec![Btn {
-            text: t(lang, "📜 Условия использования", "📜 Terms of Service").to_string(),
-            kind: InlineKeyboardButtonKind::Url(url(
-                "https://telegra.ph/Usloviya-ispolzovaniya-07-03-2",
-            )),
-        }],
-        vec![cb!(t(lang, "← В меню", "← Back to Menu"), "back_to_menu")],
+        vec![
+            cb("🪟 Windows", Callback::HelpPlatform(Platform::Windows)),
+            cb("🍏 Mac", Callback::HelpPlatform(Platform::Mac)),
+        ],
+        vec![
+            cb("📱 iOS", Callback::HelpPlatform(Platform::Ios)),
+            cb("🤖 Android", Callback::HelpPlatform(Platform::Android)),
+        ],
+        vec![link(
+            lang.pick("⬇️ Скачать Happ", "⬇️ Download Happ"),
+            static_url(Platform::Windows.download_url()),
+        )],
+        vec![link(lang.pick("🙋 Поддержка", "🙋 Support"), support_url)],
+        vec![link(
+            lang.pick("📜 Условия использования", "📜 Terms of Service"),
+            tos_url,
+        )],
+        to_menu(lang),
     ])
 }
 
-pub fn tos_accept(lang: &str) -> InlineKeyboardMarkup {
+pub fn tos_accept(lang: Lang, tos_url: Url) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
-        vec![Btn {
-            text: t(
-                lang,
-                "📄 Ознакомиться с условиями",
-                "📄 Read Terms of Service",
-            )
-            .to_string(),
-            kind: InlineKeyboardButtonKind::Url(url(
-                "https://telegra.ph/Usloviya-ispolzovaniya-07-03-2",
-            )),
-        }],
-        vec![cb!(t(lang, "✅ Принимаю", "✅ I Agree"), "accept_tos")],
+        vec![link(
+            lang.pick("📄 Ознакомиться с условиями", "📄 Read Terms of Service"),
+            tos_url,
+        )],
+        vec![cb(
+            lang.pick("✅ Принимаю", "✅ I Agree"),
+            Callback::AcceptTos,
+        )],
     ])
 }
 
-pub fn help_platform_footer(lang: &str, download_url: &str) -> InlineKeyboardMarkup {
+pub fn help_platform_footer(lang: Lang, platform: Platform) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
-        vec![Btn {
-            text: t(lang, "⬇️ Скачать Happ", "⬇️ Download Happ").to_string(),
-            kind: InlineKeyboardButtonKind::Url(url(download_url)),
-        }],
-        vec![cb!(
-            t(lang, "← К выбору устройств", "← Back to Devices"),
-            "help_menu"
+        vec![link(
+            lang.pick("⬇️ Скачать Happ", "⬇️ Download Happ"),
+            static_url(platform.download_url()),
+        )],
+        vec![cb(
+            lang.pick("← К выбору устройств", "← Back to Devices"),
+            Callback::Help,
         )],
     ])
 }
 
 // ======================== Вспомогательные клавиатуры ========================
 
-pub fn back(lang: &str) -> InlineKeyboardMarkup {
-    InlineKeyboardMarkup::new(vec![vec![cb!(
-        t(lang, "← В меню", "← Back to Menu"),
-        "back_to_menu"
-    )]])
+pub fn back(lang: Lang) -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![to_menu(lang)])
 }
 
 pub fn choose_language() -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
-        vec![cb!("🇬🇧 English", "language_en")],
-        vec![cb!("🇷🇺 Русский", "language_ru")],
+        vec![cb("🇬🇧 English", Callback::Language(Lang::En))],
+        vec![cb("🇷🇺 Русский", Callback::Language(Lang::Ru))],
     ])
 }
 
-pub fn delete(lang: &str) -> InlineKeyboardMarkup {
-    InlineKeyboardMarkup::new(vec![vec![cb!(t(lang, "✕ Закрыть", "✕ Close"), "delete")]])
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn static_download_urls_are_valid() {
+        for platform in Platform::ALL {
+            assert!(Url::parse(platform.download_url()).is_ok());
+        }
+    }
 }

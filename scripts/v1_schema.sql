@@ -1,3 +1,6 @@
+-- Schema of xbot v1, kept as the reference for migrate_v1_to_v2.sql.
+-- New installs do not use it: the binary applies migrations/ on start.
+
 CREATE TABLE plans (
     id              SERIAL PRIMARY KEY,
     name            TEXT NOT NULL,

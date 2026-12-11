@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="format-detection" content="telephone=no">
+  <title>VPN</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <main id="screen-loading" class="screen center">
+    <div class="spinner" aria-hidden="true"></div>
+    <p class="muted" data-i18n="loading"></p>
+  </main>
+
+  <main id="screen-outside" class="screen center" hidden>
+    <h1 data-i18n="outside_title"></h1>
+    <p class="muted" data-i18n="outside_text"></p>
+  </main>
+
+  <main id="screen-fatal" class="screen center" hidden>
+    <h1 data-i18n="fatal_title"></h1>
+    <p id="fatal-text" class="muted"></p>
+    <button id="fatal-retry" class="btn primary" type="button" data-i18n="retry"></button>
+  </main>
+
+  <main id="screen-tos" class="screen" hidden>
+    <section class="card">
+      <h1 data-i18n="tos_title"></h1>
+      <p class="muted" data-i18n="tos_text"></p>
+      <div class="stack">
+        <button id="tos-open" class="btn secondary" type="button" data-i18n="tos_read"></button>
+        <button id="tos-accept" class="btn primary" type="button" data-i18n="tos_agree"></button>
+      </div>
+    </section>
+  </main>
+
+  <div id="screen-app" class="screen" hidden>
+    <nav class="tabs" role="tablist" data-i18n-label="tabs_label">
+      <button id="tab-home" class="tab" type="button" role="tab" aria-controls="view-home" aria-selected="true" data-view="home" data-i18n="tab_home"></button>
+      <button id="tab-buy" class="tab" type="button" role="tab" aria-controls="view-buy" aria-selected="false" tabindex="-1" data-view="buy" data-i18n="tab_buy"></button>
+      <button id="tab-guide" class="tab" type="button" role="tab" aria-controls="view-guide" aria-selected="false" tabindex="-1" data-view="guide" data-i18n="tab_guide"></button>
+      <button id="tab-ref" class="tab" type="button" role="tab" aria-controls="view-ref" aria-selected="false" tabindex="-1" data-view="ref" data-i18n="tab_ref"></button>
+    </nav>
+
+    <aside id="pay-note" class="card note" hidden>
+      <p id="pay-note-text"></p>
+      <div class="row">
+        <button id="pay-refresh" class="btn primary" type="button" data-i18n="refresh"></button>
+        <button id="pay-dismiss" class="btn secondary" type="button" data-i18n="dismiss"></button>
+      </div>
+    </aside>
+
+    <main>
+      <section id="view-home" class="view" role="tabpanel" aria-labelledby="tab-home">
+        <div id="sub-card" class="card status">
+          <h1 id="sub-title"></h1>
+          <p id="sub-detail" class="muted"></p>
+        </div>
+
+        <div id="conn-card" class="card" hidden>
+          <h2 data-i18n="conn_title"></h2>
+          <label for="sub-url" class="muted" data-i18n="conn_hint"></label>
+          <input id="sub-url" class="field mono" type="text" readonly spellcheck="false" autocomplete="off">
+          <div class="row">
+            <button id="sub-copy" class="btn secondary" type="button" data-i18n="copy"></button>
+            <button id="qr-toggle" class="btn secondary" type="button" aria-expanded="false" aria-controls="qr-wrap"></button>
+          </div>
+          <div id="qr-wrap" class="qr" hidden>
+            <img id="qr-img" width="220" height="220" data-i18n-alt="qr_alt" alt="">
+          </div>
+        </div>
+
+        <div id="trial-card" class="card" hidden>
+          <h2 data-i18n="trial_title"></h2>
+          <p id="trial-text" class="muted"></p>
+          <button id="trial-btn" class="btn secondary" type="button" data-i18n="trial_btn"></button>
+        </div>
+
+        <button id="buy-cta" class="btn primary" type="button"></button>
+      </section>
+
+      <section id="view-buy" class="view" role="tabpanel" aria-labelledby="tab-buy" hidden>
+        <div class="card">
+          <h2 id="method-label" data-i18n="method_label"></h2>
+          <div class="segmented" role="group" aria-labelledby="method-label">
+            <button class="seg" type="button" aria-pressed="true" data-method="stars" data-i18n="method_stars"></button>
+            <button id="method-crypto" class="seg" type="button" aria-pressed="false" data-method="crypto" data-i18n="method_crypto"></button>
+          </div>
+          <div id="asset-field" class="field-group" hidden>
+            <label for="asset-select" class="muted" data-i18n="asset_label"></label>
+            <select id="asset-select" class="field"></select>
+          </div>
+        </div>
+
+        <h2 class="section-title" data-i18n="plans_title"></h2>
+        <ul id="plan-list" class="plan-list"></ul>
+        <p id="plans-empty" class="muted center-text" data-i18n="plans_empty" hidden></p>
+      </section>
+
+      <section id="view-guide" class="view" role="tabpanel" aria-labelledby="tab-guide" hidden>
+        <div class="card">
+          <h2 id="platform-label" data-i18n="guide_title"></h2>
+          <div class="segmented four" role="group" aria-labelledby="platform-label">
+            <button class="seg" type="button" aria-pressed="false" data-platform="windows">Windows</button>
+            <button class="seg" type="button" aria-pressed="false" data-platform="macos">macOS</button>
+            <button class="seg" type="button" aria-pressed="false" data-platform="ios">iOS</button>
+            <button class="seg" type="button" aria-pressed="false" data-platform="android">Android</button>
+          </div>
+          <ol id="guide-steps" class="steps"></ol>
+          <button id="guide-download" class="btn primary" type="button"></button>
+        </div>
+
+        <div class="card">
+          <h2 data-i18n="support_title"></h2>
+          <button id="support-btn" class="btn secondary" type="button" data-i18n="support"></button>
+        </div>
+      </section>
+
+      <section id="view-ref" class="view" role="tabpanel" aria-labelledby="tab-ref" hidden>
+        <div class="card">
+          <h2 data-i18n="ref_title"></h2>
+          <p id="ref-text" class="muted"></p>
+          <label for="ref-link" class="muted" data-i18n="ref_link_label"></label>
+          <input id="ref-link" class="field mono" type="text" readonly spellcheck="false" autocomplete="off">
+          <div class="row">
+            <button id="ref-copy" class="btn secondary" type="button" data-i18n="copy"></button>
+            <button id="ref-share" class="btn primary" type="button" data-i18n="share"></button>
+          </div>
+        </div>
+        <dl id="ref-stats" class="stats"></dl>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

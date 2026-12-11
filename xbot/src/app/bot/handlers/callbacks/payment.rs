@@ -1,80 +1,38 @@
 use std::sync::Arc;
 
 use anyhow::{Error, Result};
-use rust_decimal::prelude::ToPrimitive;
-use teloxide::types::InputFile;
 use teloxide::{
     prelude::*,
-    types::{CallbackQuery, LabeledPrice, ParseMode},
+    types::{CallbackQuery, ParseMode},
 };
 use tracing::error;
 
+use crate::app::bot::callback::Callback;
 use crate::app::bot::handlers::buttons;
-use crate::app::bot::runner::AppState;
-use crate::app::bot::runner::MyBot;
+use crate::app::bot::runner::{AppState, MyBot};
 use crate::app::bot::utils::{register::resolve_callback, text};
-use crate::app::database::{plans, rates, user};
+use crate::app::domain::{Asset, Lang, PlanCode};
 use crate::app::services::payments_service;
-use crate::config;
 
 // Helpers
 
-fn duration_to_days(duration: &str) -> Option<(i64, u32)> {
-    // (days, stars_price)
-    match duration {
-        "3day" => Some((3, config::cfg().stars_3day)),
-        "week" => Some((7, config::cfg().stars_week)),
-        "month" => Some((30, config::cfg().stars_month)),
-        "three" => Some((90, config::cfg().stars_three)),
-        "six" => Some((180, config::cfg().stars_six)),
-        "year" => Some((365, config::cfg().stars_year)),
-        _ => None,
+fn invoice_description(plan: PlanCode, lang: Lang) -> &'static str {
+    match plan {
+        PlanCode::Day3 => lang.pick("📱 Подписка на 3 дня", "📱 3-Day Subscription"),
+        PlanCode::Week => lang.pick("📱 Подписка на неделю", "📱 1-Week Subscription"),
+        PlanCode::Month => lang.pick("⏳ Подписка на 1 месяц", "⏳ 1 Month Subscription"),
+        PlanCode::Three => lang.pick("🗓️ Подписка на 3 месяца", "🗓️ 3 Months Subscription"),
+        PlanCode::Six => lang.pick("🕰 Подписка на 6 месяцев", "🕰 6 Months Subscription"),
+        PlanCode::Year => lang.pick("🌍 Подписка на 1 год", "🌍 1 Year Subscription"),
     }
 }
 
-fn duration_label(duration: &str, lang: &str) -> &'static str {
-    match (duration, lang) {
-        ("3day", "ru") => "📱 Подписка на 3 дня",
-        ("3day", _) => "📱 3-Day Subscription",
-        ("week", "ru") => "📱 Подписка на неделю",
-        ("week", _) => "📱 1-Week Subscription",
-        ("month", "ru") => "⏳ Подписка на 1 месяц",
-        ("month", _) => "⏳ 1 Month Subscription",
-        ("three", "ru") => "🗓️ Подписка на 3 месяца",
-        ("three", _) => "🗓️ 3 Months Subscription",
-        ("six", "ru") => "🕰 Подписка на 6 месяцев",
-        ("six", _) => "🕰 6 Months Subscription",
-        ("year", "ru") => "🌍 Подписка на 1 год",
-        ("year", _) => "🌍 1 Year Subscription",
-        _ => "Subscription",
-    }
-}
-
-fn plan_id_for_duration(duration: &str) -> Option<i32> {
-    match duration {
-        "3day" => Some(5),
-        "week" => Some(6),
-        "month" => Some(1),
-        "three" => Some(2),
-        "six" => Some(3),
-        "year" => Some(4),
-        _ => None,
-    }
-}
-
-async fn fetch_prices(
-    ticker: &str,
-    state: &Arc<AppState>,
-) -> Option<(f64, f64, f64, f64, f64, f64)> {
-    match payments_service::get_subscription_prices(ticker, &state.pool, &state.bot_info.bot_uuid)
-        .await
-    {
-        Ok(p) => Some((p.day3, p.week, p.month, p.three, p.six, p.year)),
-        Err(e) => {
-            error!("fetch_prices ticker={} err={}", ticker, e);
-            None
-        }
-    }
+async fn alert(bot: &MyBot, query: &CallbackQuery, message: String) -> Result<()> {
+    bot.answer_callback_query(query.id.clone())
+        .text(message)
+        .show_alert(true)
+        .await?;
+    Ok(())
 }
 
 // Payment Methods
@@ -87,7 +45,7 @@ pub async fn select_method(
     let Some(ctx) = resolve_callback(&query, &state).await else {
         return Ok(());
     };
-    let lang = ctx.user.language.as_str();
+    let lang = ctx.user.lang;
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::payment_methods(lang))
@@ -109,217 +67,64 @@ pub async fn select_stars(
     let Some(ctx) = resolve_callback(&query, &state).await else {
         return Ok(());
     };
-    let lang = ctx.user.language.as_str();
+    let lang = ctx.user.lang;
 
-    let bot_plans = plans::get_plans_with_bot_prices(&state.bot_info.bot_uuid, &state.pool)
-        .await
-        .map_err(|e| anyhow::anyhow!("failed to get plans for bot: {}", e))?;
-
-    let xtr_rate = rates::get_xtr_rate(&state.pool).await.unwrap_or_else(|| {
-        tracing::warn!("XTR rate not found in DB, using fallback 0.013");
-        0.013
-    });
-
-    let mut price_stars = |plan_id: i32| -> i64 {
-        bot_plans
-            .iter()
-            .find(|p| p.id == plan_id)
-            .and_then(|p| {
-                let usd = p.bot_price.to_f64()?;
-                let stars = if xtr_rate > 0.0 {
-                    (usd / xtr_rate).ceil() as i64
-                } else {
-                    (usd / 0.013).ceil() as i64
-                };
-                Some(stars.max(1))
-            })
-            .unwrap_or(0)
-    };
-
-    let price_3days = price_stars(5);
-    let price_1_week = price_stars(6);
-    let price_1_month = price_stars(1);
-    let price_3_months = price_stars(2);
-    let price_6_months = price_stars(3);
-    let price_1_year = price_stars(4);
-
-    if price_3days <= 0
-        && price_1_week <= 0
-        && price_1_month <= 0
-        && price_3_months <= 0
-        && price_6_months <= 0
-        && price_1_year <= 0
-    {
-        bot.answer_callback_query(query.id)
-            .text("❌ Ошибка получения цен. Обратитесь в поддержку.")
-            .show_alert(true)
-            .await?;
-        return Ok(());
+    let quotes = payments_service::stars_quotes(&state.ctx, state.bot_info.bot_uuid).await?;
+    if quotes.is_empty() {
+        return alert(&bot, &query, text::generic_error(lang)).await;
     }
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::stars_plans(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(buttons::payment::stars_plans(
-            lang,
-            [
-                price_3days,
-                price_1_week,
-                price_1_month,
-                price_3_months,
-                price_6_months,
-                price_1_year,
-            ],
-        ))
+        .reply_markup(buttons::payment::stars_plans(lang, &quotes))
         .await?;
 
     bot.answer_callback_query(query.id).await?;
     Ok(())
 }
 
+/// The invoice is issued by the main bot, which receives the Stars; the payload
+/// carries the bot the user bought in. See `rw_controller::handle_successful_payment_stars`.
 pub async fn create_stars_invoice(
     bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
-    duration: &str,
+    plan_code: PlanCode,
 ) -> Result<(), Error> {
     let Some(ctx) = resolve_callback(&query, &state).await else {
         return Ok(());
     };
+    let lang = ctx.user.lang;
+    let bot_uuid = state.bot_info.bot_uuid;
 
-    let lang = ctx.user.language.as_str();
-
-    let plan_id = plan_id_for_duration(duration)
-        .ok_or_else(|| anyhow::anyhow!("unknown duration: {}", duration))?;
-
-    let bot_plans = plans::get_plans_with_bot_prices(&state.bot_info.bot_uuid, &state.pool)
-        .await
-        .map_err(|e| anyhow::anyhow!("failed to get plans for bot: {}", e))?;
-
-    let plan = bot_plans
-        .into_iter()
-        .find(|p| p.id == plan_id)
-        .ok_or_else(|| anyhow::anyhow!("plan id={} not found", plan_id))?;
-
-    let price_usd = plan.bot_price.to_f64().unwrap_or(0.0);
-
-    let price_stars: i64 = match rates::get_xtr_rate(&state.pool).await {
-        Some(rate) if rate > 0.0 => (price_usd / rate).ceil() as i64,
-        _ => {
-            tracing::warn!("XTR rate not found in DB, using fallback 0.013");
-            (price_usd / 0.013).ceil() as i64
+    let invoice_link = match payments_service::stars_invoice_link(
+        &state.ctx,
+        bot_uuid,
+        plan_code,
+        ctx.user.tg_id,
+        lang,
+    )
+    .await
+    {
+        Ok(link) => link,
+        Err(e) => {
+            error!("stars_invoice_link tg_id={} err={:#}", ctx.user.tg_id, e);
+            return alert(&bot, &query, text::invoice_failed(lang)).await;
         }
     };
-
-    if price_stars <= 0 {
-        bot.answer_callback_query(query.id)
-            .text("❌ Некорректная цена. Обратитесь в поддержку.")
-            .show_alert(true)
-            .await?;
-        return Ok(());
-    }
-
-    let main_bot = teloxide::Bot::new(&config::cfg().bot_token);
-
-    let (title, description) = match lang {
-        "ru" => (
-            format!("VPN на {}", plan.name),
-            format!("Подписка {}", plan.name),
-        ),
-        _ => (
-            format!("VPN for {}", plan.name),
-            format!("Subscription {}", plan.name),
-        ),
-    };
-
-    let payment_key = ctx.user.tg_id.to_string();
-    let payload = format!(
-        "stars:{}:{}:{}",
-        state.bot_info.bot_uuid, plan_id, payment_key
-    );
-
-    let invoice_link = main_bot
-        .create_invoice_link(
-            title,
-            description,
-            payload,
-            "XTR",
-            vec![LabeledPrice {
-                label: "VPN".to_string(),
-                amount: price_stars as u32,
-            }],
-        )
-        .await
-        .map_err(|e| anyhow::anyhow!("create_invoice_link failed: {}", e))?;
-
-    bot.answer_callback_query(query.id.clone()).await?;
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::stars_invoice(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(buttons::payment::invoice_stars(
+        .reply_markup(buttons::payment::invoice(
             lang,
             invoice_link,
-            price_stars,
+            Callback::PayWithStars,
         ))
         .await?;
 
-    let key = payment_key.clone();
-    let tg_id = ctx.user.tg_id;
-    let pool = state.pool.clone();
-    let bot_clone = bot.clone();
-    let chat_id = ctx.user.chat_id;
-    let lang_owned = lang.to_string();
-
-    tokio::spawn(async move {
-        use tokio::time::{Duration, sleep};
-
-        for _ in 0..(3600 / 10) {
-            match payments_service::is_stars_payment_done(&pool, &key).await {
-                Ok(true) => {
-                    let sub_url = match user::get_subscription_sub_url(tg_id, &pool).await {
-                        Ok(Some(url)) => url,
-                        Ok(None) => {
-                            error!("sub_url not found after stars payment tg_id={}", tg_id);
-                            break;
-                        }
-                        Err(e) => {
-                            error!("get_subscription_sub_url tg_id={} err={}", tg_id, e);
-                            break;
-                        }
-                    };
-
-                    let image_filename = match plan_id {
-                        1 | 2 | 3 | 4 => format!("{}.jpg", plan_id),
-                        _ => "1.jpg".to_string(),
-                    };
-
-                    let photo_path = format!("./images/{}", image_filename);
-                    let photo = InputFile::file(photo_path.clone());
-
-                    if let Err(e) = bot_clone
-                        .send_photo(chat_id, photo)
-                        .caption(text::stars_done(lang_owned.as_str(), sub_url))
-                        .parse_mode(ParseMode::Html)
-                        .await
-                    {
-                        error!(
-                            "notify user after stars payment tg_id={} key={} err={}",
-                            tg_id, key, e
-                        );
-                    }
-
-                    break;
-                }
-                Ok(false) => sleep(Duration::from_secs(10)).await,
-                Err(e) => {
-                    error!("check stars payment key={} err={}", key, e);
-                    sleep(Duration::from_secs(10)).await;
-                }
-            }
-        }
-    });
-
+    bot.answer_callback_query(query.id).await?;
     Ok(())
 }
 
@@ -333,7 +138,7 @@ pub async fn select_crypto(
     let Some(ctx) = resolve_callback(&query, &state).await else {
         return Ok(());
     };
-    let lang = ctx.user.language.as_str();
+    let lang = ctx.user.lang;
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::crypto_currencies(lang))
@@ -349,95 +154,79 @@ pub async fn select_crypto_plan(
     bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
-    currency: &str,
+    asset: Asset,
 ) -> Result<(), Error> {
     let Some(ctx) = resolve_callback(&query, &state).await else {
         return Ok(());
     };
-    let lang = ctx.user.language.as_str();
+    let lang = ctx.user.lang;
 
-    let Some((day3, week, one, three, six, year)) = fetch_prices(currency, &state).await else {
-        bot.answer_callback_query(query.id)
-            .text("❌ Не удалось загрузить цены, попробуйте позже.")
-            .await?;
-        return Ok(());
-    };
+    let quotes =
+        match payments_service::crypto_quotes(&state.ctx, asset, state.bot_info.bot_uuid).await {
+            Ok(q) if !q.is_empty() => q,
+            Ok(_) => return alert(&bot, &query, text::generic_error(lang)).await,
+            Err(e) => {
+                error!("crypto_quotes asset={} err={:#}", asset, e);
+                return alert(&bot, &query, text::prices_unavailable(lang)).await;
+            }
+        };
 
-    let round4 = |v: f64| (v * 10_000.0).round() / 10_000.0;
-    let (day3, week, one, three, six, year) = (
-        round4(day3),
-        round4(week),
-        round4(one),
-        round4(three),
-        round4(six),
-        round4(year),
-    );
-
-    let is_btc = currency.eq_ignore_ascii_case("BTC");
-    let (day3, week, one, three) = if is_btc {
-        (0.0, 0.0, 0.0, 0.0)
-    } else {
-        (day3, week, one, three)
-    };
+    let lines: Vec<(i32, String)> = quotes
+        .iter()
+        .map(|q| (q.duration_days, q.amount.to_string()))
+        .collect();
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
-        .caption(text::crypto_plan(
-            lang, currency, day3, week, one, three, six, year,
-        ))
+        .caption(text::crypto_plan(lang, asset, &lines))
         .parse_mode(ParseMode::Html)
-        .reply_markup(buttons::payment::crypto_plans(
-            lang, currency, day3, week, one, three, six, year,
-        ))
+        .reply_markup(buttons::payment::crypto_plans(lang, asset, &quotes))
         .await?;
 
     bot.answer_callback_query(query.id).await?;
     Ok(())
 }
 
+/// The amount is computed here; the client only chooses the plan and the asset.
 pub async fn create_crypto_invoice(
     bot: MyBot,
     query: CallbackQuery,
     state: Arc<AppState>,
-    duration: &str,
-    currency: &str,
-    amount: &str,
+    plan: PlanCode,
+    asset: Asset,
 ) -> Result<(), Error> {
     let Some(ctx) = resolve_callback(&query, &state).await else {
         return Ok(());
     };
-    let lang = ctx.user.language.as_str();
-    let plan_id = plan_id_for_duration(duration)
-        .ok_or_else(|| anyhow::anyhow!("unknown duration: {}", duration))?;
+    let lang = ctx.user.lang;
 
-    let invoice = match payments_service::create_cryptobot_invoice(
+    let pay_url = match payments_service::create_cryptobot_invoice(
+        &state.ctx,
         ctx.user.tg_id,
-        state.bot_info.bot_uuid.clone(),
-        currency.to_string(),
-        amount.to_string(),
-        duration_label(duration, lang).to_string(),
-        plan_id,
-        &state.pool,
+        state.bot_info.bot_uuid,
+        asset,
+        plan,
+        invoice_description(plan, lang),
     )
     .await
     {
-        Ok(inv) => inv,
+        Ok(url) => url,
         Err(e) => {
             error!(
-                "create_crypto_invoice tg_id={} currency={} err={}",
-                ctx.user.tg_id, currency, e
+                "create_crypto_invoice tg_id={} asset={} err={:#}",
+                ctx.user.tg_id, asset, e
             );
-            bot.answer_callback_query(query.id)
-                .text("❌ Ошибка создания инвойса. Попробуйте позже.")
-                .show_alert(true)
-                .await?;
-            return Ok(());
+            return alert(&bot, &query, text::invoice_failed(lang)).await;
         }
     };
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::invoice(lang))
         .parse_mode(ParseMode::Html)
-        .reply_markup(buttons::payment::invoice(lang, &invoice.pay_url))
+        .reply_markup(buttons::payment::invoice(
+            lang,
+            pay_url,
+            Callback::PayWithCrypto,
+        ))
         .await?;
 
     bot.answer_callback_query(query.id).await?;

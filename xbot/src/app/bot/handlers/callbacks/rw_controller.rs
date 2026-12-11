@@ -1,46 +1,18 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use rust_decimal::{Decimal, prelude::FromPrimitive};
 use teloxide::{
     prelude::*,
     types::{Message, ParseMode, PreCheckoutQuery},
 };
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
-use crate::app::bot::runner::MyBot;
-use crate::app::bot::utils::register::resolve_callback;
-use crate::app::bot::{runner::AppState, utils::register::resolve_message};
-use crate::app::database::plans;
-use crate::app::database::{rates, user as db};
-use crate::app::services::payments_service;
-use crate::app::services::subscription_service::{self, activate_trial};
-use crate::config;
-
-// Helpers
-
-async fn notify_referrer(bot: &MyBot, referrer_tg_id: i64, pool: &sqlx::PgPool) {
-    let lang = db::get_user_language(referrer_tg_id, pool)
-        .await
-        .unwrap_or_default();
-
-    let text = match lang.as_str() {
-        "ru" => format!(
-            "🤝 Ваш друг оформил подписку - вам начислено <b>+{} дней</b>.",
-            config::cfg().referral_bonus_days
-        ),
-        _ => format!(
-            "🤝 Your friend just subscribed - <b>+{} days</b> added to yours.",
-            config::cfg().referral_bonus_days
-        ),
-    };
-
-    let _ = bot
-        .send_message(ChatId(referrer_tg_id), text)
-        .parse_mode(ParseMode::Html)
-        .await
-        .map_err(|e| error!("❌ Уведомление рефереру tg_id={} err={}", referrer_tg_id, e));
-}
+use crate::app::bot::runner::{AppState, MyBot};
+use crate::app::bot::utils::register::{resolve_callback, resolve_payer};
+use crate::app::bot::utils::text;
+use crate::app::database::{plans, subscriptions};
+use crate::app::services::payments_service::{self, StarsPayload};
+use crate::app::services::subscription_service::{self, TrialOutcome};
 
 // Trial
 
@@ -48,53 +20,113 @@ pub async fn handle_trial(bot: MyBot, query: CallbackQuery, state: Arc<AppState>
     let Some(ctx) = resolve_callback(&query, &state).await else {
         return Ok(());
     };
+    let lang = ctx.user.lang;
+    let config = &state.ctx.config;
 
-    match activate_trial(ctx.user.tg_id, &state.pool).await {
-        Ok(r) => {
+    match subscription_service::activate_trial(&state.ctx, ctx.user.tg_id).await {
+        Ok(TrialOutcome::Activated(r)) => {
             bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
-                .caption(format!(
-                    "✅ <b>Пробный период активирован!</b>\n\n\
-                     ⏳ Срок: <b>3 дня</b>\n\
-                     📦 Трафик: <b>5 ГБ</b>\n\n\
-                     🔗 <b>Ваша ссылка для подключения:</b>\n\
-                     <code>{}</code>\n\n\
-                     💡 Скопируйте ссылку, откройте Happ и вставьте её — \
-                     всё настроится само.",
-                    r.subscription_url
+                .caption(text::trial_activated(
+                    lang,
+                    &r.subscription_url,
+                    config.trial_days,
+                    config.trial_traffic_limit_bytes,
                 ))
                 .parse_mode(ParseMode::Html)
                 .await?;
+            bot.answer_callback_query(query.id).await?;
         }
-        Err(ref e) if e.to_string() == "trial_already_used" => {
+        Ok(TrialOutcome::AlreadyUsed) => {
             bot.answer_callback_query(query.id)
-                .text("❌ Пробный период уже был использован")
+                .text(text::trial_already_used(lang))
                 .show_alert(true)
                 .await?;
-            return Ok(());
         }
         Err(e) => {
-            error!("handle_trial tg_id={} err={}", ctx.user.tg_id, e);
+            error!("handle_trial tg_id={} err={:#}", ctx.user.tg_id, e);
             bot.answer_callback_query(query.id)
-                .text("❌ Что-то пошло не так. Попробуйте позже.")
+                .text(text::generic_error(lang))
                 .show_alert(true)
                 .await?;
-            return Ok(());
         }
     }
 
-    bot.answer_callback_query(query.id).await?;
     Ok(())
 }
 
 // ─── Pre-checkout ─────────────────────────────────────────────────────────────
 
-pub async fn handle_pre_checkout(bot: MyBot, query: PreCheckoutQuery) -> Result<()> {
-    bot.answer_pre_checkout_query(query.id, true).await?;
+/// Why a Stars payment is refused. Only the main bot sells for Stars: a clone
+/// owner holds their own token and could otherwise issue cheap invoices with our
+/// payload format and get full plans (and revenue shares) for them.
+fn check_stars_payment(
+    is_main: bool,
+    payload: Option<&StarsPayload>,
+    payer: i64,
+    currency: &str,
+    total: u32,
+) -> Result<(), &'static str> {
+    if !is_main {
+        return Err("not the main bot");
+    }
+    if currency != "XTR" {
+        return Err("currency");
+    }
+    let payload = payload.ok_or("payload")?;
+    if payload.tg_id != payer {
+        return Err("payer differs from invoice owner");
+    }
+    match payload.amount {
+        Some((stars, _)) if stars != total => Err("amount"),
+        _ if total == 0 => Err("amount"),
+        _ => Ok(()),
+    }
+}
+
+/// Telegram waits for this answer before charging.
+pub async fn handle_pre_checkout(
+    bot: MyBot,
+    query: PreCheckoutQuery,
+    state: Arc<AppState>,
+) -> Result<()> {
+    let payload = StarsPayload::parse(&query.invoice_payload);
+    let mut verdict = check_stars_payment(
+        state.bot_info.is_main,
+        payload.as_ref(),
+        query.from.id.0 as i64,
+        &query.currency,
+        query.total_amount,
+    );
+    if verdict.is_ok()
+        && let Some(p) = &payload
+        && plans::find_by_id(p.bot_uuid, p.plan_id, &state.ctx.pool)
+            .await?
+            .is_none()
+    {
+        verdict = Err("plan");
+    }
+
+    match verdict {
+        Ok(()) => {
+            bot.answer_pre_checkout_query(query.id, true).await?;
+        }
+        Err(reason) => {
+            warn!(
+                "⛔ pre_checkout rejected tg_id={} bot={} reason={}",
+                query.from.id, state.bot_info.bot_name, reason
+            );
+            bot.answer_pre_checkout_query(query.id, false)
+                .error_message("Invoice is no longer valid. Please create a new one.")
+                .await?;
+        }
+    }
     Ok(())
 }
 
 // ─── Stars payment ────────────────────────────────────────────────────────────
 
+/// Records the charge (deduplicated by `telegram_payment_charge_id`) and activates it.
+/// If activation fails here, the invoice worker retries it.
 pub async fn handle_successful_payment_stars(
     bot: MyBot,
     msg: Message,
@@ -103,131 +135,76 @@ pub async fn handle_successful_payment_stars(
     let Some(payment) = msg.successful_payment() else {
         return Ok(());
     };
+    let charge_id = &payment.telegram_payment_charge_id.0;
 
-    let Some(ctx) = resolve_message(&msg, &state).await else {
+    let Some(user) = resolve_payer(&msg, &state).await else {
+        error!("stars payment from unknown sender, charge_id={}", charge_id);
         return Ok(());
     };
 
-    let lang = db::get_user_language(ctx.tg_id, &state.pool)
-        .await
-        .unwrap_or_default();
-    let lang = lang.as_str();
-
-    let payload = &payment.invoice_payload;
-    let parts: Vec<&str> = payload.split(':').collect();
-
-    if parts.len() != 4 || parts[0] != "stars" {
+    let payload = StarsPayload::parse(&payment.invoice_payload);
+    if let Err(reason) = check_stars_payment(
+        state.bot_info.is_main,
+        payload.as_ref(),
+        user.tg_id,
+        &payment.currency,
+        payment.total_amount,
+    ) {
+        // Pre-checkout refuses these, so this means a forged or foreign invoice.
         error!(
-            "unknown stars payload tg_id={} payload={}",
-            ctx.tg_id, payload
+            "⛔ stars payment ignored tg_id={} bot={} charge_id={} reason={}",
+            user.tg_id, state.bot_info.bot_name, charge_id, reason
         );
         return Ok(());
     }
-
-    let bot_uuid = parts[1];
-    let plan_id: i32 = match parts[2].parse() {
-        Ok(id) => id,
-        Err(e) => {
-            error!(
-                "invalid plan_id tg_id={} payload={} err={}",
-                ctx.tg_id, payload, e
-            );
-            return Ok(());
-        }
-    };
-    let payment_key = parts[3];
-
-    let bot_plans = match plans::get_plans_with_bot_prices(bot_uuid, &state.pool).await {
-        Ok(plans) => plans,
-        Err(e) => {
-            error!("get_plans_with_bot_prices bot_uuid={} err={}", bot_uuid, e);
-            return Ok(());
-        }
+    let Some(payload) = payload else {
+        return Ok(());
     };
 
-    let plan = match bot_plans.into_iter().find(|p| p.id == plan_id) {
-        Some(p) => p,
-        None => {
-            error!(
-                "plan id={} not found for bot_uuid={} tg_id={}",
-                plan_id, bot_uuid, ctx.tg_id
-            );
-            return Ok(());
-        }
+    let Some(plan) = plans::find_by_id(payload.bot_uuid, payload.plan_id, &state.ctx.pool).await?
+    else {
+        error!(
+            "❌ stars plan missing tg_id={} charge_id={} plan_id={}",
+            user.tg_id, charge_id, payload.plan_id
+        );
+        return Ok(());
     };
 
-    match subscription_service::activate_paid(
-        ctx.tg_id,
-        plan.duration_days as i64,
-        plan.traffic_bytes,
-        Some(plan_id),
-        bot_uuid.to_string(),
-        plan.bot_price,
-        &state.pool,
+    let recorded = payments_service::record_stars_payment(
+        &state.ctx,
+        user.tg_id,
+        payload.bot_uuid,
+        &plan,
+        charge_id,
+        payment.total_amount,
+        payload.amount_usd(plan.bot_price),
     )
-    .await
-    {
-        Ok(r) => {
-            let stars_amount = Decimal::from(payment.total_amount);
+    .await?;
 
-            let usd_amount = match rates::get_xtr_rate(&state.pool).await {
-                Some(rate) if rate > 0.0 => match Decimal::from_f64(rate) {
-                    Some(rate_decimal) => stars_amount * rate_decimal,
-                    None => {
-                        error!(
-                            "❌ Failed to convert xtr_rate f64={} to Decimal for tg_id={}",
-                            rate, ctx.tg_id
-                        );
-                        stars_amount
-                    }
-                },
-                Some(_) | None => {
-                    error!(
-                        "❌ Failed to get xtr_rate (Stars → USD) for tg_id={}. Rate is None or zero. Using raw stars count as fallback.",
-                        ctx.tg_id
-                    );
-                    stars_amount
-                }
-            };
+    let Some(invoice_id) = recorded else {
+        warn!(
+            "⚠️ duplicate stars payment ignored, charge_id={}",
+            charge_id
+        );
+        return Ok(());
+    };
 
-            if let Err(e) = payments_service::save_transaction_info(
-                &state.pool,
-                ctx.tg_id,
-                bot_uuid.to_string(),
-                usd_amount,
-                "TelegramStars",
-                payment_key,
+    info!(
+        "⭐ Stars payment received | tg_id={} bot_uuid={} plan={} stars={} invoice={}",
+        user.tg_id, payload.bot_uuid, plan.id, payment.total_amount, invoice_id
+    );
+
+    if let Err(e) = payments_service::activate_invoice(&state.ctx, invoice_id).await {
+        error!(
+            "❌ stars activation tg_id={} invoice={} err={:#}, queued for retry",
+            user.tg_id, invoice_id, e
+        );
+        let _ = bot
+            .send_message(
+                msg.chat.id,
+                text::payment_received_activation_pending(user.lang),
             )
-            .await
-            {
-                error!(
-                    "❌ save_stars_payment tg_id={} key={} err={}",
-                    ctx.tg_id, payment_key, e
-                );
-            }
-
-            if let Some(referrer_id) = r.referrer_tg_id {
-                notify_referrer(&bot, referrer_id, &state.pool).await;
-            }
-
-            info!(
-                "✅ Stars subscription activated | tg_id={} bot_uuid={} plan={} stars={} usd={}",
-                ctx.tg_id, bot_uuid, plan_id, payment.total_amount, usd_amount
-            );
-        }
-        Err(e) => {
-            error!("❌ activate_paid stars tg_id={} err={}", ctx.tg_id, e);
-
-            let _ = bot
-                .send_message(
-                    msg.chat.id,
-                    match lang {
-                        "ru" => "❌ Ошибка активации. Обратитесь в поддержку.",
-                        _ => "❌ Activation error. Please contact support.",
-                    },
-                )
-                .await;
-        }
+            .await;
     }
 
     Ok(())
@@ -243,49 +220,69 @@ pub async fn handle_get_sub_link(
     let Some(ctx) = resolve_callback(&query, &state).await else {
         return Ok(());
     };
+    let lang = ctx.user.lang;
 
-    let lang = ctx.user.language.as_str();
-
-    match db::get_subscription_sub_url(ctx.user.tg_id, &state.pool).await {
+    match subscriptions::get_sub_url(ctx.user.tg_id, &state.ctx.pool).await {
         Ok(Some(url)) => {
             bot.answer_callback_query(query.id).await?;
-            bot.send_message(
-                ctx.user.chat_id,
-                match lang {
-                    "ru" => format!(
-                        "🔗 <b>Ваша ссылка на подписку:</b>\n\
-                         <code>{}</code>\n\n\
-                         💡 Скопируйте эту ссылку, откройте приложение Happ и вставьте её там.",
-                        url
-                    ),
-                    _ => format!(
-                        "🔗 <b>Your subscription link:</b>\n\
-                         <code>{}</code>\n\n\
-                         💡 Copy this link, open the Happ app, and paste it there.",
-                        url
-                    ),
-                },
-            )
-            .parse_mode(ParseMode::Html)
-            .await?;
+            bot.send_message(ctx.user.chat_id, text::sub_link(lang, &url))
+                .parse_mode(ParseMode::Html)
+                .await?;
         }
         Ok(None) => {
             bot.answer_callback_query(query.id)
-                .text(match lang {
-                    "ru" => "❌ Подписка не найдена",
-                    _ => "❌ No active subscription found",
-                })
+                .text(text::no_subscription(lang))
                 .show_alert(true)
                 .await?;
         }
         Err(e) => {
-            error!("get_sub_link tg_id={} err={}", ctx.user.tg_id, e);
+            error!("get_sub_link tg_id={} err={:#}", ctx.user.tg_id, e);
             bot.answer_callback_query(query.id)
-                .text("❌ Ошибка. Попробуйте позже.")
+                .text(text::generic_error(lang))
                 .show_alert(true)
                 .await?;
         }
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+
+    fn payload(tg_id: i64, amount: Option<(u32, i64)>) -> StarsPayload {
+        StarsPayload {
+            bot_uuid: Uuid::nil(),
+            plan_id: 1,
+            tg_id,
+            amount,
+        }
+    }
+
+    #[test]
+    fn main_bot_accepts_matching_payment() {
+        let p = payload(42, Some((231, 300)));
+        assert_eq!(check_stars_payment(true, Some(&p), 42, "XTR", 231), Ok(()));
+        // Links issued before amounts were embedded still work.
+        assert_eq!(
+            check_stars_payment(true, Some(&payload(42, None)), 42, "XTR", 231),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn rejects_payments_that_could_be_forged_or_altered() {
+        let p = payload(42, Some((231, 300)));
+        // A clone owner issuing invoices with their own token.
+        assert!(check_stars_payment(false, Some(&p), 42, "XTR", 231).is_err());
+        // Cheaper than the price in the link.
+        assert!(check_stars_payment(true, Some(&p), 42, "XTR", 1).is_err());
+        // Someone else's invoice.
+        assert!(check_stars_payment(true, Some(&p), 7, "XTR", 231).is_err());
+        assert!(check_stars_payment(true, Some(&p), 42, "USD", 231).is_err());
+        assert!(check_stars_payment(true, None, 42, "XTR", 231).is_err());
+        assert!(check_stars_payment(true, Some(&payload(42, None)), 42, "XTR", 0).is_err());
+    }
 }
