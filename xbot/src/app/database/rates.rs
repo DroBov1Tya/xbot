@@ -5,6 +5,16 @@ use sqlx::PgPool;
 /// Ticker of one Telegram Star.
 pub const XTR: &str = "XTR";
 
+/// Crypto prices are refreshed every few minutes; older ones are not used.
+pub fn crypto_max_age() -> chrono::Duration {
+    chrono::Duration::minutes(30)
+}
+
+/// The Stars price barely moves; without a fresh one the configured fallback is used.
+pub fn stars_max_age() -> chrono::Duration {
+    chrono::Duration::days(2)
+}
+
 /// Stores all prices in one statement.
 pub async fn upsert(prices: &[(String, Decimal)], pool: &PgPool) -> Result<()> {
     let (tickers, values): (Vec<String>, Vec<Decimal>) = prices.iter().cloned().unzip();
@@ -24,11 +34,19 @@ pub async fn upsert(prices: &[(String, Decimal)], pool: &PgPool) -> Result<()> {
     Ok(())
 }
 
-/// USD price of one unit, if known.
-pub async fn get(ticker: &str, pool: &PgPool) -> Result<Option<Decimal>> {
-    let price = sqlx::query_scalar("SELECT usd_price FROM crypto_rates WHERE ticker = $1")
-        .bind(ticker)
-        .fetch_optional(pool)
-        .await?;
+/// USD price of one unit, if it was updated within `max_age`. A stale rate is
+/// treated as unknown: selling at last month's price loses money.
+pub async fn get_fresh(
+    ticker: &str,
+    max_age: chrono::Duration,
+    pool: &PgPool,
+) -> Result<Option<Decimal>> {
+    let price = sqlx::query_scalar(
+        "SELECT usd_price FROM crypto_rates WHERE ticker = $1 AND updated_at > now() - $2",
+    )
+    .bind(ticker)
+    .bind(max_age)
+    .fetch_optional(pool)
+    .await?;
     Ok(price)
 }

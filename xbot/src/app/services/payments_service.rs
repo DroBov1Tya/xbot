@@ -53,9 +53,9 @@ pub async fn crypto_quotes(
 ) -> Result<Vec<CryptoQuote>> {
     let usd_per_unit = match asset {
         Asset::Usdt => Decimal::ONE,
-        _ => rates::get(asset.ticker(), &ctx.pool)
+        _ => rates::get_fresh(asset.ticker(), rates::crypto_max_age(), &ctx.pool)
             .await?
-            .ok_or_else(|| anyhow!("no rate for {}", asset))?,
+            .ok_or_else(|| anyhow!("no fresh rate for {}", asset))?,
     };
 
     let quotes = plans::with_bot_prices(bot_uuid, &ctx.pool)
@@ -83,7 +83,7 @@ pub struct StarsQuote {
 }
 
 pub async fn stars_quotes(ctx: &AppContext, bot_uuid: Uuid) -> Result<Vec<StarsQuote>> {
-    let rate = rates::get(rates::XTR, &ctx.pool).await?;
+    let rate = rates::get_fresh(rates::XTR, rates::stars_max_age(), &ctx.pool).await?;
     if rate.is_none() {
         warn!("XTR rate not found in DB, using XTR_FALLBACK_RATE");
     }
@@ -232,7 +232,7 @@ pub async fn stars_invoice_link(
         .ok_or_else(|| anyhow!("plan {} is not available", plan))?;
     let stars = stars_amount(
         plan.bot_price,
-        rates::get(rates::XTR, &ctx.pool).await?,
+        rates::get_fresh(rates::XTR, rates::stars_max_age(), &ctx.pool).await?,
         ctx.config.xtr_fallback_rate,
     );
 

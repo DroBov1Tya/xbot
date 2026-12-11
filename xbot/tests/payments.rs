@@ -292,3 +292,36 @@ async fn polling_confirms_paid_invoices_of_every_bot(pool: PgPool) {
     let note = h.notifications.recv().await.unwrap();
     assert_eq!(note.bot_uuid, bot_a);
 }
+
+#[sqlx::test(migrator = "xbot::app::database::postgres::MIGRATOR")]
+async fn stale_crypto_rates_are_not_used_for_prices(pool: PgPool) {
+    let h = harness(pool).await;
+    let pool = &h.ctx.pool;
+    user(pool, OWNER).await;
+    let bot = bot(pool, OWNER, 50).await;
+
+    // A six-month-old TON price must never price an invoice.
+    sqlx::query(
+        "INSERT INTO crypto_rates (ticker, usd_price, updated_at) VALUES ('TON', 1.706, now() - interval '180 days')",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    assert!(
+        payments_service::crypto_quotes(&h.ctx, Asset::Ton, bot)
+            .await
+            .is_err()
+    );
+
+    sqlx::query(
+        "UPDATE crypto_rates SET usd_price = 0.75, updated_at = now() WHERE ticker = 'TON'",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let quotes = payments_service::crypto_quotes(&h.ctx, Asset::Ton, bot)
+        .await
+        .unwrap();
+    let month = quotes.iter().find(|q| q.plan == PlanCode::Month).unwrap();
+    assert_eq!(month.amount, dec("4")); // 3.00 USD / 0.75
+}

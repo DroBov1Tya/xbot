@@ -5,7 +5,8 @@ use tracing::{debug, error, info, warn};
 
 use crate::app::context::AppContext;
 use crate::app::database::rates;
-use crate::app::gateway::{bybit, stars_rate};
+use crate::app::domain::Asset;
+use crate::app::gateway::stars_rate;
 use crate::config::xtr_rate_range;
 
 pub async fn run(ctx: Arc<AppContext>) {
@@ -22,19 +23,19 @@ pub async fn run(ctx: Arc<AppContext>) {
 }
 
 async fn refresh(ctx: &AppContext) {
-    // ── Крипто (Bybit) ───────────────────────────────────────────────
-    match bybit::fetch_prices(&ctx.http).await {
-        Ok(prices) => {
-            let rows: Vec<_> = prices
+    // ── Крипто (CryptoBot prices the invoices, so its rates are the ones to use)
+    match ctx.cryptobot.usd_rates().await {
+        Ok(all) => {
+            let rows: Vec<_> = all
                 .into_iter()
-                .map(|(asset, price)| (asset.ticker().to_string(), price))
+                .filter(|(ticker, _)| ticker.parse::<Asset>().is_ok())
                 .collect();
             match rates::upsert(&rows, &ctx.pool).await {
                 Ok(()) => debug!("✅ Курсы криптовалют обновлены ({} активов)", rows.len()),
                 Err(e) => error!("❌ Сохранение курсов: {:#}", e),
             }
         }
-        Err(e) => error!("❌ Failed to fetch rates from Bybit: {:#}", e),
+        Err(e) => error!("❌ Failed to fetch rates from CryptoBot: {:#}", e),
     }
 
     // ── Telegram Stars ───────────────────────────────────────────────

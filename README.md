@@ -23,7 +23,7 @@ One process serves many bots and takes payment in Telegram Stars and crypto.
 
 **Sales**
 - Plans from 3 days to 12 months, each with its own traffic quota.
-- Payment in **Telegram Stars** or **crypto via [CryptoBot](https://t.me/CryptoBot)**; prices are converted using live Bybit rates.
+- Payment in **Telegram Stars** or **crypto via [CryptoBot](https://t.me/CryptoBot)**; prices are converted at CryptoBot's own rates; stale rates are never used.
 - Free trial, vouchers (`/voucher`), referral program with bonus days and a revenue share credited to the referrer's balance.
 - Expiry reminders and Terms of Service acceptance on first start.
 
@@ -44,7 +44,7 @@ One process serves many bots and takes payment in Telegram Stars and crypto.
 │       ├── bot/       handlers: commands, buttons, callbacks
 │       ├── services/  business logic
 │       ├── database/  queries
-│       ├── gateway/   Remnawave, CryptoBot, Bybit clients
+│       ├── gateway/   Remnawave and CryptoBot clients, Stars rate feed
 │       └── workers/   bot manager and background jobs
 ├── xbot/migrations/   database schema, applied by the bot on start
 ├── xbot/webapp/       Telegram Mini App (static files served by the bot)

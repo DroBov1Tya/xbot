@@ -46,6 +46,14 @@ impl Invoice {
 }
 
 #[derive(Debug, Deserialize)]
+struct ExchangeRate {
+    is_valid: bool,
+    source: String,
+    target: String,
+    rate: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct InvoiceList {
     items: Vec<Invoice>,
 }
@@ -137,5 +145,22 @@ impl CryptoBotClient {
         }
 
         Ok(statuses)
+    }
+
+    /// USD price of each asset, as CryptoBot itself prices it.
+    pub async fn usd_rates(&self) -> Result<Vec<(String, Decimal)>> {
+        let request = self
+            .http
+            .get(format!("{}/api/getExchangeRates", self.base_url));
+        let rates: Vec<ExchangeRate> = self.call(request, "getExchangeRates").await?;
+
+        Ok(rates
+            .into_iter()
+            .filter(|r| r.is_valid && r.target == "USD")
+            .filter_map(|r| {
+                let rate: Decimal = r.rate.parse().ok()?;
+                (rate > Decimal::ZERO).then_some((r.source, rate))
+            })
+            .collect())
     }
 }

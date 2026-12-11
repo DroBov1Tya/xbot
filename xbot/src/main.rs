@@ -104,7 +104,7 @@ async fn main() -> ExitCode {
 
     let result = match command {
         Command::CheckConfig => {
-            println!("configuration is valid: {config:#?}");
+            println!("configuration is valid");
             Ok(())
         }
         Command::Migrate => xbot::app::migrate_only(&config).await,
