@@ -1,6 +1,6 @@
 use teloxide::types::{
     InlineKeyboardButton as Btn, InlineKeyboardButtonKind, InlineKeyboardMarkup,
-    SwitchInlineQueryChosenChat,
+    SwitchInlineQueryChosenChat, WebAppInfo,
 };
 use url::Url;
 
@@ -24,8 +24,16 @@ pub fn main_menu(
     trial_used: bool,
     is_owner: bool,
     trial_days: i64,
+    webapp: Option<Url>,
 ) -> InlineKeyboardMarkup {
-    let mut rows: Vec<Vec<Btn>> = vec![
+    let mut rows: Vec<Vec<Btn>> = Vec::new();
+    if let Some(url) = webapp {
+        rows.push(vec![Btn::web_app(
+            lang.pick("📱 Открыть приложение", "📱 Open the app"),
+            WebAppInfo { url },
+        )]);
+    }
+    rows.extend([
         vec![cb(
             lang.pick("👤 Мой аккаунт", "👤 My Account"),
             Callback::Account,
@@ -34,7 +42,7 @@ pub fn main_menu(
             lang.pick("💳 Оплатить VPN", "💳 Buy VPN"),
             Callback::PaymentMethods,
         )],
-    ];
+    ]);
 
     if !trial_used {
         rows.push(vec![cb(

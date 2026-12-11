@@ -5,7 +5,7 @@ use teloxide::{
     prelude::*,
     types::{CallbackQuery, ParseMode},
 };
-use tracing::error;
+use tracing::{error, info};
 
 use crate::app::bot::handlers::buttons::menu;
 use crate::app::bot::runner::{AppState, MyBot};
@@ -13,6 +13,7 @@ use crate::app::bot::utils::media;
 use crate::app::bot::utils::{register::resolve_callback, text};
 use crate::app::database::{bot as db_bot, referrals, subscriptions, user as db_user};
 use crate::app::domain::{Lang, Platform};
+use crate::app::utils::notify;
 
 // Handlers
 
@@ -144,6 +145,7 @@ pub async fn accept_tos(
             ctx.user.trial_used,
             is_owner,
             state.ctx.config.trial_days,
+            state.webapp_url(),
         ))
         .await?;
 
@@ -232,5 +234,51 @@ pub async fn referrals(
         .await?;
 
     bot.answer_callback_query(query.id).await?;
+    Ok(())
+}
+
+/// Payouts are manual: the request goes to the admins with everything they need.
+pub async fn withdraw(bot: MyBot, query: CallbackQuery, state: Arc<AppState>) -> Result<(), Error> {
+    let Some(ctx) = resolve_callback(&query, &state).await else {
+        return Ok(());
+    };
+    let lang = ctx.user.lang;
+    let tg_id = ctx.user.tg_id;
+
+    let Some(user) = db_user::get_by_tg_id(tg_id, &state.ctx.pool).await? else {
+        return Ok(());
+    };
+
+    let reply = if user.balance_usd <= rust_decimal::Decimal::ZERO {
+        text::withdraw_empty(lang)
+    } else if state.withdraw_cooldown.contains_key(&tg_id) {
+        text::withdraw_already_requested(lang)
+    } else {
+        state.withdraw_cooldown.insert(tg_id, ()).await;
+        let username = query
+            .from
+            .username
+            .as_deref()
+            .map(|u| format!("@{u}"))
+            .unwrap_or_else(|| "—".into());
+        notify::notify_admins(
+            &state.ctx,
+            &format!(
+                "💸 Заявка на вывод\n\nПользователь: {} (tg_id {})\nБаланс: ${:.2}\nБот: @{}",
+                username, tg_id, user.balance_usd, state.bot_info.bot_name
+            ),
+        )
+        .await;
+        info!(
+            "💸 Заявка на вывод tg_id={} баланс={}",
+            tg_id, user.balance_usd
+        );
+        text::withdraw_requested(lang, &state.ctx.config.support_username)
+    };
+
+    bot.answer_callback_query(query.id)
+        .text(reply)
+        .show_alert(true)
+        .await?;
     Ok(())
 }

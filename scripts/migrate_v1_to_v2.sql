@@ -2,6 +2,7 @@
 --
 -- Run it with scripts/migrate_v1_to_v2.sh; it sets these psql variables:
 --   old_host, old_port, old_db, old_user, old_password
+--   skip_bot_ids  comma-separated v1 tg_bots.id not to carry over (dead tokens), may be empty
 -- The v2 schema must already exist (`xbot migrate`) and hold no users.
 -- The v1 database is only read. Everything is copied in one transaction.
 
@@ -22,6 +23,11 @@ CREATE SCHEMA legacy;
 IMPORT FOREIGN SCHEMA public FROM SERVER xbot_legacy INTO legacy;
 
 BEGIN;
+
+-- Bots left behind, e.g. with a revoked token. Their rows stay in the v1 backup.
+CREATE TEMP TABLE skip_bots ON COMMIT DROP AS
+SELECT bot_uuid FROM legacy.tg_bots
+WHERE id = ANY (string_to_array(NULLIF(:'skip_bot_ids', ''), ',')::INT[]);
 
 DO $$
 BEGIN
@@ -88,17 +94,20 @@ SELECT
     b.is_banned,
     b.created_at
 FROM legacy.tg_bots b
-LEFT JOIN legacy.users owner ON owner.uuid = b.owner_uid;
+LEFT JOIN legacy.users owner ON owner.uuid = b.owner_uid
+WHERE b.bot_uuid NOT IN (SELECT bot_uuid FROM skip_bots);
 
 INSERT INTO bot_plan_prices (bot_uuid, plan_id, price_usd)
 SELECT bpp.bot_uuid::UUID, bpp.plan_id, bpp.price
 FROM legacy.bot_plan_prices bpp
-WHERE bpp.price > 0;
+WHERE bpp.price > 0
+  AND bpp.bot_uuid NOT IN (SELECT bot_uuid FROM skip_bots);
 
 INSERT INTO bot_users (bot_uuid, user_id, last_active)
 SELECT bu.bot_uuid::UUID, u.id, bu.last_active
 FROM legacy.bot_users bu
-JOIN legacy.users u ON u.tg_id = bu.tg_id;
+JOIN legacy.users u ON u.tg_id = bu.tg_id
+WHERE bu.bot_uuid NOT IN (SELECT bot_uuid FROM skip_bots);
 
 -- ─── Referrals & subscriptions ───────────────────────────────────────────────
 
@@ -144,7 +153,11 @@ FROM legacy.invoices i
 LEFT JOIN legacy.bot_plan_prices bpp ON bpp.bot_uuid = i.bot_uuid AND bpp.plan_id = i.plan_id
 LEFT JOIN legacy.plans p ON p.id = i.plan_id
 WHERE i.provider IN ('cryptobot', 'stars')
+  AND i.bot_uuid NOT IN (SELECT bot_uuid FROM skip_bots)
 ORDER BY i.provider, i.provider_invoice_id, i.id;
+
+-- New rows below take ids from the sequence: move it past the copied ones.
+SELECT setval('invoices_id_seq', GREATEST((SELECT COALESCE(max(id), 0) FROM invoices), 1));
 
 -- Before invoices recorded Stars, a Stars payment was a 'TelegramStars' transaction.
 INSERT INTO invoices (user_id, bot_uuid, provider, provider_invoice_id, amount_usd,
@@ -188,8 +201,12 @@ SELECT setval('voucher_uses_id_seq',   GREATEST((SELECT COALESCE(max(id), 0) FRO
 SELECT t.name AS "table", t.v1, t.v2, CASE WHEN t.v1 = t.v2 THEN 'ok' ELSE 'CHECK' END AS result
 FROM (VALUES
     ('users',         (SELECT count(*) FROM legacy.users),         (SELECT count(*) FROM users)),
-    ('tg_bots',       (SELECT count(*) FROM legacy.tg_bots),       (SELECT count(*) FROM tg_bots)),
-    ('bot_users',     (SELECT count(*) FROM legacy.bot_users),     (SELECT count(*) FROM bot_users)),
+    ('tg_bots',       (SELECT count(*) FROM legacy.tg_bots WHERE bot_uuid NOT IN (SELECT bot_uuid FROM skip_bots)),
+                      (SELECT count(*) FROM tg_bots)),
+    ('bot_users',     (SELECT count(*) FROM legacy.bot_users WHERE bot_uuid NOT IN (SELECT bot_uuid FROM skip_bots)),
+                      (SELECT count(*) FROM bot_users)),
+    ('invoices',      (SELECT count(*) FROM legacy.invoices WHERE bot_uuid NOT IN (SELECT bot_uuid FROM skip_bots)),
+                      (SELECT count(*) FROM invoices WHERE provider_invoice_id NOT LIKE 'legacy-tx-%')),
     ('referrals',     (SELECT count(*) FROM legacy.referrals),     (SELECT count(*) FROM referrals)),
     ('subscriptions', (SELECT count(*) FROM legacy.subscriptions), (SELECT count(*) FROM subscriptions)),
     ('vouchers',      (SELECT count(*) FROM legacy.vouchers),      (SELECT count(*) FROM vouchers)),

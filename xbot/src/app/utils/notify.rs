@@ -151,6 +151,18 @@ fn payment_done_keyboard(lang: Lang, subscription_url: &str) -> InlineKeyboardMa
     InlineKeyboardMarkup::new(rows)
 }
 
+// ─── Admins ───────────────────────────────────────────────────────────────────
+
+/// Plain-text message from the main bot to every admin; failures are only logged.
+pub async fn notify_admins(ctx: &AppContext, text: &str) {
+    let bot = ctx.main_bot();
+    for admin in &ctx.config.admin_ids {
+        if let Err(e) = bot.send_message(ChatId(*admin), text).await {
+            warn!("⚠️ Сообщение админу tg_id={} не доставлено: {}", admin, e);
+        }
+    }
+}
+
 // ─── Expiry reminders ─────────────────────────────────────────────────────────
 
 /// Sends each due reminder once, from the bot the user was last active in.

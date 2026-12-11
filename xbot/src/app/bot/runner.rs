@@ -3,7 +3,9 @@ use std::sync::Arc;
 use anyhow::Error;
 use dptree::case;
 use moka::future::Cache;
+use std::sync::atomic::{AtomicBool, Ordering};
 use teloxide::adaptors::throttle::{Limits, Throttle};
+use teloxide::{ApiError, RequestError};
 use teloxide::{
     dispatching::{
         UpdateHandler,
@@ -14,13 +16,17 @@ use teloxide::{
     types::{CallbackQuery, Message, Update, UpdateKind},
     utils::command::BotCommands,
 };
+use tokio::sync::{Notify, watch};
 use tokio::time::Duration;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use super::callback::Callback;
 use super::handlers::{callbacks, commands};
+use super::utils::text;
 use crate::app::context::AppContext;
 use crate::app::database::bot::TgBot;
+use crate::app::database::{bot as db_bot, user};
+use crate::app::domain::Lang;
 
 pub type MyBot = Throttle<Bot>;
 pub type HandlerResult = Result<(), Error>;
@@ -69,6 +75,8 @@ pub struct AppState {
     pub ctx: Arc<AppContext>,
     pub bot_info: TgBot,
     rate_limit_cache: Cache<i64, ()>,
+    /// Users who asked for a withdrawal recently; admins get one request per hour.
+    pub withdraw_cooldown: Cache<i64, ()>,
 }
 
 impl AppState {
@@ -77,11 +85,34 @@ impl AppState {
             ctx,
             bot_info,
             rate_limit_cache: Cache::builder().time_to_live(USER_UPDATE_GAP).build(),
+            withdraw_cooldown: Cache::builder()
+                .time_to_live(Duration::from_secs(3600))
+                .build(),
         }
+    }
+
+    /// The Mini App link for this bot (`?b=<bot_uuid>` tells the app which bot signs requests).
+    pub fn webapp_url(&self) -> Option<url::Url> {
+        if !self.bot_info.trusted {
+            return None;
+        }
+        let mut url = self.ctx.config.webapp_url.clone()?;
+        url.query_pairs_mut()
+            .clear()
+            .append_pair("b", &self.bot_info.bot_uuid.to_string());
+        Some(url)
+    }
+
+    async fn user_lang(&self, tg_id: i64) -> Lang {
+        user::get_language(tg_id, &self.ctx.pool)
+            .await
+            .unwrap_or_default()
     }
 }
 
-async fn check_global_rate_limit(update: Update, state: Arc<AppState>) -> bool {
+/// Drops floods from one user. A dropped button press is still answered, so the
+/// client's loading spinner never hangs.
+async fn check_global_rate_limit(update: Update, state: Arc<AppState>, bot: MyBot) -> bool {
     let tg_id = match &update.kind {
         // Payments are never dropped.
         UpdateKind::PreCheckoutQuery(_) => return true,
@@ -95,27 +126,127 @@ async fn check_global_rate_limit(update: Update, state: Arc<AppState>) -> bool {
     };
 
     if state.rate_limit_cache.contains_key(&tg_id) {
+        if let UpdateKind::CallbackQuery(query) = &update.kind {
+            let _ = bot.answer_callback_query(query.id.clone()).await;
+        }
         return false;
     }
     state.rate_limit_cache.insert(tg_id, ()).await;
     true
 }
 
-pub async fn start_bot(ctx: Arc<AppContext>, bot_info: TgBot) {
+/// Why a bot stopped.
+#[derive(Debug, PartialEq, Eq)]
+pub enum BotExit {
+    /// Asked to stop (shutdown, bot removed or banned).
+    Stopped,
+    /// Telegram rejects the token: the bot was deleted or the token revoked.
+    InvalidToken,
+    /// Telegram was unreachable at start; worth retrying later.
+    Unavailable,
+}
+
+fn is_invalid_token(e: &RequestError) -> bool {
+    matches!(e, RequestError::Api(ApiError::InvalidToken))
+}
+
+/// Runs one bot until `stop` fires or Telegram rejects its token.
+pub async fn start_bot(
+    ctx: Arc<AppContext>,
+    bot_info: TgBot,
+    mut stop: watch::Receiver<bool>,
+) -> BotExit {
     let bot = ctx.telegram_bot(&bot_info.bot_token).throttle(LIMITS);
-    let state = Arc::new(AppState::new(ctx, bot_info.clone()));
+
+    let me = match bot.get_me().await {
+        Ok(me) => me,
+        Err(e) if is_invalid_token(&e) => return BotExit::InvalidToken,
+        Err(e) => {
+            warn!("⚠️ Bot {} is unreachable: {}", bot_info.bot_name, e);
+            return BotExit::Unavailable;
+        }
+    };
+
+    // Links like t.me/<name>?start=ref_… need the real username, which can change.
+    let mut bot_info = bot_info;
+    if let Some(username) = me.user.username.as_deref()
+        && username != bot_info.bot_name
+    {
+        info!("✏️ Bot {} is now @{}", bot_info.bot_name, username);
+        if let Err(e) = db_bot::rename(bot_info.bot_uuid, username, &ctx.pool).await {
+            warn!("rename bot_uuid={} err={:#}", bot_info.bot_uuid, e);
+        }
+        bot_info.bot_name = username.to_string();
+    }
 
     if let Err(e) = commands::idle::set_commands(&bot).await {
         warn!("set_commands failed bot={}: {}", bot_info.bot_name, e);
     }
 
-    info!("🤖 Bot {} is running", bot_info.bot_name);
-
-    Dispatcher::builder(bot, schema())
+    let state = Arc::new(AppState::new(ctx, bot_info.clone()));
+    let mut dispatcher = Dispatcher::builder(bot.clone(), schema())
         .dependencies(dptree::deps![InMemStorage::<State>::new(), state])
-        .build()
-        .dispatch()
+        // Updates nobody handles (e.g. the user blocked the bot) are expected, not warnings.
+        .default_handler(|_| async {})
+        .error_handler(Arc::new(|e: Error| async move {
+            error!("❌ Handler failed: {:#}", e);
+        }))
+        .build();
+
+    // Stops this dispatcher on shutdown, or when polling reports a revoked token.
+    let token = dispatcher.shutdown_token();
+    let revoked = Arc::new(Notify::new());
+    let revoked_flag = Arc::new(AtomicBool::new(false));
+    {
+        let revoked = revoked.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                _ = stop.wait_for(|stop| *stop) => {}
+                _ = revoked.notified() => {}
+            }
+            if let Ok(done) = token.shutdown() {
+                done.await;
+            }
+        });
+    }
+
+    let name = bot_info.bot_name.clone();
+    let listener_errors = {
+        let revoked = revoked.clone();
+        let revoked_flag = revoked_flag.clone();
+        move |e: RequestError| {
+            let revoked = revoked.clone();
+            let revoked_flag = revoked_flag.clone();
+            let name = name.clone();
+            async move {
+                if is_invalid_token(&e) {
+                    if !revoked_flag.swap(true, Ordering::SeqCst) {
+                        error!(
+                            "🛑 Telegram rejected the token of bot {}, stopping it",
+                            name
+                        );
+                        revoked.notify_one();
+                    }
+                } else {
+                    // Network blips are retried by the listener itself.
+                    warn!("⚠️ Polling error bot={}: {}", name, e);
+                }
+            }
+        }
+    };
+
+    info!("🤖 Bot {} is running", bot_info.bot_name);
+    let listener = teloxide::update_listeners::polling_default(bot).await;
+    dispatcher
+        .dispatch_with_listener(listener, Arc::new(listener_errors))
         .await;
+    info!("🔌 Bot {} stopped", bot_info.bot_name);
+
+    if revoked_flag.load(Ordering::SeqCst) {
+        BotExit::InvalidToken
+    } else {
+        BotExit::Stopped
+    }
 }
 
 fn schema() -> UpdateHandler<Error> {
@@ -134,17 +265,9 @@ fn message_handler() -> UpdateHandler<Error> {
             dptree::filter(|msg: Message| msg.successful_payment().is_some())
                 .endpoint(callbacks::rw_controller::handle_successful_payment_stars),
         )
-        .branch(
-            filter_command::<Command, _>().branch(
-                case![State::Idle]
-                    .branch(case![Command::Start].endpoint(commands::idle::handle_start))
-                    .branch(case![Command::Menu].endpoint(commands::idle::handle_menu))
-                    .branch(case![Command::Help].endpoint(commands::idle::handle_help))
-                    .branch(case![Command::Voucher].endpoint(commands::idle::handle_voucher))
-                    .branch(case![Command::Admin].endpoint(commands::idle::handle_admin))
-                    .branch(case![Command::Createbot].endpoint(commands::idle::create_bot)),
-            ),
-        )
+        // Commands work in any state and cancel a pending dialogue, so a user who
+        // changed their mind is never stuck in "waiting for a voucher code".
+        .branch(filter_command::<Command, _>().endpoint(route_command))
         .branch(case![State::WaitingForVoucher].endpoint(commands::voucher::receive_voucher))
         .branch(
             case![State::AwaitingBotLogo].endpoint(commands::bot_management::handle_awaiting_logo),
@@ -157,6 +280,26 @@ fn message_handler() -> UpdateHandler<Error> {
             case![State::AwaitingBotBroadcast]
                 .endpoint(commands::bot_management::handle_awaiting_broadcast),
         )
+}
+
+async fn route_command(
+    bot: MyBot,
+    msg: Message,
+    cmd: Command,
+    dialogue: MyDialogue,
+    state: Arc<AppState>,
+) -> HandlerResult {
+    dialogue.update(State::Idle).await?;
+
+    use commands::idle;
+    match cmd {
+        Command::Start => idle::handle_start(bot, msg, state).await,
+        Command::Menu => idle::handle_menu(bot, msg, state).await,
+        Command::Help => idle::handle_help(bot, msg, state).await,
+        Command::Voucher => idle::handle_voucher(bot, msg, state, dialogue).await,
+        Command::Admin => idle::handle_admin(bot, msg, state).await,
+        Command::Createbot => idle::create_bot(bot, msg, state).await,
+    }
 }
 
 fn callback_handler() -> UpdateHandler<Error> {
@@ -175,7 +318,7 @@ async fn route_callback(
     dialogue: MyDialogue,
     state: Arc<AppState>,
 ) -> HandlerResult {
-    let Some(data) = query.data.as_deref() else {
+    let Some(data) = query.data.clone() else {
         return Ok(());
     };
 
@@ -185,6 +328,29 @@ async fn route_callback(
         return Ok(());
     };
 
+    let query_id = query.id.clone();
+    let lang = state.user_lang(query.from.id.0 as i64).await;
+    let result = dispatch_callback(bot.clone(), query, dialogue, state, callback).await;
+
+    // A failed handler must still answer the button, or the client spins forever.
+    if let Err(e) = &result {
+        error!("❌ Callback {:?} failed: {:#}", data, e);
+        let _ = bot
+            .answer_callback_query(query_id)
+            .text(text::generic_error(lang))
+            .show_alert(true)
+            .await;
+    }
+    Ok(())
+}
+
+async fn dispatch_callback(
+    bot: MyBot,
+    query: CallbackQuery,
+    dialogue: MyDialogue,
+    state: Arc<AppState>,
+    callback: Callback,
+) -> HandlerResult {
     use Callback::*;
     use callbacks::{admin, bot_menu, menu, payment, rw_controller};
 
@@ -205,7 +371,8 @@ async fn route_callback(
         SubLink => rw_controller::handle_get_sub_link(bot, query, state).await,
 
         // ── Referrals ─────────────────────────────────────────────────────────
-        Referrals | WithdrawFunds => menu::referrals(bot, query, state).await,
+        Referrals => menu::referrals(bot, query, state).await,
+        WithdrawFunds => menu::withdraw(bot, query, state).await,
 
         // ── Payment ───────────────────────────────────────────────────────────
         PaymentMethods => payment::select_method(bot, query, state).await,

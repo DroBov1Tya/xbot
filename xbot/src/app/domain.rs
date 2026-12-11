@@ -89,24 +89,24 @@ impl fmt::Display for PlanCode {
 
 // ─── Asset ────────────────────────────────────────────────────────────────────
 
-/// Crypto assets accepted through CryptoBot.
+/// Crypto assets accepted through CryptoBot (checked against its getCurrencies).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Asset {
     Usdt,
     Btc,
     Ltc,
-    Gram,
+    Ton,
 }
 
 impl Asset {
-    pub const ALL: [Asset; 4] = [Asset::Usdt, Asset::Btc, Asset::Ltc, Asset::Gram];
+    pub const ALL: [Asset; 4] = [Asset::Usdt, Asset::Btc, Asset::Ltc, Asset::Ton];
 
     pub fn ticker(self) -> &'static str {
         match self {
             Asset::Usdt => "USDT",
             Asset::Btc => "BTC",
             Asset::Ltc => "LTC",
-            Asset::Gram => "GRAM",
+            Asset::Ton => "TON",
         }
     }
 
@@ -115,7 +115,7 @@ impl Asset {
             Asset::Usdt => "🪙",
             Asset::Btc => "₿",
             Asset::Ltc => "Ł",
-            Asset::Gram => "💎",
+            Asset::Ton => "💎",
         }
     }
 
@@ -202,7 +202,10 @@ mod tests {
             assert_eq!(Lang::from_code(lang.code()), lang);
         }
         assert_eq!(Lang::from_code("de"), Lang::En);
-        assert!("TON".parse::<Asset>().is_err());
+        assert!(
+            "GRAM".parse::<Asset>().is_err(),
+            "CryptoBot does not accept GRAM"
+        );
     }
 
     #[test]

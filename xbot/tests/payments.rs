@@ -40,18 +40,33 @@ async fn stars_payment_activates_once_and_pays_shares_once(pool: PgPool) {
     );
 
     let plan = month_plan(&h, bot).await;
-    let invoice =
-        payments_service::record_stars_payment(&h.ctx, BUYER, bot, &plan, "charge-1", 231)
-            .await
-            .unwrap()
-            .expect("first record");
+    let invoice = payments_service::record_stars_payment(
+        &h.ctx,
+        BUYER,
+        bot,
+        &plan,
+        "charge-1",
+        231,
+        plan.bot_price,
+    )
+    .await
+    .unwrap()
+    .expect("first record");
 
     // The same charge delivered again is ignored.
     assert!(
-        payments_service::record_stars_payment(&h.ctx, BUYER, bot, &plan, "charge-1", 231)
-            .await
-            .unwrap()
-            .is_none()
+        payments_service::record_stars_payment(
+            &h.ctx,
+            BUYER,
+            bot,
+            &plan,
+            "charge-1",
+            231,
+            plan.bot_price
+        )
+        .await
+        .unwrap()
+        .is_none()
     );
 
     // Two activations racing (handler + worker): exactly one does the work.
@@ -106,11 +121,18 @@ async fn failed_activation_is_retried_until_it_succeeds(pool: PgPool) {
     let bot = bot(pool, OWNER, 50).await;
     let plan = month_plan(&h, bot).await;
 
-    let invoice =
-        payments_service::record_stars_payment(&h.ctx, BUYER, bot, &plan, "charge-2", 231)
-            .await
-            .unwrap()
-            .unwrap();
+    let invoice = payments_service::record_stars_payment(
+        &h.ctx,
+        BUYER,
+        bot,
+        &plan,
+        "charge-2",
+        231,
+        plan.bot_price,
+    )
+    .await
+    .unwrap()
+    .unwrap();
 
     mount_panel_down(&h.panel).await;
     assert!(

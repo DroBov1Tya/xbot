@@ -83,6 +83,10 @@ pub struct Config {
     pub support_username: String,
     pub tos_url: Url,
 
+    // Mini App: public HTTPS URL (enables the button) and the local address to serve it on
+    pub webapp_url: Option<Url>,
+    pub webapp_bind: Option<std::net::SocketAddr>,
+
     // Files
     pub images_dir: PathBuf,
 
@@ -151,6 +155,9 @@ impl Config {
                 "TOS_URL",
                 Some("https://telegra.ph/Usloviya-ispolzovaniya-07-03-2"),
             ),
+
+            webapp_url: env.optional_https_url("WEBAPP_URL"),
+            webapp_bind: env.optional_socket("WEBAPP_BIND"),
 
             images_dir: PathBuf::from(env.string("IMAGES_DIR", Some("images"))),
 
@@ -243,6 +250,26 @@ impl Env<'_> {
     fn optional_url(&mut self, key: &str) -> Option<Url> {
         self.raw(key)?;
         Some(self.url(key, None))
+    }
+
+    fn optional_https_url(&mut self, key: &str) -> Option<Url> {
+        let url = self.optional_url(key)?;
+        if url.scheme() != "https" {
+            self.problems.push(format!("{key} must be an https URL"));
+        }
+        Some(url)
+    }
+
+    fn optional_socket(&mut self, key: &str) -> Option<std::net::SocketAddr> {
+        let raw = self.raw(key)?;
+        match raw.parse() {
+            Ok(addr) => Some(addr),
+            Err(_) => {
+                self.problems
+                    .push(format!("{key}={raw:?} must look like 172.18.0.1:8085"));
+                None
+            }
+        }
     }
 
     fn admin_ids(&mut self, key: &str) -> Vec<i64> {
@@ -371,6 +398,8 @@ mod tests {
             ("REMNAWAVE_URL", "ftp://panel"),
             ("REMNAWAVE_SQUAD_UUIDS", "not-a-uuid"),
             ("SUPPORT_USERNAME", "a b"),
+            ("WEBAPP_URL", "http://insecure.example"),
+            ("WEBAPP_BIND", "not-an-address"),
             ("REFERRAL_PCT", "101"),
         ] {
             let err = Config::from_vars(&[(key, value)]).unwrap_err();

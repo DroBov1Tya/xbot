@@ -788,6 +788,30 @@ pub fn referral_reward_credited(lang: Lang, days: i32) -> String {
     )
 }
 
+pub fn withdraw_empty(lang: Lang) -> String {
+    t(
+        lang,
+        "На балансе пока нет средств для вывода.",
+        "There is nothing to withdraw yet.",
+    )
+}
+
+pub fn withdraw_already_requested(lang: Lang) -> String {
+    t(
+        lang,
+        "Заявка уже отправлена — поддержка скоро свяжется с вами.",
+        "Your request is already sent — support will contact you soon.",
+    )
+}
+
+pub fn withdraw_requested(lang: Lang, support_username: &str) -> String {
+    t(
+        lang,
+        &format!("✅ Заявка на вывод отправлена. Поддержка свяжется с вами: @{support_username}"),
+        &format!("✅ Withdrawal request sent. Support will contact you: @{support_username}"),
+    )
+}
+
 // ─── Voucher ─────────────────────────────────────────────────────────────────
 
 pub fn voucher_created(lang: Lang, code: &str, days: i32) -> String {

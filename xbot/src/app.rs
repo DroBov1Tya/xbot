@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use tokio::sync::mpsc::Receiver;
+use tokio::sync::watch;
 use tracing::info;
 
 pub mod bot;
@@ -11,6 +12,7 @@ pub mod domain;
 pub mod gateway;
 pub mod services;
 pub mod utils;
+pub mod webapp;
 pub mod workers;
 
 use crate::config::Config;
@@ -63,8 +65,48 @@ impl Application {
         tokio::spawn(subscription_reminder::run(self.ctx.clone()));
         tokio::spawn(cryptobot_invoices::run(self.ctx.clone()));
 
-        // Bots
-        bot_manager::run(self.ctx).await;
+        // Bots, until SIGTERM / Ctrl+C. Background loops are idempotent and simply
+        // stop with the process; an interrupted activation is re-queued on start.
+        let (shutdown_tx, shutdown) = watch::channel(false);
+        tokio::spawn(async move {
+            wait_for_signal().await;
+            info!("🛑 Shutdown requested");
+            let _ = shutdown_tx.send(true);
+        });
+
+        if let Some(bind) = self.ctx.config.webapp_bind {
+            let (ctx, shutdown) = (self.ctx.clone(), shutdown.clone());
+            tokio::spawn(async move {
+                if let Err(e) = webapp::serve(ctx, bind, shutdown).await {
+                    tracing::error!("❌ {:#}", e);
+                }
+            });
+        }
+
+        bot_manager::run(self.ctx, shutdown).await;
+        info!("👋 Stopped");
         Ok(())
+    }
+}
+
+async fn wait_for_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut term) => {
+                tokio::select! {
+                    _ = term.recv() => {}
+                    _ = tokio::signal::ctrl_c() => {}
+                }
+            }
+            Err(_) => {
+                let _ = tokio::signal::ctrl_c().await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
     }
 }

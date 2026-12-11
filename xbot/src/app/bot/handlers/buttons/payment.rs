@@ -51,7 +51,7 @@ pub fn crypto_currencies(lang: Lang) -> InlineKeyboardMarkup {
         Asset::Usdt => "USDT",
         Asset::Btc => "₿ Bitcoin",
         Asset::Ltc => "Ł Litecoin",
-        Asset::Gram => "💎 Gram",
+        Asset::Ton => "💎 Toncoin",
     };
     let mut rows: Vec<Vec<Btn>> = Asset::ALL
         .into_iter()

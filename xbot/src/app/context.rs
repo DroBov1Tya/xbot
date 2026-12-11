@@ -5,6 +5,7 @@ use anyhow::{Context as _, Result};
 use sqlx::PgPool;
 use teloxide::Bot;
 use tokio::sync::mpsc::Sender;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::app::gateway::cryptobot::CryptoBotClient;
 use crate::app::gateway::remnawave::RemnaClient;
@@ -19,6 +20,7 @@ pub struct AppContext {
     pub panel: RemnaClient,
     pub cryptobot: CryptoBotClient,
     pub notify_tx: Sender<PaymentNotification>,
+    user_locks: moka::sync::Cache<i64, Arc<Mutex<()>>>,
 }
 
 impl AppContext {
@@ -52,6 +54,10 @@ impl AppContext {
             panel,
             cryptobot,
             notify_tx,
+            // Idle-based expiry: an entry is never evicted while operations keep using it.
+            user_locks: moka::sync::Cache::builder()
+                .time_to_idle(Duration::from_secs(600))
+                .build(),
         }))
     }
 
@@ -62,6 +68,15 @@ impl AppContext {
             Some(url) => bot.set_api_url(url.clone()),
             None => bot,
         }
+    }
+
+    /// Serializes changes to one user's subscription. Each change reads the stored
+    /// expiry and writes a new absolute date, so two at once would lose days.
+    pub async fn lock_user(&self, tg_id: i64) -> OwnedMutexGuard<()> {
+        self.user_locks
+            .get_with(tg_id, || Arc::new(Mutex::new(())))
+            .lock_owned()
+            .await
     }
 
     /// The main bot issues Stars invoices for every bot.

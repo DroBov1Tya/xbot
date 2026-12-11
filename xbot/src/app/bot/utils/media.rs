@@ -98,7 +98,13 @@ fn main_menu_parts(
 
     (
         caption,
-        menu::main_menu(user.lang, user.trial_used, is_owner, config.trial_days),
+        menu::main_menu(
+            user.lang,
+            user.trial_used,
+            is_owner,
+            config.trial_days,
+            state.webapp_url(),
+        ),
     )
 }
 

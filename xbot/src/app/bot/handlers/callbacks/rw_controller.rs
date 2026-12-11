@@ -6,46 +6,13 @@ use teloxide::{
     types::{Message, ParseMode, PreCheckoutQuery},
 };
 use tracing::{error, info, warn};
-use uuid::Uuid;
 
 use crate::app::bot::runner::{AppState, MyBot};
 use crate::app::bot::utils::register::{resolve_callback, resolve_payer};
 use crate::app::bot::utils::text;
 use crate::app::database::{plans, subscriptions};
-use crate::app::services::payments_service;
+use crate::app::services::payments_service::{self, StarsPayload};
 use crate::app::services::subscription_service::{self, TrialOutcome};
-
-// ─── Stars payload ────────────────────────────────────────────────────────────
-
-/// Payload of a Stars invoice: `stars:<bot_uuid>:<plan_id>:<tg_id>`.
-#[derive(Debug, PartialEq)]
-struct StarsPayload {
-    bot_uuid: Uuid,
-    plan_id: i32,
-}
-
-pub fn stars_payload(bot_uuid: Uuid, plan_id: i32, tg_id: i64) -> String {
-    format!("stars:{}:{}:{}", bot_uuid, plan_id, tg_id)
-}
-
-fn parse_stars_payload(payload: &str) -> Option<StarsPayload> {
-    let mut parts = payload.split(':');
-    let (Some("stars"), Some(bot_uuid), Some(plan_id), Some(tg_id), None) = (
-        parts.next(),
-        parts.next(),
-        parts.next(),
-        parts.next(),
-        parts.next(),
-    ) else {
-        return None;
-    };
-
-    tg_id.parse::<i64>().ok()?;
-    Some(StarsPayload {
-        bot_uuid: Uuid::parse_str(bot_uuid).ok()?,
-        plan_id: plan_id.parse().ok()?,
-    })
-}
 
 // Trial
 
@@ -89,32 +56,69 @@ pub async fn handle_trial(bot: MyBot, query: CallbackQuery, state: Arc<AppState>
 
 // ─── Pre-checkout ─────────────────────────────────────────────────────────────
 
-/// Telegram waits for this answer before charging, so only well-formed invoices
-/// for a known bot and plan are accepted.
+/// Why a Stars payment is refused. Only the main bot sells for Stars: a clone
+/// owner holds their own token and could otherwise issue cheap invoices with our
+/// payload format and get full plans (and revenue shares) for them.
+fn check_stars_payment(
+    is_main: bool,
+    payload: Option<&StarsPayload>,
+    payer: i64,
+    currency: &str,
+    total: u32,
+) -> Result<(), &'static str> {
+    if !is_main {
+        return Err("not the main bot");
+    }
+    if currency != "XTR" {
+        return Err("currency");
+    }
+    let payload = payload.ok_or("payload")?;
+    if payload.tg_id != payer {
+        return Err("payer differs from invoice owner");
+    }
+    match payload.amount {
+        Some((stars, _)) if stars != total => Err("amount"),
+        _ if total == 0 => Err("amount"),
+        _ => Ok(()),
+    }
+}
+
+/// Telegram waits for this answer before charging.
 pub async fn handle_pre_checkout(
     bot: MyBot,
     query: PreCheckoutQuery,
     state: Arc<AppState>,
 ) -> Result<()> {
-    let valid = match parse_stars_payload(&query.invoice_payload) {
-        Some(p) if query.currency == "XTR" && query.total_amount > 0 => {
-            plans::find_by_id(p.bot_uuid, p.plan_id, &state.ctx.pool)
-                .await?
-                .is_some()
-        }
-        _ => false,
-    };
+    let payload = StarsPayload::parse(&query.invoice_payload);
+    let mut verdict = check_stars_payment(
+        state.bot_info.is_main,
+        payload.as_ref(),
+        query.from.id.0 as i64,
+        &query.currency,
+        query.total_amount,
+    );
+    if verdict.is_ok()
+        && let Some(p) = &payload
+        && plans::find_by_id(p.bot_uuid, p.plan_id, &state.ctx.pool)
+            .await?
+            .is_none()
+    {
+        verdict = Err("plan");
+    }
 
-    if valid {
-        bot.answer_pre_checkout_query(query.id, true).await?;
-    } else {
-        warn!(
-            "⛔ pre_checkout rejected tg_id={} payload={:?}",
-            query.from.id, query.invoice_payload
-        );
-        bot.answer_pre_checkout_query(query.id, false)
-            .error_message("Invoice is no longer valid. Please create a new one.")
-            .await?;
+    match verdict {
+        Ok(()) => {
+            bot.answer_pre_checkout_query(query.id, true).await?;
+        }
+        Err(reason) => {
+            warn!(
+                "⛔ pre_checkout rejected tg_id={} bot={} reason={}",
+                query.from.id, state.bot_info.bot_name, reason
+            );
+            bot.answer_pre_checkout_query(query.id, false)
+                .error_message("Invoice is no longer valid. Please create a new one.")
+                .await?;
+        }
     }
     Ok(())
 }
@@ -138,11 +142,22 @@ pub async fn handle_successful_payment_stars(
         return Ok(());
     };
 
-    let Some(payload) = parse_stars_payload(&payment.invoice_payload) else {
+    let payload = StarsPayload::parse(&payment.invoice_payload);
+    if let Err(reason) = check_stars_payment(
+        state.bot_info.is_main,
+        payload.as_ref(),
+        user.tg_id,
+        &payment.currency,
+        payment.total_amount,
+    ) {
+        // Pre-checkout refuses these, so this means a forged or foreign invoice.
         error!(
-            "unknown stars payload tg_id={} charge_id={} payload={:?}",
-            user.tg_id, charge_id, payment.invoice_payload
+            "⛔ stars payment ignored tg_id={} bot={} charge_id={} reason={}",
+            user.tg_id, state.bot_info.bot_name, charge_id, reason
         );
+        return Ok(());
+    }
+    let Some(payload) = payload else {
         return Ok(());
     };
 
@@ -162,6 +177,7 @@ pub async fn handle_successful_payment_stars(
         &plan,
         charge_id,
         payment.total_amount,
+        payload.amount_usd(plan.bot_price),
     )
     .await?;
 
@@ -234,34 +250,39 @@ pub async fn handle_get_sub_link(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uuid::Uuid;
 
-    const BOT: &str = "6f1c1d4e-2b1a-4c3d-9e8f-0a1b2c3d4e5f";
+    fn payload(tg_id: i64, amount: Option<(u32, i64)>) -> StarsPayload {
+        StarsPayload {
+            bot_uuid: Uuid::nil(),
+            plan_id: 1,
+            tg_id,
+            amount,
+        }
+    }
 
     #[test]
-    fn payload_round_trips() {
-        let uuid = Uuid::parse_str(BOT).unwrap();
+    fn main_bot_accepts_matching_payment() {
+        let p = payload(42, Some((231, 300)));
+        assert_eq!(check_stars_payment(true, Some(&p), 42, "XTR", 231), Ok(()));
+        // Links issued before amounts were embedded still work.
         assert_eq!(
-            parse_stars_payload(&stars_payload(uuid, 5, 42)),
-            Some(StarsPayload {
-                bot_uuid: uuid,
-                plan_id: 5
-            })
+            check_stars_payment(true, Some(&payload(42, None)), 42, "XTR", 231),
+            Ok(())
         );
     }
 
     #[test]
-    fn rejects_malformed_payloads() {
-        for payload in [
-            "".to_string(),
-            "stars".to_string(),
-            format!("stars:{BOT}:5"),
-            format!("stars:{BOT}:5:42:extra"),
-            format!("crypto:{BOT}:5:42"),
-            "stars:not-a-uuid:5:42".to_string(),
-            format!("stars:{BOT}:x:42"),
-            format!("stars:{BOT}:5:notanid"),
-        ] {
-            assert_eq!(parse_stars_payload(&payload), None, "{payload}");
-        }
+    fn rejects_payments_that_could_be_forged_or_altered() {
+        let p = payload(42, Some((231, 300)));
+        // A clone owner issuing invoices with their own token.
+        assert!(check_stars_payment(false, Some(&p), 42, "XTR", 231).is_err());
+        // Cheaper than the price in the link.
+        assert!(check_stars_payment(true, Some(&p), 42, "XTR", 1).is_err());
+        // Someone else's invoice.
+        assert!(check_stars_payment(true, Some(&p), 7, "XTR", 231).is_err());
+        assert!(check_stars_payment(true, Some(&p), 42, "USD", 231).is_err());
+        assert!(check_stars_payment(true, None, 42, "XTR", 231).is_err());
+        assert!(check_stars_payment(true, Some(&payload(42, None)), 42, "XTR", 0).is_err());
     }
 }

@@ -39,6 +39,7 @@ pub enum Redeem {
 /// Redeems a voucher atomically: the use is committed only together with the
 /// extended subscription, and concurrent redemptions cannot exceed `max_uses`.
 pub async fn redeem(ctx: &AppContext, tg_id: i64, code: &str) -> Result<Redeem> {
+    let _guard = ctx.lock_user(tg_id).await;
     let mut tx = ctx.pool.begin().await?;
 
     let Some(days) = voucher::claim(code, tg_id, &mut tx).await? else {

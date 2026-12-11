@@ -1,18 +1,16 @@
 use std::sync::Arc;
 
-use anyhow::{Error, Result, anyhow};
+use anyhow::{Error, Result};
 use teloxide::{
     prelude::*,
-    types::{CallbackQuery, LabeledPrice, ParseMode},
+    types::{CallbackQuery, ParseMode},
 };
 use tracing::error;
-use url::Url;
 
 use crate::app::bot::callback::Callback;
 use crate::app::bot::handlers::buttons;
 use crate::app::bot::runner::{AppState, MyBot};
 use crate::app::bot::utils::{register::resolve_callback, text};
-use crate::app::database::{plans, rates};
 use crate::app::domain::{Asset, Lang, PlanCode};
 use crate::app::services::payments_service;
 
@@ -100,37 +98,21 @@ pub async fn create_stars_invoice(
     let lang = ctx.user.lang;
     let bot_uuid = state.bot_info.bot_uuid;
 
-    let Some(plan) = plans::find(bot_uuid, plan_code, &state.ctx.pool).await? else {
-        return alert(&bot, &query, text::generic_error(lang)).await;
+    let invoice_link = match payments_service::stars_invoice_link(
+        &state.ctx,
+        bot_uuid,
+        plan_code,
+        ctx.user.tg_id,
+        lang,
+    )
+    .await
+    {
+        Ok(link) => link,
+        Err(e) => {
+            error!("stars_invoice_link tg_id={} err={:#}", ctx.user.tg_id, e);
+            return alert(&bot, &query, text::invoice_failed(lang)).await;
+        }
     };
-
-    let stars = payments_service::stars_amount(
-        plan.bot_price,
-        rates::get(rates::XTR, &state.ctx.pool).await?,
-        state.ctx.config.xtr_fallback_rate,
-    );
-
-    let label = text::plan_label(lang, plan.duration_days);
-    let title = lang.pick(format!("VPN на {}", label), format!("VPN for {}", label));
-    let description = invoice_description(plan_code, lang);
-    let payload = super::rw_controller::stars_payload(bot_uuid, plan.id, ctx.user.tg_id);
-
-    let invoice_link = state
-        .ctx
-        .main_bot()
-        .create_invoice_link(
-            title,
-            description,
-            payload,
-            "XTR",
-            vec![LabeledPrice {
-                label: "VPN".to_string(),
-                amount: stars,
-            }],
-        )
-        .await
-        .map_err(|e| anyhow!("create_invoice_link failed: {}", e))?;
-    let invoice_link = Url::parse(&invoice_link)?;
 
     bot.edit_message_caption(ctx.user.chat_id, ctx.message_id)
         .caption(text::stars_invoice(lang))

@@ -13,6 +13,9 @@ pub struct TgBot {
     pub bot_token: String,
     pub owner_id: Option<i64>,
     pub is_main: bool,
+    /// The main bot or a bot owned by an admin. Only these may sign Mini App
+    /// sessions: a bot's owner holds its token and could sign for any user.
+    pub trusted: bool,
 }
 
 /// The token is a credential; it never goes to logs.
@@ -23,6 +26,7 @@ impl fmt::Debug for TgBot {
             .field("bot_name", &self.bot_name)
             .field("owner_id", &self.owner_id)
             .field("is_main", &self.is_main)
+            .field("trusted", &self.trusted)
             .finish_non_exhaustive()
     }
 }
@@ -76,7 +80,8 @@ pub struct OwnerShare {
 pub async fn list_active(pool: &PgPool) -> Result<Vec<TgBot>> {
     let bots = sqlx::query_as::<_, TgBot>(
         r#"
-        SELECT bot_uuid, bot_name, bot_token, owner_id, is_main
+        SELECT bot_uuid, bot_name, bot_token, owner_id, is_main,
+               (is_main OR owner_id IN (SELECT id FROM users WHERE is_admin)) AS trusted
         FROM tg_bots
         WHERE NOT is_banned
         ORDER BY id
@@ -85,6 +90,42 @@ pub async fn list_active(pool: &PgPool) -> Result<Vec<TgBot>> {
     .fetch_all(pool)
     .await?;
     Ok(bots)
+}
+
+/// Switches a bot off (its token no longer works). Returns its name if it was running.
+pub async fn disable(bot_uuid: Uuid, pool: &PgPool) -> Result<Option<String>> {
+    let name = sqlx::query_scalar(
+        "UPDATE tg_bots SET is_banned = true WHERE bot_uuid = $1 AND NOT is_banned RETURNING bot_name",
+    )
+    .bind(bot_uuid)
+    .fetch_optional(pool)
+    .await?;
+    Ok(name)
+}
+
+/// Token and username of an active, trusted bot, for verifying Mini App requests.
+pub async fn get_token_and_name(bot_uuid: Uuid, pool: &PgPool) -> Result<Option<(String, String)>> {
+    let row = sqlx::query_as(
+        r#"
+        SELECT bot_token, bot_name FROM tg_bots
+        WHERE bot_uuid = $1
+          AND NOT is_banned
+          AND (is_main OR owner_id IN (SELECT id FROM users WHERE is_admin))
+        "#,
+    )
+    .bind(bot_uuid)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn rename(bot_uuid: Uuid, bot_name: &str, pool: &PgPool) -> Result<()> {
+    sqlx::query("UPDATE tg_bots SET bot_name = $2 WHERE bot_uuid = $1")
+        .bind(bot_uuid)
+        .bind(bot_name)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 pub async fn get_token(bot_uuid: Uuid, pool: &PgPool) -> Result<Option<String>> {
@@ -146,6 +187,7 @@ pub async fn upsert_main_bot(
             SET bot_name  = EXCLUDED.bot_name,
                 is_main   = true,
                 is_banned = false,
+                owner_pct = 100,
                 owner_id  = COALESCE(tg_bots.owner_id, EXCLUDED.owner_id)
         RETURNING bot_uuid
         "#,

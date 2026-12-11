@@ -195,6 +195,7 @@ pub async fn record_stars_payment(
     plan: &PlanWithBotPrice,
     charge_id: &str,
     stars: u32,
+    amount_usd: Decimal,
 ) -> Result<Option<i64>> {
     invoices::insert(
         NewInvoice {
@@ -203,7 +204,7 @@ pub async fn record_stars_payment(
             plan_id: plan.id,
             provider: provider::STARS,
             provider_invoice_id: charge_id,
-            amount_usd: plan.bot_price,
+            amount_usd,
             asset: rates::XTR,
             asset_amount: Some(Decimal::from(stars)),
             status: status::CONFIRMED,
@@ -214,7 +215,116 @@ pub async fn record_stars_payment(
     .await
 }
 
-// ─── Activation ───────────────────────────────────────────────────────────────
+/// A Stars invoice link for `plan`. It is issued by the main bot (which receives
+/// the Stars); the payload names the bot the user bought in.
+pub async fn stars_invoice_link(
+    ctx: &AppContext,
+    bot_uuid: Uuid,
+    plan: PlanCode,
+    tg_id: i64,
+    lang: crate::app::domain::Lang,
+) -> Result<Url> {
+    use teloxide::prelude::Requester;
+    use teloxide::types::LabeledPrice;
+
+    let plan = plans::find(bot_uuid, plan, &ctx.pool)
+        .await?
+        .ok_or_else(|| anyhow!("plan {} is not available", plan))?;
+    let stars = stars_amount(
+        plan.bot_price,
+        rates::get(rates::XTR, &ctx.pool).await?,
+        ctx.config.xtr_fallback_rate,
+    );
+
+    let label = crate::app::bot::utils::text::plan_label(lang, plan.duration_days);
+    let title = lang.pick(format!("VPN на {}", label), format!("VPN for {}", label));
+    let description = lang.pick(
+        format!("Подписка {}", label),
+        format!("Subscription {}", label),
+    );
+
+    let link = ctx
+        .main_bot()
+        .create_invoice_link(
+            title,
+            description,
+            StarsPayload {
+                bot_uuid,
+                plan_id: plan.id,
+                tg_id,
+                amount: Some((
+                    stars,
+                    (plan.bot_price * Decimal::from(100))
+                        .round()
+                        .to_i64()
+                        .unwrap_or(0),
+                )),
+            }
+            .encode(),
+            "XTR",
+            vec![LabeledPrice {
+                label: "VPN".to_string(),
+                amount: stars,
+            }],
+        )
+        .await
+        .map_err(|e| anyhow!("create_invoice_link failed: {}", e))?;
+    Ok(Url::parse(&link)?)
+}
+
+/// What a Stars invoice is for. Only the main bot can create invoices for itself,
+/// so a payload seen by the main bot was written by this code.
+///
+/// Wire format: `stars:<bot_uuid>:<plan_id>:<tg_id>:<stars>:<usd_cents>`.
+/// Links issued before the amounts were added have only the first four fields.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StarsPayload {
+    pub bot_uuid: Uuid,
+    pub plan_id: i32,
+    pub tg_id: i64,
+    /// Price in Stars and in USD cents when the link was created.
+    pub amount: Option<(u32, i64)>,
+}
+
+impl StarsPayload {
+    pub fn encode(&self) -> String {
+        let mut out = format!("stars:{}:{}:{}", self.bot_uuid, self.plan_id, self.tg_id);
+        if let Some((stars, cents)) = self.amount {
+            out.push_str(&format!(":{stars}:{cents}"));
+        }
+        out
+    }
+
+    pub fn parse(payload: &str) -> Option<Self> {
+        let parts: Vec<&str> = payload.split(':').collect();
+        let (bot_uuid, plan_id, tg_id, amount) = match parts.as_slice() {
+            ["stars", bot, plan, tg] => (bot, plan, tg, None),
+            ["stars", bot, plan, tg, stars, cents] => (
+                bot,
+                plan,
+                tg,
+                Some((stars.parse().ok()?, cents.parse().ok()?)),
+            ),
+            _ => return None,
+        };
+        Some(Self {
+            bot_uuid: Uuid::parse_str(bot_uuid).ok()?,
+            plan_id: plan_id.parse().ok()?,
+            tg_id: tg_id.parse().ok()?,
+            amount,
+        })
+    }
+
+    /// USD price the user agreed to; old links fall back to the current price.
+    pub fn amount_usd(&self, current_price: Decimal) -> Decimal {
+        match self.amount {
+            Some((_, cents)) => Decimal::new(cents, 2),
+            None => current_price,
+        }
+    }
+}
+
+// ─── Activation ───// ─── Activation ───────────────────────────────────────────────────────────────
 
 /// Activates every confirmed invoice; failures stay queued for the next run.
 pub async fn activate_confirmed(ctx: &AppContext) -> Result<()> {
@@ -232,7 +342,12 @@ pub async fn activate_invoice(ctx: &AppContext, id: i64) -> Result<()> {
         return Ok(());
     };
 
-    let activated = match activate_claimed(ctx, &invoice).await {
+    // Released before rewarding the referrer, who has a lock of their own.
+    let guard = ctx.lock_user(invoice.tg_id).await;
+    let outcome = activate_claimed(ctx, &invoice).await;
+    drop(guard);
+
+    let activated = match outcome {
         Ok(activated) => activated,
         Err(e) => {
             invoices::release(id, &format!("{e:#}"), &ctx.pool).await?;
@@ -415,6 +530,37 @@ mod tests {
         // An implausible live rate is ignored.
         assert_eq!(stars_amount(dec("3.00"), Some(dec("5")), fallback), 200);
         assert_eq!(stars_amount(dec("0.001"), Some(dec("0.013")), fallback), 1);
+    }
+
+    #[test]
+    fn stars_payload_round_trips_and_accepts_old_links() {
+        let p = StarsPayload {
+            bot_uuid: Uuid::nil(),
+            plan_id: 4,
+            tg_id: 42,
+            amount: Some((2271, 2952)),
+        };
+        assert_eq!(StarsPayload::parse(&p.encode()), Some(p.clone()));
+        assert!(
+            p.encode().len() <= 128,
+            "Telegram limits payloads to 128 bytes"
+        );
+        assert_eq!(p.amount_usd(dec("1")), dec("29.52"));
+
+        let old = StarsPayload::parse(&format!("stars:{}:4:42", Uuid::nil())).unwrap();
+        assert_eq!(old.amount, None);
+        assert_eq!(old.amount_usd(dec("29.52")), dec("29.52"));
+
+        for bad in [
+            "",
+            "stars",
+            "stars:x:4:42",
+            "stars:00000000-0000-0000-0000-000000000000:4:abc",
+            "stars:00000000-0000-0000-0000-000000000000:4:42:5",
+            "crypto:00000000-0000-0000-0000-000000000000:4:42",
+        ] {
+            assert_eq!(StarsPayload::parse(bad), None, "{bad}");
+        }
     }
 
     #[test]

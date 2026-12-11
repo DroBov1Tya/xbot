@@ -138,6 +138,7 @@ impl From<PanelExtension> for ActivationResult {
 
 /// Adds free days (vouchers, referral bonuses) without touching traffic.
 pub async fn add_days(ctx: &AppContext, tg_id: i64, days: i64) -> Result<ActivationResult> {
+    let _guard = ctx.lock_user(tg_id).await;
     let ext = extend_on_panel(ctx, tg_id, days, None).await?;
     save(&ext, None, &ctx.pool).await?;
     info!(
@@ -152,6 +153,7 @@ pub async fn add_days(ctx: &AppContext, tg_id: i64, days: i64) -> Result<Activat
 // ─── Trial ────────────────────────────────────────────────────────────────────
 
 pub async fn activate_trial(ctx: &AppContext, tg_id: i64) -> Result<TrialOutcome> {
+    let _guard = ctx.lock_user(tg_id).await;
     if !db_user::claim_trial(tg_id, &ctx.pool).await? {
         return Ok(TrialOutcome::AlreadyUsed);
     }
