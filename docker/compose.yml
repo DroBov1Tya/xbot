@@ -9,7 +9,6 @@ services:
     restart: always
     volumes:
       - psql-data:/var/lib/postgresql/data/
-      - ./initdb:/docker-entrypoint-initdb.d:ro
     ports:
       - "127.0.0.1:5432:5432"
     environment:
